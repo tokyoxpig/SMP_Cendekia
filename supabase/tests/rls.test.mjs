@@ -1,0 +1,167 @@
+// Menjalankan migrasi LMS di PGlite dengan tiruan skema auth/storage Supabase,
+// lalu menguji RLS & aturan bisnis per role.
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+const MIG = process.argv[2];
+const db = new PGlite();
+
+const stub = `
+create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
+create schema auth; create schema storage;
+grant usage on schema public, auth, storage to anon, authenticated, service_role;
+create table auth.users (id uuid primary key, email text);
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+grant execute on function auth.uid() to anon, authenticated;
+create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
+alter table storage.objects enable row level security;
+grant all on storage.objects to authenticated;
+create function storage.foldername(name text) returns text[] language sql immutable as $$
+  select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+grant execute on function storage.foldername(text) to authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+`;
+await db.exec(stub);
+
+for (const f of readdirSync(MIG).sort()) {
+  try {
+    await db.exec(readFileSync(join(MIG, f), "utf8"));
+    console.log("OK  migrasi", f);
+  } catch (e) {
+    console.log("ERR migrasi", f, e.message);
+    process.exit(1);
+  }
+}
+
+const ids = {
+  admin: "00000000-0000-0000-0000-00000000000a",
+  guru1: "00000000-0000-0000-0000-0000000000a1",
+  guru2: "00000000-0000-0000-0000-0000000000a2",
+  sA: "00000000-0000-0000-0000-0000000000b1",
+  sB: "00000000-0000-0000-0000-0000000000b2",
+  ortuA: "00000000-0000-0000-0000-0000000000c1",
+  nonaktif: "00000000-0000-0000-0000-0000000000d1",
+};
+await db.exec(`
+insert into auth.users (id) values ${Object.values(ids).map((i) => `('${i}')`).join(",")};
+insert into public.profiles (id, role, username, full_name, is_active) values
+ ('${ids.admin}','admin','admin','Najwa Amalia', true),
+ ('${ids.guru1}','guru','guru.ipa','Ustad Hendra', true),
+ ('${ids.guru2}','guru','guru.mtk','Ustazah Rahmi', true),
+ ('${ids.sA}','siswa','rizki','Rizki Maulana', true),
+ ('${ids.sB}','siswa','cut.nyak','Cut Nyak Aisyah', true),
+ ('${ids.ortuA}','ortu','ayah.rizki','Teuku Maulana', true),
+ ('${ids.nonaktif}','siswa','keluar','Siswa Keluar', false);
+insert into public.semesters (id, tahun_ajaran, periode, is_active) values ('10000000-0000-0000-0000-000000000001','2026/2027','Ganjil', true);
+insert into public.subjects (id, kode, nama, color) values ('20000000-0000-0000-0000-000000000001','IPA','Ilmu Pengetahuan Alam','daun'),('20000000-0000-0000-0000-000000000002','MTK','Matematika','laut');
+insert into public.classes (id, semester_id, nama, tingkat) values ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','VIII-A',8),('30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','VIII-B',8);
+insert into public.class_students values ('30000000-0000-0000-0000-000000000001','${ids.sA}', now()),('30000000-0000-0000-0000-000000000002','${ids.sB}', now()),('30000000-0000-0000-0000-000000000001','${ids.nonaktif}', now());
+insert into public.parent_students (parent_id, student_id, hubungan) values ('${ids.ortuA}','${ids.sA}','Ayah');
+insert into public.teaching_assignments (id, class_id, subject_id, teacher_id) values
+ ('40000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','${ids.guru1}'),
+ ('40000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','${ids.guru2}');
+insert into public.tasks (id, ta_id, title, due_at, allow_late) values
+ ('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Laporan fotosintesis', now() + interval '1 day', true),
+ ('50000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Tugas lewat', now() - interval '1 day', false);
+insert into public.quizzes (id, ta_id, title, duration_minutes, is_published) values ('60000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Kuis sel', 20, true);
+insert into public.quiz_questions (id, quiz_id, position, type, prompt, options, correct_index, points) values
+ ('70000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001',1,'pg','Organel fotosintesis?','["Mitokondria","Kloroplas","Ribosom"]',1,2),
+ ('70000000-0000-0000-0000-000000000002','60000000-0000-0000-0000-000000000001',2,'esai','Jelaskan fungsi klorofil',null,null,2);
+`);
+
+let pass = 0, fail = 0;
+async function as(who, sql, params) {
+  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${ids[who] ?? ""}', false); set role authenticated;`);
+  try {
+    return await db.query(sql, params);
+  } finally {
+    await db.exec("reset role;");
+  }
+}
+async function expect(name, fn, check) {
+  try {
+    const r = await fn();
+    const ok = check(r, null);
+    ok ? pass++ : fail++;
+    console.log(ok ? "PASS" : "FAIL", name, ok ? "" : JSON.stringify(r?.rows ?? r));
+  } catch (e) {
+    const ok = check(null, e);
+    ok ? pass++ : fail++;
+    console.log(ok ? "PASS" : "FAIL", name, ok ? `(${e.message})` : e.message);
+  }
+}
+const rows = (n) => (r) => r && r.rows.length === n;
+const err = (r, e) => !!e;
+const noRowsAffected = (r, e) => !e && r.affectedRows === 0;
+
+// --- Siswa -----------------------------------------------------------
+await expect("siswa A melihat tugas kelasnya", () => as("sA", "select id from tasks"), rows(2));
+await expect("siswa B tidak melihat tugas kelas A", () => as("sB", "select id from tasks"), rows(0));
+await expect("siswa A tidak bisa membaca soal/kunci kuis langsung", () => as("sA", "select * from quiz_questions"), rows(0));
+await expect("siswa A kumpulkan tugas (score disisipkan diabaikan)", () => as("sA", `insert into submissions (task_id, student_id, link_url, score) values ('50000000-0000-0000-0000-000000000001', '${ids.sA}', 'https://drive.google.com/x', 100) returning score, is_late`), (r) => r && r.rows[0].score === null && r.rows[0].is_late === false);
+await expect("siswa A ditolak kumpulkan tugas lewat tenggat (allow_late=false)", () => as("sA", `insert into submissions (task_id, student_id, link_url) values ('50000000-0000-0000-0000-000000000002', '${ids.sA}', 'https://x.id')`), err);
+await expect("siswa A tanpa berkas & tautan ditolak (R-11)", () => as("sA", `update submissions set link_url = null where student_id = '${ids.sA}'`), err);
+await expect("siswa B tidak bisa mengumpulkan atas nama A", () => as("sB", `insert into submissions (task_id, student_id, link_url) values ('50000000-0000-0000-0000-000000000001', '${ids.sA}', 'https://x.id')`), err);
+await expect("siswa B tidak melihat pengumpulan A", () => as("sB", "select * from submissions"), rows(0));
+await expect("siswa nonaktif tidak melihat apa pun", () => as("nonaktif", "select id from tasks"), rows(0));
+
+// --- Kuis ------------------------------------------------------------
+let attempt;
+await expect("siswa A mulai kuis", async () => { const r = await as("sA", "select start_quiz('60000000-0000-0000-0000-000000000001') as id"); attempt = r.rows[0].id; return r; }, rows(1));
+await expect("lembar soal tidak memuat kunci", () => as("sA", "select get_quiz_paper($1) as p", [attempt]), (r) => r && !JSON.stringify(r.rows[0].p).includes("correct_index") && r.rows[0].p.questions.length === 2);
+await expect("siswa B tidak bisa membuka lembar A", () => as("sB", "select get_quiz_paper($1)", [attempt]), err);
+await expect("siswa B tidak bisa mulai kuis kelas lain", () => as("sB", "select start_quiz('60000000-0000-0000-0000-000000000001')"), err);
+await expect("submit kuis: PG benar otomatis 2/4 = 50, belum final karena esai", () => as("sA", "select submit_quiz($1, $2::jsonb) as r", [attempt, JSON.stringify([{ question_id: "70000000-0000-0000-0000-000000000001", choice_index: 1 }, { question_id: "70000000-0000-0000-0000-000000000002", essay_text: "Menyerap cahaya" }])]), (r) => r && Number(r.rows[0].r.total_score) === 50 && r.rows[0].r.is_final === false);
+await expect("start_quiz lagi mengembalikan attempt yang sama (sekali kerja)", () => as("sA", "select start_quiz('60000000-0000-0000-0000-000000000001') as id"), (r) => r && r.rows[0].id === attempt);
+await expect("save_answer setelah submit ditolak", () => as("sA", "select save_answer($1, '70000000-0000-0000-0000-000000000001', 0, null)", [attempt]), err);
+
+// --- Guru ------------------------------------------------------------
+await expect("guru2 tidak bisa menilai esai kelas guru1", () => as("guru2", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]), err);
+await expect("guru1 nilai esai melebihi poin ditolak", () => as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 5)", [attempt]), err);
+await expect("guru1 nilai esai -> final 100", async () => { await as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]); return as("sA", "select total_score, is_final from quiz_attempts"); }, (r) => r && Number(r.rows[0].total_score) === 100 && r.rows[0].is_final === true);
+await expect("guru1 PG tanpa kunci ditolak (US-6)", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options) values ('60000000-0000-0000-0000-000000000001','pg','Soal?','["a","b"]')`), err);
+await expect("guru1 menilai tugas, file/tautan siswa tidak bisa diubah guru", () => as("guru1", `update submissions set score = 88, feedback = 'Bagus', link_url = 'https://hack.id' where student_id = '${ids.sA}' returning score, link_url, graded_at`), (r) => r && Number(r.rows[0].score) === 88 && r.rows[0].link_url === "https://drive.google.com/x" && r.rows[0].graded_at);
+await expect("siswa A tidak bisa mengganti jawaban setelah dinilai (R-04)", () => as("sA", `update submissions set link_url = 'https://baru.id' where student_id = '${ids.sA}'`), (r, e) => !!e || r.affectedRows === 0);
+await expect("guru2 tidak melihat siswa kelas guru1", () => as("guru2", `select * from profiles where id = '${ids.sA}'`), rows(0));
+await expect("guru1 melihat siswa kelasnya", () => as("guru1", `select * from profiles where id = '${ids.sA}'`), rows(1));
+await expect("guru1 buat pertemuan + presensi", async () => {
+  await as("guru1", `insert into meetings (id, ta_id, number, topic) values ('80000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001',1,'Sel')`);
+  return as("guru1", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-000000000001','${ids.sA}','hadir') returning recorded_by`);
+}, (r) => r && r.rows[0].recorded_by === ids.guru1);
+await expect("guru2 tidak bisa mengisi presensi kelas guru1", () => as("guru2", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-000000000001','${ids.sA}','alpa')`), err);
+
+// --- Admin (R-09) ----------------------------------------------------
+await expect("admin tidak bisa mengubah tugas", () => as("admin", "update tasks set title = 'x'"), noRowsAffected);
+await expect("admin tidak bisa menambah materi", () => as("admin", "insert into materials (ta_id, title) values ('40000000-0000-0000-0000-000000000001','x')"), err);
+await expect("admin tidak bisa mengubah nilai", () => as("admin", "update submissions set score = 10"), (r, e) => !!e || r.affectedRows === 0);
+await expect("admin bisa mengelola mapel", () => as("admin", "insert into subjects (kode, nama) values ('PKN','Pendidikan Pancasila') returning id"), rows(1));
+await expect("admin tidak bisa mengaktifkan 2 semester", () => as("admin", "insert into semesters (tahun_ajaran, periode, is_active) values ('2026/2027','Genap', true)"), err);
+await expect("guru tidak bisa mengelola mapel", () => as("guru1", "insert into subjects (kode, nama) values ('SBK','Seni') returning id"), err);
+
+// --- Orang tua (R-12) --------------------------------------------------
+await expect("ortu melihat nilai kuis anak", () => as("ortuA", "select total_score from quiz_attempts"), rows(1));
+await expect("ortu melihat pengumpulan anak", () => as("ortuA", "select score from submissions"), rows(1));
+await expect("ortu tidak bisa mengubah nilai", () => as("ortuA", "update submissions set score = 100"), (r, e) => !!e || r.affectedRows === 0);
+await expect("ortu tidak melihat siswa lain", () => as("ortuA", `select * from profiles where id = '${ids.sB}'`), rows(0));
+
+// --- Rekap & audit -------------------------------------------------------
+await expect("rekap siswa A hanya baris miliknya, nilai akhir 72 (tugas 44, kuis 100)", () => as("sA", "select student_id, nilai_tugas, nilai_kuis, nilai_akhir from v_rekap_nilai"), (r) => r && r.rows.length === 1 && Number(r.rows[0].nilai_akhir) === 72);
+await expect("rekap siswa B tidak berisi data A", () => as("sB", `select * from v_rekap_nilai where student_id = '${ids.sA}'`), rows(0));
+await expect("audit mencatat penilaian guru1", () => as("admin", `select * from audit_logs where table_name = 'submissions' and action = 'UPDATE' and actor_id = '${ids.guru1}'`), (r) => r && r.rows.length >= 1);
+await expect("non-admin tidak bisa membaca audit", () => as("guru1", "select * from audit_logs"), rows(0));
+await expect("audit tidak bisa dihapus", () => as("admin", "delete from audit_logs"), noRowsAffected);
+
+// --- Storage ------------------------------------------------------------
+await expect("siswa A unggah ke folder miliknya", () => as("sA", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/laporan.pdf') returning id`), rows(1));
+await expect("siswa B tidak bisa unggah ke folder A", () => as("sB", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/x.pdf')`), err);
+await expect("siswa B tidak melihat berkas A", () => as("sB", "select * from storage.objects"), rows(0));
+await expect("guru1 melihat berkas tugas kelasnya", () => as("guru1", "select * from storage.objects where bucket_id = 'tugas'"), rows(1));
+await expect("ortu melihat berkas anak", () => as("ortuA", "select * from storage.objects"), rows(1));
+
+console.log(`\n${pass} lulus, ${fail} gagal`);
+process.exit(fail ? 1 : 0);

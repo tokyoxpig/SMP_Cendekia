@@ -1,0 +1,39 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { requireRole } from "@/lib/auth/dal";
+import { createClient } from "@/lib/supabase/server";
+import { BackLink, Sheet } from "@/components/ui/misc";
+import { ActionForm } from "@/components/ui/action-form";
+import { deleteMaterial } from "@/app/guru/actions";
+import { MaterialForm } from "../material-form";
+import type { Material } from "@/lib/types";
+
+export const metadata: Metadata = { title: "Ubah materi" };
+
+export default async function EditMaterialPage({ params }: PageProps<"/guru/kelas/[taId]/materi/[id]">) {
+  await requireRole("guru");
+  const { taId, id } = await params;
+  const supabase = await createClient();
+  const { data } = await supabase.from("materials").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
+  if (!data) notFound();
+  const material = data as Material;
+
+  return (
+    <section className="grid gap-4">
+      <BackLink href={`/guru/kelas/${taId}/materi`}>Daftar materi</BackLink>
+      <h2 className="font-display text-xl font-bold">Ubah materi</h2>
+      <Sheet className="max-w-2xl p-5 sm:p-6">
+        <MaterialForm taId={taId} material={material} />
+      </Sheet>
+      <div className="max-w-2xl">
+        <ActionForm
+          action={deleteMaterial.bind(null, taId, id)}
+          submitLabel="Hapus materi"
+          submitVariant="bahaya"
+          submitSize="sm"
+          confirmText={`Hapus materi "${material.title}"? Siswa tidak bisa membukanya lagi.`}
+        />
+      </div>
+    </section>
+  );
+}

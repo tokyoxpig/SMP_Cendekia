@@ -1,26 +1,180 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/* =============================================================
+   Sistem desain "Buku Tulis"
+   Warna dari logo sekolah: biru navy sebagai aksen tunggal, kuning
+   sebagai stabilo untuk tenggat, merah seperti margin buku untuk masalah.
+   ============================================================= */
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  color-scheme: light;
+
+  --kertas: #f5f7fa;
+  --lembar: #ffffff;
+  --lembar-2: #eef1f6;
+  --tinta: #0f1a33;
+  --tinta-2: #4a5672;
+  --garis: #dce2ec;
+  --garis-kuat: #c2cbdb;
+
+  /* Biru navy dan kuning dari logo sekolah */
+  --biru: #04296d;
+  --biru-tekan: #031f54;
+  --biru-muda: #e6ecf7;
+  --on-biru: #ffffff;
+
+  --stabilo: #fde930;
+  --stabilo-tinta: #0f1a33;
+  --stabilo-muda: #fff8c4;
+
+  --sukses: #1e7a4c;
+  --sukses-muda: #e2f2e9;
+
+  --merah: #b93a2e;
+  --merah-muda: #f8e6e3;
+
+  /* Warna tab mata pelajaran (pembatas buku) */
+  --mapel-daun: #2f8f5b;
+  --mapel-laut: #2f6db5;
+  --mapel-senja: #d0712f;
+  --mapel-bata: #b4443a;
+  --mapel-ungu: #6e5baa;
+  --mapel-zaitun: #7c8430;
+  --mapel-langit: #2a8fa3;
+  --mapel-tanah: #8c6441;
 }
 
 @media (prefers-color-scheme: dark) {
+  /* Mode gelap: papan malam navy */
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    color-scheme: dark;
+
+    --kertas: #0a1122;
+    --lembar: #101a30;
+    --lembar-2: #17233d;
+    --tinta: #e7ecf5;
+    --tinta-2: #a9b4cb;
+    --garis: #223052;
+    --garis-kuat: #33446b;
+
+    --biru: #9db8f2;
+    --biru-tekan: #b6caf6;
+    --biru-muda: #16254a;
+    --on-biru: #07122b;
+
+    --stabilo: #f5df2e;
+    --stabilo-tinta: #0f1a33;
+    --stabilo-muda: #3a3517;
+
+    --sukses: #6ccb97;
+    --sukses-muda: #13301f;
+
+    --merah: #f0897c;
+    --merah-muda: #3a1d19;
+
+    --mapel-daun: #55b884;
+    --mapel-laut: #6a9fe0;
+    --mapel-senja: #e8955a;
+    --mapel-bata: #e07a6f;
+    --mapel-ungu: #a090dc;
+    --mapel-zaitun: #b0b85a;
+    --mapel-langit: #5bc0d3;
+    --mapel-tanah: #c49a74;
   }
 }
 
+@theme inline {
+  --color-kertas: var(--kertas);
+  --color-lembar: var(--lembar);
+  --color-lembar-2: var(--lembar-2);
+  --color-tinta: var(--tinta);
+  --color-tinta-2: var(--tinta-2);
+  --color-garis: var(--garis);
+  --color-garis-kuat: var(--garis-kuat);
+  --color-biru: var(--biru);
+  --color-biru-tekan: var(--biru-tekan);
+  --color-biru-muda: var(--biru-muda);
+  --color-on-biru: var(--on-biru);
+  --color-sukses: var(--sukses);
+  --color-sukses-muda: var(--sukses-muda);
+  --color-stabilo: var(--stabilo);
+  --color-stabilo-tinta: var(--stabilo-tinta);
+  --color-stabilo-muda: var(--stabilo-muda);
+  --color-merah: var(--merah);
+  --color-merah-muda: var(--merah-muda);
+
+  --font-sans: var(--font-lexend), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-lexend), ui-sans-serif, sans-serif;
+
+  --radius-kontrol: 8px;
+  --radius-panel: 12px;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--kertas);
+  color: var(--tinta);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--biru);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--stabilo);
+  color: var(--stabilo-tinta);
+}
+
+/* Angka nilai & waktu sejajar */
+.angka {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature: sapuan stabilo di belakang teks tenggat */
+.stabilo {
+  color: var(--stabilo-tinta);
+  background-image: linear-gradient(
+    100deg,
+    transparent 0 1.5%,
+    var(--stabilo) 3% 97%,
+    transparent 98.5%
+  );
+  background-size: 100% 72%;
+  background-position: 0 78%;
+  background-repeat: no-repeat;
+  padding-inline: 0.3em;
+  margin-inline: -0.1em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  border-radius: 2px;
+}
+
+/* Strip warna mapel di tepi kiri, seperti pembatas buku */
+.tab-mapel {
+  box-shadow: inset 4px 0 0 var(--warna-mapel, var(--garis-kuat));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

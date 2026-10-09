@@ -1,0 +1,165 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { CaretRight, MagnifyingGlass, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { requireRole } from "@/lib/auth/dal";
+import { createClient } from "@/lib/supabase/server";
+import { getActiveSemester } from "@/lib/data/queries";
+import { EmptyState, PageHeader, Sheet } from "@/components/ui/misc";
+import { ButtonLink } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { StatusChip } from "@/components/ui/status-chip";
+import { FormMessage } from "@/components/ui/form-message";
+import { ROLE_LABEL, isRole } from "@/lib/roles";
+import { cn } from "@/lib/cn";
+
+export const metadata: Metadata = { title: "Pengguna" };
+
+const FILTERS = [
+  { value: "", label: "Semua" },
+  { value: "siswa", label: "Siswa" },
+  { value: "guru", label: "Guru" },
+  { value: "ortu", label: "Orang tua" },
+  { value: "admin", label: "Admin" },
+];
+
+type Row = {
+  id: string;
+  role: string;
+  username: string;
+  full_name: string;
+  nomor_induk: string | null;
+  is_active: boolean;
+};
+
+export default async function UsersPage({ searchParams }: PageProps<"/admin/pengguna">) {
+  await requireRole("admin");
+  const params = await searchParams;
+  const peran = typeof params.peran === "string" && isRole(params.peran) ? params.peran : "";
+  const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
+
+  const supabase = await createClient();
+  let query = supabase
+    .from("profiles")
+    .select("id, role, username, full_name, nomor_induk, is_active")
+    .is("deleted_at", null)
+    .order("full_name")
+    .limit(300);
+  if (peran) query = query.eq("role", peran);
+  if (q) {
+    const safe = q.replace(/[%,()]/g, " ");
+    query = query.or(`full_name.ilike.%${safe}%,username.ilike.%${safe}%,nomor_induk.ilike.%${safe}%`);
+  }
+  const { data } = await query;
+  const users = (data ?? []) as Row[];
+
+  // Kelas siswa pada semester aktif
+  const semester = await getActiveSemester();
+  const studentIds = users.filter((u) => u.role === "siswa").map((u) => u.id);
+  const classOf = new Map<string, string>();
+  if (semester && studentIds.length) {
+    const { data: rows } = await supabase
+      .from("class_students")
+      .select("student_id, classes!inner(nama, semester_id)")
+      .eq("classes.semester_id", semester.id)
+      .in("student_id", studentIds);
+    for (const r of (rows ?? []) as unknown as { student_id: string; classes: { nama: string } }[]) {
+      classOf.set(r.student_id, r.classes.nama);
+    }
+  }
+
+  const filterHref = (value: string) => {
+    const sp = new URLSearchParams();
+    if (value) sp.set("peran", value);
+    if (q) sp.set("q", q);
+    const s = sp.toString();
+    return s ? `/admin/pengguna?${s}` : "/admin/pengguna";
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Pengguna"
+        description="Akun siswa, guru, orang tua/wali, dan admin. Semua akun dibuat di sini."
+        actions={
+          <>
+            <ButtonLink href="/admin/pengguna/impor" variant="kedua">
+              Impor siswa (CSV)
+            </ButtonLink>
+            <ButtonLink href="/admin/pengguna/baru">Tambah pengguna</ButtonLink>
+          </>
+        }
+      />
+
+      {params.dihapus ? <FormMessage className="mb-4" state={{ success: "Pengguna dihapus. Riwayat datanya tetap tersimpan." }} /> : null}
+
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <nav aria-label="Saring menurut peran" className="flex flex-wrap gap-1.5">
+          {FILTERS.map((f) => (
+            <Link
+              key={f.value}
+              href={filterHref(f.value)}
+              aria-current={peran === f.value ? "page" : undefined}
+              className={cn(
+                "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm",
+                peran === f.value
+                  ? "border-biru bg-biru text-on-biru"
+                  : "border-garis-kuat bg-lembar text-tinta-2 hover:text-tinta",
+              )}
+            >
+              {f.label}
+            </Link>
+          ))}
+        </nav>
+        <form role="search" className="relative ml-auto w-full sm:w-72">
+          {peran ? <input type="hidden" name="peran" value={peran} /> : null}
+          <label htmlFor="cari" className="sr-only">
+            Cari nama, username, atau nomor induk
+          </label>
+          <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tinta-2" />
+          <Input id="cari" name="q" defaultValue={q} placeholder="Cari nama atau NIS" className="pl-9" />
+        </form>
+      </div>
+
+      {users.length === 0 ? (
+        <EmptyState
+          icon={<UsersThree />}
+          title={q ? "Tidak ada yang cocok" : "Belum ada pengguna"}
+          action={q ? undefined : <ButtonLink href="/admin/pengguna/baru">Tambah pengguna</ButtonLink>}
+        >
+          {q ? `Tidak ada pengguna dengan kata "${q}".` : "Mulai dengan menambahkan guru dan siswa, atau impor dari CSV."}
+        </EmptyState>
+      ) : (
+        <Sheet className="divide-y divide-garis overflow-hidden">
+          <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_112px_16px] gap-4 px-4 py-2.5 text-sm font-medium text-tinta-2 md:grid">
+            <span>Nama</span>
+            <span>Peran</span>
+            <span>Username</span>
+            <span>Status</span>
+            <span />
+          </div>
+          {users.map((u) => (
+            <Link
+              key={u.id}
+              href={`/admin/pengguna/${u.id}`}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-lembar-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_112px_16px]"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{u.full_name}</span>
+                {u.nomor_induk ? <span className="angka block text-sm text-tinta-2">{u.nomor_induk}</span> : null}
+              </span>
+              <span className="text-sm text-tinta-2 md:text-base md:text-tinta">
+                {ROLE_LABEL[u.role as keyof typeof ROLE_LABEL]}
+                {classOf.get(u.id) ? <span className="text-tinta-2"> {classOf.get(u.id)}</span> : null}
+              </span>
+              <span className="hidden truncate text-tinta-2 md:block">{u.username}</span>
+              <span>
+                {u.is_active ? <StatusChip tone="sukses">Aktif</StatusChip> : <StatusChip tone="merah">Nonaktif</StatusChip>}
+              </span>
+              <CaretRight aria-hidden className="hidden size-4 text-tinta-2 md:block" />
+            </Link>
+          ))}
+        </Sheet>
+      )}
+    </>
+  );
+}

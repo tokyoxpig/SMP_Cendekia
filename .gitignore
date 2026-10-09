@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# contoh variabel lingkungan boleh di-commit
+!.env.example
+
+# hasil npm run db:bundle
+supabase/.bundle.sql
+
+# logo asli (sumber aset di public/brand)
+/Logo SMP Cendikia.png

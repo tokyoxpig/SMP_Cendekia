@@ -1,0 +1,127 @@
+// Semua waktu ditampilkan dalam WIB (Aceh), apa pun zona waktu server.
+export const TIME_ZONE = "Asia/Jakarta";
+const WIB_OFFSET = "+07:00";
+
+const dateTimeFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+const dateFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const longDateFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+
+const timeFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+export function formatDateTime(value: string | Date) {
+  return dateTimeFmt.format(new Date(value));
+}
+
+export function formatDate(value: string | Date) {
+  return dateFmt.format(new Date(value));
+}
+
+export function formatLongDate(value: string | Date) {
+  return longDateFmt.format(new Date(value));
+}
+
+export function formatTime(value: string | Date) {
+  return timeFmt.format(new Date(value));
+}
+
+// Tanggal (YYYY-MM-DD) di WIB, untuk membandingkan "hari ini" / "besok"
+function wibDay(date: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(date);
+}
+
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+// "hari ini 23.59", "besok 07.30", "Jumat 23.59", "lewat 2 hari"
+export function describeDue(value: string, now: Date) {
+  const due = new Date(value);
+  const diff = due.getTime() - now.getTime();
+  if (diff < 0) {
+    const late = -diff;
+    if (late < HOUR) return "baru saja lewat";
+    if (late < DAY) return `lewat ${Math.floor(late / HOUR)} jam`;
+    return `lewat ${Math.floor(late / DAY)} hari`;
+  }
+  const today = wibDay(now);
+  const tomorrow = wibDay(new Date(now.getTime() + DAY));
+  const dueDay = wibDay(due);
+  if (dueDay === today) return `hari ini ${formatTime(due)}`;
+  if (dueDay === tomorrow) return `besok ${formatTime(due)}`;
+  if (diff < 6 * DAY) {
+    const weekday = new Intl.DateTimeFormat("id-ID", { timeZone: TIME_ZONE, weekday: "long" }).format(due);
+    return `${weekday} ${formatTime(due)}`;
+  }
+  return formatDateTime(due);
+}
+
+// Tenggat yang pantas diberi stabilo: belum lewat dan kurang dari 48 jam
+export function isUrgent(value: string, now: Date) {
+  const diff = new Date(value).getTime() - now.getTime();
+  return diff >= 0 && diff <= 2 * DAY;
+}
+
+// Nilai untuk <input type="datetime-local"> dalam WIB
+export function toWibInputValue(value: string | Date | null | undefined) {
+  if (!value) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+
+// Kebalikan dari toWibInputValue: "2026-10-10T23:59" (WIB) -> ISO UTC
+export function fromWibInputValue(value: string | null | undefined) {
+  if (!value) return null;
+  const date = new Date(`${value}:00${WIB_OFFSET}`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+export function todayWib(now = new Date()) {
+  return wibDay(now);
+}
+
+export function formatScore(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === "") return "-";
+  const n = Number(value);
+  return Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".", ",");
+}
+
+export function formatFileSize(bytes: number | null | undefined) {
+  if (!bytes) return "";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+
+export function firstName(fullName: string) {
+  return fullName.split(/\s+/)[0] ?? fullName;
+}
