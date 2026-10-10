@@ -10,12 +10,10 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { FormMessage } from "@/components/ui/form-message";
 import { ROLE_LABEL, type Role } from "@/lib/roles";
 import {
-  linkParent,
   resetPassword,
   setStudentClass,
   setUserActive,
   softDeleteUser,
-  unlinkParent,
   updateProfile,
 } from "@/app/admin/actions";
 
@@ -95,8 +93,6 @@ export default async function UserDetailPage({ params, searchParams }: PageProps
 
         <div className="grid content-start gap-6">
           {user.role === "siswa" ? <StudentClassCard studentId={user.id} semesterId={semester?.id ?? null} /> : null}
-          {user.role === "siswa" ? <ParentsOfStudent studentId={user.id} /> : null}
-          {user.role === "ortu" ? <ChildrenOfParent parentId={user.id} /> : null}
 
           <Sheet className="p-5">
             <SectionTitle>Ganti kata sandi</SectionTitle>
@@ -171,137 +167,6 @@ async function StudentClassCard({ studentId, semesterId }: { studentId: string; 
             ))}
           </Select>
         </Field>
-      </ActionForm>
-    </Sheet>
-  );
-}
-
-async function ParentsOfStudent({ studentId }: { studentId: string }) {
-  const supabase = await createClient();
-  const [{ data: links }, { data: parents }] = await Promise.all([
-    supabase
-      .from("parent_students")
-      .select("hubungan, parent:profiles!parent_students_parent_id_fkey(id, full_name)")
-      .eq("student_id", studentId),
-    supabase.from("profiles").select("id, full_name").eq("role", "ortu").is("deleted_at", null).order("full_name"),
-  ]);
-  const rows = (links ?? []) as unknown as { hubungan: string; parent: { id: string; full_name: string } }[];
-  const linked = new Set(rows.map((r) => r.parent.id));
-  return (
-    <Sheet className="p-5">
-      <SectionTitle>Orang tua/wali</SectionTitle>
-      {rows.length ? (
-        <ul className="mb-4 divide-y divide-garis">
-          {rows.map((r) => (
-            <li key={r.parent.id} className="flex items-center justify-between gap-3 py-2">
-              <span>
-                {r.parent.full_name} <span className="text-tinta-2">({r.hubungan})</span>
-              </span>
-              <ActionForm
-                action={unlinkParent.bind(null, r.parent.id, studentId)}
-                submitLabel="Lepas"
-                submitVariant="polos"
-                submitSize="sm"
-                hideMessage
-                confirmText={`Lepas tautan ${r.parent.full_name}?`}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mb-4 text-sm text-tinta-2">Belum ada orang tua/wali yang tertaut.</p>
-      )}
-      <ActionForm action={linkParent} submitLabel="Tautkan" submitVariant="kedua" resetOnSuccess>
-        <input type="hidden" name="student_id" value={studentId} />
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_140px]">
-          <Field label="Akun orang tua/wali" htmlFor="parent_id">
-            <Select id="parent_id" name="parent_id" required defaultValue="">
-              <option value="" disabled>
-                Pilih akun
-              </option>
-              {(parents ?? [])
-                .filter((p) => !linked.has(p.id))
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name}
-                  </option>
-                ))}
-            </Select>
-          </Field>
-          <Field label="Hubungan" htmlFor="hubungan">
-            <Select id="hubungan" name="hubungan" defaultValue="Wali">
-              <option>Ayah</option>
-              <option>Ibu</option>
-              <option>Wali</option>
-            </Select>
-          </Field>
-        </div>
-      </ActionForm>
-    </Sheet>
-  );
-}
-
-async function ChildrenOfParent({ parentId }: { parentId: string }) {
-  const supabase = await createClient();
-  const [{ data: links }, { data: students }] = await Promise.all([
-    supabase
-      .from("parent_students")
-      .select("hubungan, student:profiles!parent_students_student_id_fkey(id, full_name)")
-      .eq("parent_id", parentId),
-    supabase.from("profiles").select("id, full_name, nomor_induk").eq("role", "siswa").is("deleted_at", null).order("full_name"),
-  ]);
-  const rows = (links ?? []) as unknown as { hubungan: string; student: { id: string; full_name: string } }[];
-  const linked = new Set(rows.map((r) => r.student.id));
-  return (
-    <Sheet className="p-5">
-      <SectionTitle>Anak yang tertaut</SectionTitle>
-      {rows.length ? (
-        <ul className="mb-4 divide-y divide-garis">
-          {rows.map((r) => (
-            <li key={r.student.id} className="flex items-center justify-between gap-3 py-2">
-              <span>
-                {r.student.full_name} <span className="text-tinta-2">({r.hubungan})</span>
-              </span>
-              <ActionForm
-                action={unlinkParent.bind(null, parentId, r.student.id)}
-                submitLabel="Lepas"
-                submitVariant="polos"
-                submitSize="sm"
-                hideMessage
-                confirmText={`Lepas tautan dengan ${r.student.full_name}?`}
-              />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mb-4 text-sm text-tinta-2">Belum ada anak yang tertaut. Orang tua belum bisa melihat data apa pun.</p>
-      )}
-      <ActionForm action={linkParent} submitLabel="Tautkan" submitVariant="kedua" resetOnSuccess>
-        <input type="hidden" name="parent_id" value={parentId} />
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_140px]">
-          <Field label="Siswa" htmlFor="student_id">
-            <Select id="student_id" name="student_id" required defaultValue="">
-              <option value="" disabled>
-                Pilih siswa
-              </option>
-              {(students ?? [])
-                .filter((s) => !linked.has(s.id))
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name}
-                    {s.nomor_induk ? ` (${s.nomor_induk})` : ""}
-                  </option>
-                ))}
-            </Select>
-          </Field>
-          <Field label="Hubungan" htmlFor="hubungan">
-            <Select id="hubungan" name="hubungan" defaultValue="Ayah">
-              <option>Ayah</option>
-              <option>Ibu</option>
-              <option>Wali</option>
-            </Select>
-          </Field>
-        </div>
       </ActionForm>
     </Sheet>
   );

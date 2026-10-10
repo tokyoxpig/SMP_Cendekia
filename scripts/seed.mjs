@@ -109,21 +109,6 @@ for (const [username, name, gender, classId] of studentDefs) {
   if (!inClass) await must(db.from("class_students").insert({ class_id: classId, student_id: id }), "masukkan kelas");
 }
 
-// Orang tua/wali
-const parentDefs = [
-  ["ayah.rizki", "Teuku Maulana", ["rizki.maulana"], "Ayah"],
-  ["ibu.aisyah", "Cut Mariani", ["cut.aisyah"], "Ibu"],
-  ["ibu.nurul", "Siti Hajar", ["nurul.hidayah", "putri.nabila"], "Ibu"],
-  ["wali.syahrul", "Ramli Abdullah", ["syahrul.ramadhan"], "Wali"],
-];
-for (const [username, name, kids, hubungan] of parentDefs) {
-  const id = await user(username, "ortu", name, { phone: "0812-0000-0000" });
-  for (const kid of kids) {
-    const linked = await must(db.from("parent_students").select("parent_id").eq("parent_id", id).eq("student_id", students[kid]).maybeSingle(), "cek tautan");
-    if (!linked) await must(db.from("parent_students").insert({ parent_id: id, student_id: students[kid], hubungan }), "tautkan anak");
-  }
-}
-
 // Guru pengampu
 const ta = {};
 const assignments = [
@@ -149,31 +134,63 @@ const ipaA = ta[`${kelasA}:IPA`];
 const mtkA = ta[`${kelasA}:MTK`];
 const arabA = ta[`${kelasA}:BARAB`];
 
+// Minggu (outline mapel)
+async function weeks(taId, teacher, defs) {
+  const out = [];
+  for (const [i, [title, description]] of defs.entries()) {
+    out.push(await upsertOne("course_sections", { ta_id: taId, title }, { description, position: i + 1, created_by: teacher }));
+  }
+  return out;
+}
+const ipaWeeks = await weeks(ipaA, guru.hendra, [
+  ["Minggu ke-1 – Sel sebagai unit kehidupan", "Tujuan pembelajaran:\nSiswa mampu menjelaskan sel sebagai unit terkecil makhluk hidup.\n\nIndikator:\n1. Membedakan sel hewan dan sel tumbuhan.\n2. Menyebutkan fungsi organel utama sel."],
+  ["Minggu ke-2 – Fotosintesis", "Tujuan pembelajaran:\nSiswa mampu menjelaskan proses fotosintesis dan faktor yang memengaruhinya.\n\nIndikator:\n1. Menuliskan bahan dan hasil fotosintesis.\n2. Merancang pengamatan sederhana pada daun."],
+  ["Minggu ke-3 – Respirasi tumbuhan", "Tujuan pembelajaran:\nSiswa mampu membandingkan fotosintesis dengan respirasi."],
+]);
+const mtkWeeks = await weeks(mtkA, guru.rahmi, [
+  ["Minggu ke-1 – Bentuk aljabar", "Tujuan pembelajaran:\nSiswa mampu menyederhanakan bentuk aljabar."],
+  ["Minggu ke-2 – Persamaan linear satu variabel", "Tujuan pembelajaran:\nSiswa mampu menyelesaikan PLSV dengan langkah yang runtut.\n\nIndikator:\n1. Mengubah soal cerita menjadi persamaan.\n2. Memeriksa kebenaran jawaban dengan substitusi."],
+]);
+const arabWeeks = await weeks(arabA, guru.rahmi, [
+  ["Pekan 6 – Mufradat sekolah", "Tujuan pembelajaran:\nSiswa mampu mengenal dan menggunakan kosakata seputar sekolah dalam kalimat sederhana."],
+]);
+
 // Materi
 await upsertOne("materials", { ta_id: ipaA, title: "Fotosintesis dan respirasi tumbuhan" }, {
+  section_id: ipaWeeks[1],
   body: "Baca ringkasan ini sebelum pertemuan berikutnya. Perhatikan perbedaan bahan dan hasil fotosintesis dengan respirasi.",
   link_url: "https://id.wikipedia.org/wiki/Fotosintesis",
   created_by: guru.hendra,
 });
+await upsertOne("materials", { ta_id: ipaA, title: "Struktur sel hewan dan tumbuhan" }, {
+  section_id: ipaWeeks[0],
+  body: "Perhatikan gambar perbandingan sel hewan dan sel tumbuhan, lalu catat perbedaannya.",
+  link_url: "https://id.wikipedia.org/wiki/Sel_(biologi)",
+  created_by: guru.hendra,
+});
 await upsertOne("materials", { ta_id: mtkA, title: "Persamaan linear satu variabel" }, {
+  section_id: mtkWeeks[1],
   body: "Contoh soal dan langkah penyelesaian bab 3.",
   created_by: guru.rahmi,
 });
 
 // Tugas
 const tLaporan = await upsertOne("tasks", { ta_id: ipaA, title: "Laporan pengamatan fotosintesis" }, {
+  section_id: ipaWeeks[1],
   instructions: "Amati daun di sekitar rumah selama 3 hari. Tulis laporan 1-2 halaman berisi foto, hasil pengamatan, dan kesimpulan.",
   due_at: at(1),
   allow_late: true,
   created_by: guru.hendra,
 });
 const tSel = await upsertOne("tasks", { ta_id: ipaA, title: "Gambar struktur sel tumbuhan" }, {
+  section_id: ipaWeeks[0],
   instructions: "Gambar sel tumbuhan beserta keterangan organelnya.",
   due_at: at(-6),
   allow_late: false,
   created_by: guru.hendra,
 });
 await upsertOne("tasks", { ta_id: mtkA, title: "Latihan soal bab 3" }, {
+  section_id: mtkWeeks[1],
   instructions: "Kerjakan nomor 1 sampai 10 di buku paket halaman 64.",
   due_at: at(4, 21, 0),
   allow_late: true,
@@ -213,6 +230,7 @@ if (!sub2) {
 
 // Kuis Bahasa Arab
 const quizId = await upsertOne("quizzes", { ta_id: arabA, title: "Mufradat pekan 6" }, {
+  section_id: arabWeeks[0],
   description: "Kosakata tentang sekolah dan kegiatan sehari-hari.",
   duration_minutes: 20,
   is_published: true,
@@ -256,4 +274,3 @@ console.log("\nSelesai. Semua akun dummy memakai kata sandi:", PASSWORD);
 console.log("  Admin  : admin");
 console.log("  Guru   : hendra.saputra (IPA), rahmi.fitria (MTK, B. Arab), fauzan.akbar (B. Indonesia, PKN)");
 console.log("  Siswa  : rizki.maulana, cut.aisyah (VIII-A) ... dara.salsabila (VIII-B)");
-console.log("  Ortu   : ayah.rizki, ibu.aisyah, ibu.nurul (2 anak), wali.syahrul");

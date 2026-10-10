@@ -10,12 +10,16 @@ import type { ActionState } from "@/lib/action-state";
 export function useFormAction(action: (prev: ActionState, formData: FormData) => Promise<ActionState>) {
   const [state, dispatch, pending] = useActionState<ActionState, FormData>(action, null);
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (formData: FormData) => startTransition(() => dispatch(formData));
+
+  // Isi formulir diambil saat ditekan (sebelum dialog konfirmasi apa pun), lalu dikirim
+  const readForm = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
-    const formData = new FormData(event.currentTarget, submitter);
-    startTransition(() => dispatch(formData));
+    return new FormData(event.currentTarget, submitter);
   };
 
-  return { state, pending, onSubmit };
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => submit(readForm(event));
+
+  return { state, pending, onSubmit, readForm, submit };
 }

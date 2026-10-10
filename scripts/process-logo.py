@@ -1,7 +1,7 @@
 """Mengolah logo resmi sekolah menjadi aset web.
 
 Jalankan sekali dari folder proyek:
-    python scripts/process-logo.py "Logo SMP Cendikia.png"
+    python scripts/process-logo.py "Cendekia Darussalam School Emblem.png"
 
 Hasil:
     public/brand/logo-full.png  logo lengkap, latar transparan, lebar 480px
@@ -106,4 +106,4 @@ def main(src: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "Logo SMP Cendikia.png")
+    main(sys.argv[1] if len(sys.argv) > 1 else "Cendekia Darussalam School Emblem.png")

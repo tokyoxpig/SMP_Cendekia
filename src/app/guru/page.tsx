@@ -6,7 +6,7 @@ import { getActiveSemester } from "@/lib/data/queries";
 import { PageHeader, SectionTitle, Stabilo } from "@/components/ui/misc";
 import { TabList, TabRow } from "@/components/subject";
 import { StatusChip } from "@/components/ui/status-chip";
-import { describeDue, firstName, formatLongDate, isUrgent } from "@/lib/format";
+import { describeDue, isUrgent } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Beranda Guru" };
 
@@ -19,8 +19,8 @@ export default async function TeacherHome() {
   return (
     <>
       <PageHeader
-        title={`Assalamu'alaikum, ${firstName(viewer.fullName)}`}
-        description={`${formatLongDate(now)}${semester ? ` · Semester ${semester.periode} ${semester.tahun_ajaran}` : ""}`}
+        title="Beranda"
+        description={semester ? `Semester ${semester.periode} ${semester.tahun_ajaran}` : undefined}
       />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -87,7 +87,7 @@ export default async function TeacherHome() {
             ) : (
               <TabList>
                 {courses.map((c) => (
-                  <TabRow key={c.id} color={c.subject.color} href={`/guru/kelas/${c.id}/materi`}>
+                  <TabRow key={c.id} color={c.subject.color} href={`/guru/kelas/${c.id}/minggu`}>
                     <p className="font-medium">
                       {c.subject.nama} <span className="font-normal text-tinta-2">{c.class.nama}</span>
                     </p>

@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test:db": "node supabase/tests/rls.test.mjs supabase/migrations",
     "seed": "node --env-file=.env.local scripts/seed.mjs",
-    "db:bundle": "node scripts/bundle-sql.mjs"
+    "db:bundle": "node scripts/bundle-sql.mjs",
+    "seed:demo": "node --env-file=.env.local scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

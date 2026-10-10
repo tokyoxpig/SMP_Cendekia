@@ -8,7 +8,7 @@ Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Caps
 | Backend/Server | Next.js 16: Server Actions, Route Handlers, Proxy |
 | Database | PostgreSQL di Supabase, Row Level Security, Storage |
 
-Empat peran: **Admin Sekolah**, **Guru**, **Siswa**, dan **Orang Tua/Wali** (hanya-baca).
+Tiga peran: **Admin Sekolah**, **Guru**, dan **Siswa**. Orang tua memantau anak lewat akun siswa.
 
 ## Menjalankan pertama kali
 
@@ -42,7 +42,6 @@ Semua akun dummy memakai kata sandi `cendekia2026`:
 | Admin | `admin` |
 | Guru | `hendra.saputra` (IPA), `rahmi.fitria` (MTK, B. Arab), `fauzan.akbar` (B. Indonesia, PKN) |
 | Siswa | `rizki.maulana`, `cut.aisyah`, ... (VIII-A), `syahrul.ramadhan`, ... (VIII-B) |
-| Orang tua | `ayah.rizki`, `ibu.aisyah`, `ibu.nurul` (punya 2 anak), `wali.syahrul` |
 
 ## Perintah
 
@@ -62,7 +61,7 @@ supabase/migrations/   skema, RLS, logika kuis/tugas, log audit, storage
 supabase/tests/        uji RLS per peran (bahan Black Box Testing)
 src/proxy.ts           cek sesi & peran sebelum halaman dirender (TR-02)
 src/lib/auth/dal.ts    requireRole(): dipanggil di setiap halaman dan aksi
-src/app/admin|guru|siswa|ortu/   halaman per peran
+src/app/admin|guru|siswa/        halaman per peran
 src/app/*/actions.ts   Server Actions (semua perubahan data)
 src/components/        komponen UI bersama
 scripts/               seed data dummy, olah logo, gabung SQL

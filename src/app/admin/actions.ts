@@ -176,28 +176,6 @@ export async function setStudentClass(studentId: string, _prev: ActionState, for
   return ok(classId ? "Kelas siswa tersimpan." : "Siswa dikeluarkan dari kelas.");
 }
 
-export async function linkParent(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireRole("admin");
-  const parentId = text(formData, "parent_id");
-  const studentId = text(formData, "student_id");
-  const hubungan = text(formData, "hubungan") || "Wali";
-  if (!parentId || !studentId) return fail("Pilih orang tua dan siswa.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("parent_students").insert({ parent_id: parentId, student_id: studentId, hubungan });
-  if (error) return dbError(error, "Hubungan belum bisa disimpan.");
-  refresh();
-  return ok("Orang tua/wali tertaut dengan siswa.");
-}
-
-export async function unlinkParent(parentId: string, studentId: string, _prev: ActionState): Promise<ActionState> {
-  await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase.from("parent_students").delete().eq("parent_id", parentId).eq("student_id", studentId);
-  if (error) return dbError(error, "Tautan belum bisa dilepas.");
-  refresh();
-  return ok("Tautan dilepas.");
-}
-
 // Impor siswa dari CSV (Required Data #6).
 // Kolom: nama,username,nis,jenis_kelamin,kelas,kata_sandi
 export async function importStudents(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -301,7 +279,7 @@ export async function activateSemester(semesterId: string, _prev: ActionState): 
 // -------------------------------------------------------------
 const subjectSchema = z.object({
   kode: z.string().regex(/^[A-Z0-9-]{2,12}$/, "Kode 2-12 huruf kapital/angka, misalnya IPA atau B-ARAB."),
-  nama: z.string().min(1, "Nama mapel wajib diisi.").max(80),
+  nama: z.string().min(1, "Nama mata pelajaran wajib diisi.").max(80),
   color: z.enum(SUBJECT_COLORS),
 });
 
@@ -317,18 +295,18 @@ export async function saveSubject(subjectId: string | null, _prev: ActionState, 
   const { error } = subjectId
     ? await supabase.from("subjects").update(parsed.data).eq("id", subjectId)
     : await supabase.from("subjects").insert(parsed.data);
-  if (error) return dbError(error, "Mapel belum tersimpan.");
+  if (error) return dbError(error, "Mata pelajaran belum tersimpan.");
   refresh();
-  return ok(subjectId ? "Mapel diperbarui." : `Mapel ${parsed.data.nama} ditambahkan.`);
+  return ok(subjectId ? "Mata pelajaran diperbarui." : `Mata pelajaran ${parsed.data.nama} ditambahkan.`);
 }
 
 export async function deleteSubject(subjectId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
   const supabase = await createClient();
   const { error } = await supabase.from("subjects").update({ deleted_at: new Date().toISOString() }).eq("id", subjectId);
-  if (error) return dbError(error, "Mapel belum bisa dihapus.");
+  if (error) return dbError(error, "Mata pelajaran belum bisa dihapus.");
   refresh();
-  return ok("Mapel dihapus dari daftar.");
+  return ok("Mata pelajaran dihapus dari daftar.");
 }
 
 // -------------------------------------------------------------
@@ -413,7 +391,7 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
     .from("teaching_assignments")
     .insert({ class_id: classId, subject_id: subjectId, teacher_id: teacherId, bobot_tugas: bobot });
   if (error) {
-    if (error.code === "23505") return fail("Mapel ini sudah punya guru pengampu di kelas tersebut.");
+    if (error.code === "23505") return fail("Mata pelajaran ini sudah punya guru pengampu di kelas tersebut.");
     return dbError(error, "Pengampu belum bisa disimpan.");
   }
   refresh();
@@ -429,5 +407,5 @@ export async function deleteAssignment(assignmentId: string, _prev: ActionState)
     .eq("id", assignmentId);
   if (error) return dbError(error, "Pengampu belum bisa dihapus.");
   refresh();
-  return ok("Mapel dilepas dari kelas.");
+  return ok("Mata pelajaran dilepas dari kelas.");
 }

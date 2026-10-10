@@ -112,7 +112,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
               Mata pelajaran
             </SectionTitle>
             {(assignments ?? []).length === 0 ? (
-              <p className="text-sm text-tinta-2">Belum ada mapel dan guru pengampu untuk kelas ini.</p>
+              <p className="text-sm text-tinta-2">Belum ada mata pelajaran dan guru pengampu untuk kelas ini.</p>
             ) : (
               <ul className="grid gap-2">
                 {((assignments ?? []) as unknown as { id: string; teacher_id: string; subject: { nama: string; color: string } }[]).map((a) => (

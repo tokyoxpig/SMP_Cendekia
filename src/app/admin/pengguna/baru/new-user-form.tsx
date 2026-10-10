@@ -80,7 +80,7 @@ export function NewUserForm({ classes, defaultRole }: { classes: { id: string; n
             <option value="P">Perempuan</option>
           </Select>
         </Field>
-        {role === "ortu" || role === "guru" ? (
+        {role === "guru" ? (
           <Field label="Nomor HP" htmlFor="phone" hint="Opsional, untuk dihubungi sekolah.">
             <Input id="phone" name="phone" type="tel" inputMode="tel" maxLength={30} />
           </Field>
@@ -102,10 +102,6 @@ export function NewUserForm({ classes, defaultRole }: { classes: { id: string; n
           </Field>
         ) : null}
       </div>
-
-      {role === "ortu" ? (
-        <p className="text-sm text-tinta-2">Setelah akun dibuat, tautkan dengan anaknya di halaman detail pengguna.</p>
-      ) : null}
 
       <div>
         <SubmitButton pending={pending} pendingText="Membuat akun...">Buat akun</SubmitButton>

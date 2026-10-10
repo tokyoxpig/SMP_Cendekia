@@ -19,7 +19,7 @@ export function SubjectSwatch({ color, className }: { color: SubjectColor | stri
   );
 }
 
-// Baris daftar dengan strip warna mapel di kiri, seperti pembatas buku.
+// Baris daftar untuk tugas/kuis/nilai.
 // Di layar kecil, `aside` (chip status) turun ke bawah judul agar judul tidak terhimpit.
 // Pakai `asideInline` untuk isi pendek seperti angka nilai yang tetap di kanan.
 export function TabRow({
@@ -59,7 +59,7 @@ export function TabRow({
     </>
   );
   const classes = cn(
-    "tab-mapel grid items-center gap-x-3 gap-y-2 py-3.5 pl-5 pr-4",
+    "grid items-center gap-x-3 gap-y-2 py-3.5 pl-5 pr-4",
     layout,
     href && "transition-colors duration-150 hover:bg-lembar-2",
     className,

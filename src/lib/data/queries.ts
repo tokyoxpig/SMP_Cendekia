@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Course, Person, Recap } from "@/lib/types";
+import type { Course, CourseSection, Person, Recap } from "@/lib/types";
 
 // Semua fungsi di sini memakai sesi pengguna yang login,
 // jadi hasilnya sudah dibatasi RLS sesuai perannya.
@@ -25,7 +25,7 @@ export async function namesById(ids: string[]) {
 }
 
 // Kelas-mapel yang terlihat oleh pengguna (guru: yang diampu, siswa: yang diikuti,
-// ortu: milik anak, admin: semua) pada semester aktif
+// admin: semua) pada semester aktif
 export const getCourses = cache(async (): Promise<Course[]> => {
   const supabase = await createClient();
   const { data } = await supabase.from("teaching_assignments").select(COURSE_SELECT).is("deleted_at", null);
@@ -48,6 +48,55 @@ export const getCourse = cache(async (taId: string): Promise<Course> => {
   return { ...course, teacherName: names.get(course.teacher_id) };
 });
 
+// Outline per minggu: minggu-minggu beserta materi, tugas, dan kuisnya.
+// RLS menyaring yang masih draf untuk siswa; guru pengampu melihat semuanya.
+export type OutlineMaterial = { id: string; title: string; body: string | null; section_id: string | null; is_published: boolean; file_name: string | null; link_url: string | null; created_at: string };
+export type OutlineTask = { id: string; title: string; section_id: string | null; is_published: boolean; due_at: string };
+export type OutlineQuiz = { id: string; title: string; section_id: string | null; is_published: boolean; duration_minutes: number; closes_at: string | null };
+
+export const getCourseOutline = cache(async (taId: string) => {
+  const supabase = await createClient();
+  const [sections, materials, tasks, quizzes] = await Promise.all([
+    supabase.from("course_sections").select("id, ta_id, position, title, description, is_published").eq("ta_id", taId).order("position").order("created_at"),
+    supabase.from("materials").select("id, title, body, section_id, is_published, file_name, link_url, created_at").eq("ta_id", taId).order("created_at"),
+    supabase.from("tasks").select("id, title, section_id, is_published, due_at").eq("ta_id", taId).order("due_at"),
+    supabase.from("quizzes").select("id, title, section_id, is_published, duration_minutes, closes_at").eq("ta_id", taId).order("created_at"),
+  ]);
+  return {
+    sections: (sections.data ?? []) as CourseSection[],
+    materials: (materials.data ?? []) as OutlineMaterial[],
+    tasks: (tasks.data ?? []) as OutlineTask[],
+    quizzes: (quizzes.data ?? []) as OutlineQuiz[],
+  };
+});
+
+export type Participant = { id: string; full_name: string; role: string; last_seen_at: string | null };
+
+// Catat bahwa guru/siswa membuka kelas-mapel ini (untuk "akses terakhir")
+export async function touchCourse(taId: string) {
+  const supabase = await createClient();
+  await supabase.rpc("touch_course", { p_ta: taId });
+}
+
+// Peserta kelas-mapel (guru + siswa) lewat RPC: nama, peran, akses terakhir
+export const getCourseParticipants = cache(async (taId: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("course_participants", { p_ta: taId });
+  const rows = (data ?? []) as Participant[];
+  const byName = (a: { full_name: string }, b: { full_name: string }) => a.full_name.localeCompare(b.full_name, "id");
+  return {
+    teachers: rows.filter((r) => r.role === "guru").sort(byName),
+    students: rows.filter((r) => r.role === "siswa").sort(byName),
+  };
+});
+
+// Pilihan minggu untuk formulir materi/tugas/kuis
+export const getSectionOptions = cache(async (taId: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("course_sections").select("id, title").eq("ta_id", taId).order("position").order("created_at");
+  return (data ?? []) as { id: string; title: string }[];
+});
+
 // Daftar siswa di kelas (untuk guru pengampu / admin)
 export const getClassRoster = cache(async (classId: string): Promise<Person[]> => {
   const supabase = await createClient();
@@ -67,10 +116,10 @@ export const getActiveSemester = cache(async () => {
   const supabase = await createClient();
   const { data } = await supabase
     .from("semesters")
-    .select("id, tahun_ajaran, periode")
+    .select("id, tahun_ajaran, periode, starts_on")
     .eq("is_active", true)
     .maybeSingle();
-  return data as { id: string; tahun_ajaran: string; periode: string } | null;
+  return data as { id: string; tahun_ajaran: string; periode: string; starts_on: string | null } | null;
 });
 
 // Kelas siswa pada semester aktif
@@ -85,20 +134,6 @@ export const getStudentClass = cache(async (studentId: string) => {
     .eq("class.semester_id", semester.id)
     .maybeSingle();
   return (data as unknown as { class: { id: string; nama: string; tingkat: number } } | null)?.class ?? null;
-});
-
-// Anak-anak yang tertaut dengan akun orang tua
-export const getChildren = cache(async (parentId: string) => {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("parent_students")
-    .select("hubungan, student:profiles!parent_students_student_id_fkey(id, full_name, is_active, deleted_at)")
-    .eq("parent_id", parentId);
-  type Row = { hubungan: string; student: { id: string; full_name: string; is_active: boolean; deleted_at: string | null } };
-  return ((data ?? []) as unknown as Row[])
-    .filter((r) => r.student && r.student.is_active && !r.student.deleted_at)
-    .map((r) => ({ id: r.student.id, full_name: r.student.full_name, hubungan: r.hubungan }))
-    .sort((a, b) => a.full_name.localeCompare(b.full_name, "id"));
 });
 
 export async function getRecapForStudent(studentId: string): Promise<Recap[]> {

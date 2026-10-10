@@ -6,23 +6,22 @@ import { createClient } from "@/lib/supabase/server";
 import { getActiveSemester } from "@/lib/data/queries";
 import { PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
-import { firstName, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { AUDIT_TABLE_LABEL, AUDIT_ACTION_LABEL } from "@/lib/audit-labels";
 
 export const metadata: Metadata = { title: "Beranda Admin" };
 
 export default async function AdminHome() {
-  const viewer = await requireRole("admin");
+  await requireRole("admin");
   const supabase = await createClient();
   const semester = await getActiveSemester();
 
-  const [profilesRes, classesRes, subjectsRes, linksRes, enrolledRes, logsRes] = await Promise.all([
+  const [profilesRes, classesRes, subjectsRes, enrolledRes, logsRes] = await Promise.all([
     supabase.from("profiles").select("id, role").eq("is_active", true).is("deleted_at", null),
     semester
       ? supabase.from("classes").select("id").eq("semester_id", semester.id).is("deleted_at", null)
       : Promise.resolve({ data: [] as { id: string }[] }),
     supabase.from("subjects").select("id").is("deleted_at", null),
-    supabase.from("parent_students").select("parent_id, student_id"),
     semester
       ? supabase.from("class_students").select("student_id, classes!inner(semester_id)").eq("classes.semester_id", semester.id)
       : Promise.resolve({ data: [] as { student_id: string }[] }),
@@ -32,11 +31,8 @@ export default async function AdminHome() {
   const profiles = profilesRes.data ?? [];
   const count = (role: string) => profiles.filter((p) => p.role === role).length;
   const students = profiles.filter((p) => p.role === "siswa").map((p) => p.id);
-  const parents = profiles.filter((p) => p.role === "ortu").map((p) => p.id);
   const enrolled = new Set((enrolledRes.data ?? []).map((r) => r.student_id));
-  const linkedParents = new Set((linksRes.data ?? []).map((r) => r.parent_id));
   const withoutClass = students.filter((id) => !enrolled.has(id)).length;
-  const parentsWithoutChild = parents.filter((id) => !linkedParents.has(id)).length;
 
   const actorIds = [...new Set((logsRes.data ?? []).map((l) => l.actor_id).filter(Boolean))] as string[];
   const { data: actors } = actorIds.length
@@ -47,7 +43,6 @@ export default async function AdminHome() {
   const summary = [
     { label: "Siswa aktif", value: count("siswa"), href: "/admin/pengguna?peran=siswa" },
     { label: "Guru", value: count("guru"), href: "/admin/pengguna?peran=guru" },
-    { label: "Orang tua/wali", value: count("ortu"), href: "/admin/pengguna?peran=ortu" },
     { label: "Kelas semester ini", value: classesRes.data?.length ?? 0, href: "/admin/kelas" },
     { label: "Mata pelajaran", value: subjectsRes.data?.length ?? 0, href: "/admin/mapel" },
   ];
@@ -55,13 +50,12 @@ export default async function AdminHome() {
   const todos = [
     !semester && { text: "Belum ada semester aktif. Guru dan siswa belum bisa melihat kelas.", href: "/admin/semester", cta: "Atur semester" },
     withoutClass > 0 && { text: `${withoutClass} siswa belum masuk kelas di semester ini.`, href: "/admin/kelas", cta: "Atur kelas" },
-    parentsWithoutChild > 0 && { text: `${parentsWithoutChild} akun orang tua belum tertaut dengan anak.`, href: "/admin/pengguna?peran=ortu", cta: "Lihat akun" },
   ].filter(Boolean) as { text: string; href: string; cta: string }[];
 
   return (
     <>
       <PageHeader
-        title={`Assalamu'alaikum, ${firstName(viewer.fullName)}`}
+        title="Beranda"
         description={semester ? `Semester aktif: ${semester.periode} ${semester.tahun_ajaran}` : "Belum ada semester aktif."}
         actions={<ButtonLink href="/admin/pengguna/baru">Tambah pengguna</ButtonLink>}
       />

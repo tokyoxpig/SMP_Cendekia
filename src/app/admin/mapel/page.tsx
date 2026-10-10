@@ -19,7 +19,7 @@ function SubjectFields({ subject }: { subject?: Subject }) {
         <Field label="Kode" htmlFor={`kode-${prefix}`}>
           <Input id={`kode-${prefix}`} name="kode" defaultValue={subject?.kode} required maxLength={12} autoCapitalize="characters" />
         </Field>
-        <Field label="Nama mapel" htmlFor={`nama-${prefix}`}>
+        <Field label="Nama mata pelajaran" htmlFor={`nama-${prefix}`}>
           <Input id={`nama-${prefix}`} name="nama" defaultValue={subject?.nama} required maxLength={80} />
         </Field>
       </div>
@@ -49,14 +49,14 @@ export default async function SubjectsPage() {
         <section>
           {subjects.length === 0 ? (
             <EmptyState icon={<BookBookmark />} title="Belum ada mata pelajaran">
-              Tambahkan mapel seperti IPA, Matematika, atau Bahasa Arab lewat formulir di samping.
+              Tambahkan mata pelajaran seperti IPA, Matematika, atau Bahasa Arab lewat formulir di samping.
             </EmptyState>
           ) : (
             <Sheet className="divide-y divide-garis overflow-hidden">
               {subjects.map((s) => (
                 <details key={s.id} className="group">
                   <summary
-                    className="tab-mapel flex min-h-12 cursor-pointer list-none items-center gap-3 py-3 pl-5 pr-4 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden"
+                    className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-3 pl-5 pr-4 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden"
                     style={subjectStyle(s.color)}
                   >
                     <span className="w-20 font-mono text-sm text-tinta-2">{s.kode}</span>

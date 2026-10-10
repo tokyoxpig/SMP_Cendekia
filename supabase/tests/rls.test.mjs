@@ -44,7 +44,6 @@ const ids = {
   guru2: "00000000-0000-0000-0000-0000000000a2",
   sA: "00000000-0000-0000-0000-0000000000b1",
   sB: "00000000-0000-0000-0000-0000000000b2",
-  ortuA: "00000000-0000-0000-0000-0000000000c1",
   nonaktif: "00000000-0000-0000-0000-0000000000d1",
 };
 await db.exec(`
@@ -55,13 +54,11 @@ insert into public.profiles (id, role, username, full_name, is_active) values
  ('${ids.guru2}','guru','guru.mtk','Ustazah Rahmi', true),
  ('${ids.sA}','siswa','rizki','Rizki Maulana', true),
  ('${ids.sB}','siswa','cut.nyak','Cut Nyak Aisyah', true),
- ('${ids.ortuA}','ortu','ayah.rizki','Teuku Maulana', true),
  ('${ids.nonaktif}','siswa','keluar','Siswa Keluar', false);
 insert into public.semesters (id, tahun_ajaran, periode, is_active) values ('10000000-0000-0000-0000-000000000001','2026/2027','Ganjil', true);
 insert into public.subjects (id, kode, nama, color) values ('20000000-0000-0000-0000-000000000001','IPA','Ilmu Pengetahuan Alam','daun'),('20000000-0000-0000-0000-000000000002','MTK','Matematika','laut');
 insert into public.classes (id, semester_id, nama, tingkat) values ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','VIII-A',8),('30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','VIII-B',8);
 insert into public.class_students values ('30000000-0000-0000-0000-000000000001','${ids.sA}', now()),('30000000-0000-0000-0000-000000000002','${ids.sB}', now()),('30000000-0000-0000-0000-000000000001','${ids.nonaktif}', now());
-insert into public.parent_students (parent_id, student_id, hubungan) values ('${ids.ortuA}','${ids.sA}','Ayah');
 insert into public.teaching_assignments (id, class_id, subject_id, teacher_id) values
  ('40000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','${ids.guru1}'),
  ('40000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','${ids.guru2}');
@@ -135,6 +132,32 @@ await expect("guru1 buat pertemuan + presensi", async () => {
 }, (r) => r && r.rows[0].recorded_by === ids.guru1);
 await expect("guru2 tidak bisa mengisi presensi kelas guru1", () => as("guru2", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-000000000001','${ids.sA}','alpa')`), err);
 
+// --- Minggu (outline mapel) -------------------------------------------
+await expect("guru1 buat minggu + materi di dalamnya", async () => {
+  await as("guru1", `insert into course_sections (id, ta_id, position, title) values ('90000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001',1,'Minggu 1 - Sel'), ('90000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001',2,'Minggu 2 - Draf')`);
+  await as("guru1", `update course_sections set is_published = false where id = '90000000-0000-0000-0000-000000000002'`);
+  return as("guru1", `insert into materials (ta_id, title, section_id) values ('40000000-0000-0000-0000-000000000001','Sel hewan','90000000-0000-0000-0000-000000000001') returning section_id`);
+}, rows(1));
+await expect("siswa A melihat minggu terbit saja", () => as("sA", "select id from course_sections"), rows(1));
+await expect("siswa B tidak melihat minggu kelas A", () => as("sB", "select id from course_sections"), rows(0));
+await expect("siswa A tidak bisa menambah minggu", () => as("sA", "insert into course_sections (ta_id, title) values ('40000000-0000-0000-0000-000000000001','x')"), err);
+await expect("guru2 tidak bisa mengubah minggu guru1", () => as("guru2", "update course_sections set title = 'x'"), noRowsAffected);
+await expect("item tidak bisa ditaruh di minggu kelas-mapel lain", () => as("guru2", `insert into tasks (ta_id, title, due_at, section_id) values ('40000000-0000-0000-0000-000000000002','x', now(), '90000000-0000-0000-0000-000000000001')`), err);
+
+// --- Peserta kelas-mapel ----------------------------------------------
+await expect("siswa A melihat peserta kelasnya (guru + siswa aktif, tanpa yang nonaktif)", () => as("sA", "select full_name, role from course_participants('40000000-0000-0000-0000-000000000001')"), (r) => r && r.rows.length === 2 && r.rows.some((x) => x.role === "guru"));
+await expect("siswa B tidak melihat peserta kelas A", () => as("sB", "select * from course_participants('40000000-0000-0000-0000-000000000001')"), rows(0));
+await expect("akses terakhir siswa A tercatat setelah membuka mapel", async () => {
+  await as("sA", "select touch_course('40000000-0000-0000-0000-000000000001')");
+  return as("guru1", `select last_seen_at from course_participants('40000000-0000-0000-0000-000000000001') where id = '${ids.sA}'`);
+}, (r) => r && r.rows.length === 1 && r.rows[0].last_seen_at);
+await expect("siswa B tidak bisa mencatat kunjungan ke kelas A", async () => {
+  await as("sB", "select touch_course('40000000-0000-0000-0000-000000000001')");
+  return as("admin", `select * from course_participants('40000000-0000-0000-0000-000000000001') where id = '${ids.sB}'`);
+}, rows(0));
+await expect("tabel kunjungan tidak bisa dibaca langsung", () => as("sA", "select * from course_visits"), err);
+await expect("guru2 tidak melihat peserta kelas guru1", () => as("guru2", "select * from course_participants('40000000-0000-0000-0000-000000000001')"), rows(0));
+
 // --- Admin (R-09) ----------------------------------------------------
 await expect("admin tidak bisa mengubah tugas", () => as("admin", "update tasks set title = 'x'"), noRowsAffected);
 await expect("admin tidak bisa menambah materi", () => as("admin", "insert into materials (ta_id, title) values ('40000000-0000-0000-0000-000000000001','x')"), err);
@@ -143,11 +166,8 @@ await expect("admin bisa mengelola mapel", () => as("admin", "insert into subjec
 await expect("admin tidak bisa mengaktifkan 2 semester", () => as("admin", "insert into semesters (tahun_ajaran, periode, is_active) values ('2026/2027','Genap', true)"), err);
 await expect("guru tidak bisa mengelola mapel", () => as("guru1", "insert into subjects (kode, nama) values ('SBK','Seni') returning id"), err);
 
-// --- Orang tua (R-12) --------------------------------------------------
-await expect("ortu melihat nilai kuis anak", () => as("ortuA", "select total_score from quiz_attempts"), rows(1));
-await expect("ortu melihat pengumpulan anak", () => as("ortuA", "select score from submissions"), rows(1));
-await expect("ortu tidak bisa mengubah nilai", () => as("ortuA", "update submissions set score = 100"), (r, e) => !!e || r.affectedRows === 0);
-await expect("ortu tidak melihat siswa lain", () => as("ortuA", `select * from profiles where id = '${ids.sB}'`), rows(0));
+// --- Peran orang tua dihapus -------------------------------------------
+await expect("akun dengan peran ortu tidak bisa dibuat lagi", () => as("admin", `update profiles set role = 'ortu' where id = '${ids.sB}'`), (r, e) => !!e && /profiles_no_parent_role/.test(e.message));
 
 // --- Rekap & audit -------------------------------------------------------
 await expect("rekap siswa A hanya baris miliknya, nilai akhir 72 (tugas 44, kuis 100)", () => as("sA", "select student_id, nilai_tugas, nilai_kuis, nilai_akhir from v_rekap_nilai"), (r) => r && r.rows.length === 1 && Number(r.rows[0].nilai_akhir) === 72);
@@ -161,7 +181,6 @@ await expect("siswa A unggah ke folder miliknya", () => as("sA", `insert into st
 await expect("siswa B tidak bisa unggah ke folder A", () => as("sB", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/x.pdf')`), err);
 await expect("siswa B tidak melihat berkas A", () => as("sB", "select * from storage.objects"), rows(0));
 await expect("guru1 melihat berkas tugas kelasnya", () => as("guru1", "select * from storage.objects where bucket_id = 'tugas'"), rows(1));
-await expect("ortu melihat berkas anak", () => as("ortuA", "select * from storage.objects"), rows(1));
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

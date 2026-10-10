@@ -9,7 +9,7 @@ export default async function StudentAttendancePage() {
   const viewer = await requireRole("siswa");
   return (
     <>
-      <PageHeader title="Presensi" description="Rekap kehadiranmu yang dicatat guru di setiap pertemuan." />
+      <PageHeader title="Presensi" />
       <AttendanceView studentId={viewer.id} />
     </>
   );

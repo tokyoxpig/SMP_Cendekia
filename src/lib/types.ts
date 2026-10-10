@@ -37,6 +37,7 @@ export type Material = {
   file_size: number | null;
   link_url: string | null;
   is_published: boolean;
+  section_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -52,6 +53,7 @@ export type Task = {
   file_name: string | null;
   link_url: string | null;
   is_published: boolean;
+  section_id: string | null;
   created_at: string;
 };
 
@@ -80,7 +82,18 @@ export type Quiz = {
   opens_at: string | null;
   closes_at: string | null;
   is_published: boolean;
+  section_id: string | null;
   created_at: string;
+};
+
+// Satu minggu/topik dalam outline kelas-mapel
+export type CourseSection = {
+  id: string;
+  ta_id: string;
+  position: number;
+  title: string;
+  description: string | null;
+  is_published: boolean;
 };
 
 export type QuizQuestion = {

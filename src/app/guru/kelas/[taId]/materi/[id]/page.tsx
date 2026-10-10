@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { getSectionOptions } from "@/lib/data/queries";
 import { BackLink, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { deleteMaterial } from "@/app/guru/actions";
@@ -17,13 +18,14 @@ export default async function EditMaterialPage({ params }: PageProps<"/guru/kela
   const { data } = await supabase.from("materials").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
   if (!data) notFound();
   const material = data as Material;
+  const sections = await getSectionOptions(taId);
 
   return (
     <section className="grid gap-4">
       <BackLink href={`/guru/kelas/${taId}/materi`}>Daftar materi</BackLink>
       <h2 className="font-display text-xl font-bold">Ubah materi</h2>
       <Sheet className="max-w-2xl p-5 sm:p-6">
-        <MaterialForm taId={taId} material={material} />
+        <MaterialForm taId={taId} material={material} sections={sections} />
       </Sheet>
       <div className="max-w-2xl">
         <ActionForm

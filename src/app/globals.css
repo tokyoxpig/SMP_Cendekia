@@ -42,6 +42,14 @@
   --mapel-zaitun: #7c8430;
   --mapel-langit: #2a8fa3;
   --mapel-tanah: #8c6441;
+  /* Diagram kehadiran (urutan hadir, sakit, izin, alpa; sudah divalidasi buta warna) */
+  --grafik-hadir: #1e7a4c;
+  --grafik-sakit: #c7862a;
+  --grafik-izin: #2f6db5;
+  --grafik-alpa: #b93a2e;
+  /* Grafik nilai: biru & emas dari logo sekolah (divalidasi buta warna) */
+  --grafik-tugas: #1f4fa8;
+  --grafik-kuis: #b8901a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -80,6 +88,12 @@
     --mapel-zaitun: #b0b85a;
     --mapel-langit: #5bc0d3;
     --mapel-tanah: #c49a74;
+    --grafik-hadir: #2f9462;
+    --grafik-sakit: #c98228;
+    --grafik-izin: #4a82d4;
+    --grafik-alpa: #d9604f;
+    --grafik-tugas: #5a80d4;
+    --grafik-kuis: #ad8a12;
   }
 }
 
@@ -164,10 +178,6 @@ h3 {
   border-radius: 2px;
 }
 
-/* Strip warna mapel di tepi kiri, seperti pembatas buku */
-.tab-mapel {
-  box-shadow: inset 4px 0 0 var(--warna-mapel, var(--garis-kuat));
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,

@@ -1,16 +1,18 @@
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
-import { getCourse } from "@/lib/data/queries";
+import { getCourse, touchCourse } from "@/lib/data/queries";
 import { BackLink } from "@/components/ui/misc";
 import { CourseTabs } from "@/components/course-tabs";
-import { subjectStyle } from "@/components/subject";
+import { CourseHero } from "@/components/course-hero";
 
 const TABS = [
+  { slug: "minggu", label: "Minggu" },
   { slug: "materi", label: "Materi" },
   { slug: "tugas", label: "Tugas" },
   { slug: "kuis", label: "Kuis" },
   { slug: "presensi", label: "Presensi" },
   { slug: "nilai", label: "Nilai" },
+  { slug: "peserta", label: "Peserta" },
 ];
 
 export default async function CourseLayout({ children, params }: LayoutProps<"/guru/kelas/[taId]">) {
@@ -18,16 +20,14 @@ export default async function CourseLayout({ children, params }: LayoutProps<"/g
   const { taId } = await params;
   const course = await getCourse(taId);
   if (course.teacher_id !== viewer.id) notFound();
+  await touchCourse(taId);
 
   return (
     <>
-      <header className="mb-4 grid gap-3">
+      <div className="mb-4 grid gap-3">
         <BackLink href="/guru/kelas">Kelas saya</BackLink>
-        <div className="tab-mapel pl-4" style={subjectStyle(course.subject.color)}>
-          <h1 className="font-display text-2xl font-extrabold sm:text-[1.75rem]">{course.subject.nama}</h1>
-          <p className="text-tinta-2">Kelas {course.class.nama}</p>
-        </div>
-      </header>
+        <CourseHero course={course} chips={[course.subject.kode, `Kelas ${course.class.nama}`]} />
+      </div>
       <CourseTabs base={`/guru/kelas/${taId}`} tabs={TABS} />
       {children}
     </>

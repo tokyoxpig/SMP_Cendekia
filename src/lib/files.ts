@@ -37,6 +37,11 @@ export function safeFileName(name: string) {
   return `${base || "berkas"}${ext}`;
 }
 
+// Berkas yang bisa ditampilkan langsung di browser tanpa diunduh
+export function isViewableFile(name: string | null | undefined) {
+  return Boolean(name && /\.(pdf|jpe?g|png)$/i.test(name));
+}
+
 export function isHttpUrl(value: string) {
   try {
     const url = new URL(value);

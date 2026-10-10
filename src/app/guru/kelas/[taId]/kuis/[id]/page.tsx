@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Check } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { getSectionOptions } from "@/lib/data/queries";
 import { BackLink, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
@@ -24,9 +25,10 @@ export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas
   const { data } = await supabase.from("quizzes").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
   if (!data) notFound();
   const quiz = data as Quiz;
-  const [{ data: qs }, { count: attemptCount }] = await Promise.all([
+  const [{ data: qs }, { count: attemptCount }, sections] = await Promise.all([
     supabase.from("quiz_questions").select("*").eq("quiz_id", id).order("position").order("created_at"),
     supabase.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("quiz_id", id),
+    getSectionOptions(taId),
   ]);
   const questions = (qs ?? []) as QuizQuestion[];
   const locked = Boolean(attemptCount);
@@ -135,7 +137,7 @@ export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas
           ) : null}
           <Sheet className="p-5">
             <SectionTitle>Pengaturan</SectionTitle>
-            <QuizSettings taId={taId} quiz={quiz} />
+            <QuizSettings taId={taId} quiz={quiz} sections={sections} />
           </Sheet>
           {!locked ? (
             <ActionForm

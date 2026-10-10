@@ -110,6 +110,18 @@ export function todayWib(now = new Date()) {
   return wibDay(now);
 }
 
+// "baru saja", "15 menit lalu", "2 jam lalu", "kemarin", "3 hari lalu", lalu tanggal
+export function formatRelative(value: string | Date, now = new Date()) {
+  const date = new Date(value);
+  const diff = now.getTime() - date.getTime();
+  if (diff < 60_000) return "baru saja";
+  if (diff < HOUR) return `${Math.floor(diff / 60_000)} menit lalu`;
+  if (diff < DAY && wibDay(date) === wibDay(now)) return `${Math.floor(diff / HOUR)} jam lalu`;
+  if (wibDay(date) === wibDay(new Date(now.getTime() - DAY))) return "kemarin";
+  if (diff < 7 * DAY) return `${Math.ceil(diff / DAY)} hari lalu`;
+  return formatDate(date);
+}
+
 export function formatScore(value: number | string | null | undefined) {
   if (value === null || value === undefined || value === "") return "-";
   const n = Number(value);
@@ -122,6 +134,11 @@ export function formatFileSize(bytes: number | null | undefined) {
   return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
 }
 
+// Nama panggilan untuk salam. Gelar sapaan ikut disebut bersama nama depannya:
+// "Ustad Hendra Saputra" -> "Ustad Hendra", "Rizki Maulana" -> "Rizki"
+const SAPAAN = /^(ustad|ustadz|ustaz|ustazah|ustadzah|bapak|bpk\.?|ibu|bu|pak)$/i;
 export function firstName(fullName: string) {
-  return fullName.split(/\s+/)[0] ?? fullName;
+  const parts = fullName.trim().split(/\s+/);
+  if (parts.length > 1 && SAPAAN.test(parts[0])) return `${parts[0]} ${parts[1]}`;
+  return parts[0] ?? fullName;
 }

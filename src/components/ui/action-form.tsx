@@ -5,6 +5,7 @@ import type { ActionState } from "@/lib/action-state";
 import { useFormAction } from "@/lib/use-form-action";
 import { FormMessage } from "@/components/ui/form-message";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import type { ButtonSize, ButtonVariant } from "@/components/ui/button";
 
 type ServerAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
@@ -19,6 +20,8 @@ export function ActionForm({
   submitVariant = "utama",
   submitSize = "md",
   confirmText,
+  confirmTitle,
+  confirmLabel,
   resetOnSuccess = false,
   hideMessage = false,
   className = "grid gap-4",
@@ -31,13 +34,16 @@ export function ActionForm({
   submitVariant?: ButtonVariant;
   submitSize?: ButtonSize;
   confirmText?: string;
+  confirmTitle?: string; // judul dialog konfirmasi; confirmText menjadi isinya
+  confirmLabel?: string; // label tombol "ya" di dialog; bawaan = submitLabel
   resetOnSuccess?: boolean;
   hideMessage?: boolean;
   className?: string;
   footer?: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const { state, pending, onSubmit } = useFormAction(async (prev, formData) => {
+  const { confirm, dialog } = useConfirm();
+  const { state, pending, onSubmit, readForm, submit } = useFormAction(async (prev, formData) => {
     const result = await action(prev, formData);
     if (resetOnSuccess && result?.success && !result.error) formRef.current?.reset();
     return result;
@@ -47,14 +53,19 @@ export function ActionForm({
     <form
       ref={formRef}
       className={className}
-      onSubmit={(event) => {
-        if (confirmText && !window.confirm(confirmText)) {
-          event.preventDefault();
-          return;
-        }
-        onSubmit(event);
+      onSubmit={async (event) => {
+        if (!confirmText) return onSubmit(event);
+        const formData = readForm(event);
+        const ok = await confirm({
+          title: confirmTitle ?? "Konfirmasi",
+          message: confirmText,
+          confirmLabel: confirmLabel ?? submitLabel,
+          tone: submitVariant === "bahaya" ? "bahaya" : "utama",
+        });
+        if (ok) submit(formData);
       }}
     >
+      {dialog}
       {hideMessage ? null : <FormMessage state={state} />}
       {children}
       {submitLabel ? (

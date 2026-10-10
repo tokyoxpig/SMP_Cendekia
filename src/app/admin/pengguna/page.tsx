@@ -18,7 +18,6 @@ const FILTERS = [
   { value: "", label: "Semua" },
   { value: "siswa", label: "Siswa" },
   { value: "guru", label: "Guru" },
-  { value: "ortu", label: "Orang tua" },
   { value: "admin", label: "Admin" },
 ];
 
@@ -79,7 +78,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
     <>
       <PageHeader
         title="Pengguna"
-        description="Akun siswa, guru, orang tua/wali, dan admin. Semua akun dibuat di sini."
+        description="Akun siswa, guru, dan admin. Semua akun dibuat di sini."
         actions={
           <>
             <ButtonLink href="/admin/pengguna/impor" variant="kedua">

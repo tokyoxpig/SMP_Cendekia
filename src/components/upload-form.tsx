@@ -29,6 +29,7 @@ export function UploadForm({
   pendingLabel = "Menyimpan...",
   className = "grid gap-5",
   disabled,
+  footer,
 }: {
   action: ServerAction;
   bucket: "materi" | "tugas";
@@ -39,6 +40,7 @@ export function UploadForm({
   pendingLabel?: string;
   className?: string;
   disabled?: boolean;
+  footer?: ReactNode; // isi tambahan di sebelah tombol kirim, mis. tautan Batal
 }) {
   const [stage, setStage] = useState<"idle" | "upload">("idle");
   const { state, pending, onSubmit } = useFormAction(async (prev, formData) => {
@@ -73,10 +75,11 @@ export function UploadForm({
     <form onSubmit={onSubmit} className={className}>
       <FormMessage state={state} />
       {children}
-      <div>
+      <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending || disabled} aria-busy={pending} className={buttonClass(submitVariant)}>
           {pending ? (stage === "upload" ? "Mengunggah berkas..." : pendingLabel) : submitLabel}
         </button>
+        {footer}
       </div>
     </form>
   );

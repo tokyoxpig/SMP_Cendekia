@@ -1,10 +1,17 @@
 import { UploadForm, FileOrLinkField } from "@/components/upload-form";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { SectionField } from "@/components/section-field";
 import { saveTask } from "@/app/guru/actions";
 import { toWibInputValue } from "@/lib/format";
 import type { Task } from "@/lib/types";
 
-export function TaskForm({ taId, task, defaultDue }: { taId: string; task?: Task; defaultDue: string }) {
+export function TaskForm({
+  taId,
+  task,
+  defaultDue,
+  sections,
+  defaultSection,
+}: { taId: string; task?: Task; defaultDue: string; sections: { id: string; title: string }[]; defaultSection?: string | null }) {
   return (
     <UploadForm
       action={saveTask.bind(null, taId, task?.id ?? null)}
@@ -18,6 +25,7 @@ export function TaskForm({ taId, task, defaultDue }: { taId: string; task?: Task
       <Field label="Petunjuk pengerjaan" htmlFor="instructions">
         <Textarea id="instructions" name="instructions" rows={6} defaultValue={task?.instructions ?? ""} />
       </Field>
+      <SectionField sections={sections} defaultValue={task?.section_id ?? defaultSection} />
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Batas waktu (WIB)" htmlFor="due_at">
           <Input id="due_at" name="due_at" type="datetime-local" required defaultValue={task ? toWibInputValue(task.due_at) : defaultDue} />

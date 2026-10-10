@@ -55,7 +55,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
     <>
       <PageHeader
         title="Guru pengampu"
-        description="Tentukan mapel apa saja yang diajarkan di setiap kelas dan siapa gurunya. Guru hanya melihat kelas-mapel yang diampunya."
+        description="Tentukan mata pelajaran apa saja yang diajarkan di setiap kelas dan siapa gurunya. Guru hanya melihat mata pelajaran dan kelas yang diampunya."
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <section className="grid content-start gap-6">
@@ -71,14 +71,14 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                   <SectionTitle>Kelas {c.nama}</SectionTitle>
                   {list.length === 0 ? (
                     <p className="rounded-panel border border-dashed border-garis-kuat px-4 py-3 text-sm text-tinta-2">
-                      Belum ada mapel di kelas ini.
+                      Belum ada mata pelajaran di kelas ini.
                     </p>
                   ) : (
                     <Sheet className="divide-y divide-garis overflow-hidden">
                       {list.map((a) => (
                         <details key={a.id} className="group">
                           <summary
-                            className="tab-mapel flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-3 pl-5 pr-4 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden"
+                            className="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 py-3 pl-5 pr-4 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden"
                             style={subjectStyle(a.subject.color)}
                           >
                             <span className="min-w-0 flex-1 font-medium">{a.subject.nama}</span>
@@ -109,7 +109,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                             <div className="mt-4">
                               <ActionForm
                                 action={deleteAssignment.bind(null, a.id)}
-                                submitLabel="Lepas mapel dari kelas"
+                                submitLabel="Lepas mata pelajaran dari kelas"
                                 submitVariant="polos"
                                 submitSize="sm"
                                 confirmText={`Lepas ${a.subject.nama} dari kelas ${c.nama}? Materi, tugas, dan nilainya tetap tersimpan.`}
@@ -144,7 +144,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
             <Field label="Mata pelajaran" htmlFor="subject_id">
               <Select id="subject_id" name="subject_id" required defaultValue="">
                 <option value="" disabled>
-                  Pilih mapel
+                  Pilih mata pelajaran
                 </option>
                 {(subjects ?? []).map((s) => (
                   <option key={s.id} value={s.id}>

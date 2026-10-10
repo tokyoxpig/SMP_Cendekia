@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getCourse } from "@/lib/data/queries";
 import { BackLink } from "@/components/ui/misc";
 import { AttachmentLinks } from "@/components/attachment-links";
-import { subjectStyle } from "@/components/subject";
 import { formatDate } from "@/lib/format";
 import type { Material } from "@/lib/types";
 
@@ -23,7 +22,7 @@ export default async function StudentMaterialPage({ params }: PageProps<"/siswa/
   return (
     <article className="grid max-w-3xl gap-5">
       <BackLink href={`/siswa/mapel/${course.id}`}>{course.subject.nama}</BackLink>
-      <header className="tab-mapel grid gap-1 pl-4" style={subjectStyle(course.subject.color)}>
+      <header className="grid gap-1">
         <h1 className="font-display text-2xl font-extrabold">{material.title}</h1>
         <p className="angka text-tinta-2">
           {course.teacherName ?? "Guru"} · {formatDate(material.created_at)}

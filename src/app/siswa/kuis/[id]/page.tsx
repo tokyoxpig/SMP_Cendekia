@@ -7,7 +7,6 @@ import { BackLink, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
-import { subjectStyle } from "@/components/subject";
 import { startQuiz } from "@/app/siswa/actions";
 import { formatDateTime, formatScore } from "@/lib/format";
 
@@ -21,11 +20,11 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
   if (!quiz) notFound();
 
   return (
-    <div className="grid max-w-2xl gap-6">
-      <BackLink href={`/siswa/mapel/${quiz.ta_id}?bagian=kuis`}>{quiz.course.subject.nama}</BackLink>
+    <div className="grid gap-6">
+      <BackLink href={`/siswa/mapel/${quiz.ta_id}`}>{quiz.course.subject.nama}</BackLink>
       {sp.selesai ? <FormMessage state={{ success: "Jawabanmu sudah terkirim. Jazakallahu khairan." }} /> : null}
 
-      <header className="tab-mapel grid gap-1 pl-4" style={subjectStyle(quiz.course.subject.color)}>
+      <header className="grid gap-1">
         <p className="text-sm text-tinta-2">Kuis {quiz.course.subject.nama}</p>
         <h1 className="font-display text-2xl font-extrabold">{quiz.title}</h1>
       </header>
@@ -65,7 +64,9 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
               action={startQuiz.bind(null, quiz.id)}
               submitLabel="Mulai kerjakan"
               pendingLabel="Menyiapkan soal..."
-              confirmText={`Mulai kuis sekarang? Waktumu ${quiz.duration_minutes} menit.`}
+              confirmTitle="Mulai kuis sekarang?"
+              confirmText={`Waktumu ${quiz.duration_minutes} menit dan langsung berjalan begitu kuis dimulai. Kuis hanya bisa dikerjakan satu kali.`}
+              confirmLabel="Mulai"
             />
           </div>
         ) : null}

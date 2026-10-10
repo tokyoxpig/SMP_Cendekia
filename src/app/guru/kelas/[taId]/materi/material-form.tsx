@@ -1,9 +1,16 @@
 import { UploadForm, FileOrLinkField } from "@/components/upload-form";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { SectionField } from "@/components/section-field";
 import { saveMaterial } from "@/app/guru/actions";
 import type { Material } from "@/lib/types";
 
-export function MaterialForm({ taId, material }: { taId: string; material?: Material }) {
+export function MaterialForm({
+  taId,
+  material,
+  sections,
+  defaultSection,
+  from,
+}: { taId: string; material?: Material; sections: { id: string; title: string }[]; defaultSection?: string | null; from?: string }) {
   return (
     <UploadForm
       action={saveMaterial.bind(null, taId, material?.id ?? null)}
@@ -17,6 +24,7 @@ export function MaterialForm({ taId, material }: { taId: string; material?: Mate
       <Field label="Isi atau penjelasan" htmlFor="body" hint="Opsional. Tuliskan ringkasan, tujuan belajar, atau petunjuk membaca.">
         <Textarea id="body" name="body" rows={6} defaultValue={material?.body ?? ""} />
       </Field>
+      <SectionField sections={sections} defaultValue={material?.section_id ?? defaultSection} from={from} />
       <FileOrLinkField
         allowBoth
         legend="Lampiran"

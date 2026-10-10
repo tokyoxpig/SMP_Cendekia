@@ -17,6 +17,11 @@ function text(formData: FormData, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+// Minggu tujuan (kosong = "Umum")
+function sectionOf(formData: FormData) {
+  return text(formData, "section_id") || null;
+}
+
 async function removeFile(bucket: "materi" | "tugas", path: string | null) {
   if (!path) return;
   const supabase = await createClient();
@@ -49,6 +54,7 @@ export async function saveMaterial(
     title,
     body: text(formData, "body") || null,
     is_published: formData.get("is_published") !== "0",
+    section_id: sectionOf(formData),
     ...attachment.value,
   };
   const { error } = materialId
@@ -56,7 +62,7 @@ export async function saveMaterial(
     : await supabase.from("materials").insert({ ...values, ta_id: taId });
   if (error) return dbError(error, "Materi belum tersimpan.");
   await removeFile("materi", attachment.removedPath);
-  redirect(`/guru/kelas/${taId}/materi?tersimpan=1`);
+  redirect(formData.get("from") === "minggu" ? `/guru/kelas/${taId}/minggu?tersimpan=1` : `/guru/kelas/${taId}/materi?tersimpan=1`);
 }
 
 export async function deleteMaterial(taId: string, materialId: string, _prev: ActionState): Promise<ActionState> {
@@ -67,6 +73,67 @@ export async function deleteMaterial(taId: string, materialId: string, _prev: Ac
   if (error) return dbError(error, "Materi belum bisa dihapus.");
   await removeFile("materi", data?.file_path ?? null);
   redirect(`/guru/kelas/${taId}/materi`);
+}
+
+// -------------------------------------------------------------
+// Minggu (outline mapel)
+// -------------------------------------------------------------
+export async function saveSection(taId: string, sectionId: string | null, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const title = text(formData, "title");
+  if (!title) return fail("Judul minggu wajib diisi.");
+  const values = {
+    title,
+    description: text(formData, "description") || null,
+    is_published: formData.get("is_published") !== "0",
+  };
+  const supabase = await createClient();
+  if (sectionId) {
+    const { error } = await supabase.from("course_sections").update(values).eq("id", sectionId).eq("ta_id", taId);
+    if (error) return dbError(error, "Minggu belum tersimpan.");
+    redirect(`/guru/kelas/${taId}/minggu?tersimpan=1#minggu-${sectionId}`);
+  }
+  const { data: last } = await supabase
+    .from("course_sections")
+    .select("position")
+    .eq("ta_id", taId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data, error } = await supabase
+    .from("course_sections")
+    .insert({ ...values, ta_id: taId, position: (last?.position ?? 0) + 1 })
+    .select("id")
+    .single();
+  if (error) return dbError(error, "Minggu belum bisa dibuat.");
+  redirect(`/guru/kelas/${taId}/minggu?tersimpan=1#minggu-${data.id}`);
+}
+
+export async function deleteSection(taId: string, sectionId: string, _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  const supabase = await createClient();
+  // Materi/tugas/kuis di dalamnya tidak ikut terhapus; pindah ke bagian "Umum"
+  const { error } = await supabase.from("course_sections").delete().eq("id", sectionId).eq("ta_id", taId);
+  if (error) return dbError(error, "Minggu belum bisa dihapus.");
+  redirect(`/guru/kelas/${taId}/minggu`);
+}
+
+export async function moveSection(taId: string, sectionId: string, direction: "naik" | "turun", _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  const supabase = await createClient();
+  const { data } = await supabase.from("course_sections").select("id").eq("ta_id", taId).order("position").order("created_at");
+  const ids = (data ?? []).map((s: { id: string }) => s.id);
+  const from = ids.indexOf(sectionId);
+  const to = direction === "naik" ? from - 1 : from + 1;
+  if (from < 0 || to < 0 || to >= ids.length) return ok("");
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+  // Tulis ulang urutan 1..n agar posisi selalu rapat
+  for (const [i, id] of ids.entries()) {
+    const { error } = await supabase.from("course_sections").update({ position: i + 1 }).eq("id", id);
+    if (error) return dbError(error, "Urutan minggu belum tersimpan.");
+  }
+  refresh();
+  return ok("");
 }
 
 // -------------------------------------------------------------
@@ -95,6 +162,7 @@ export async function saveTask(taId: string, taskId: string | null, _prev: Actio
     due_at: dueAt,
     allow_late: formData.get("allow_late") === "1",
     is_published: formData.get("is_published") !== "0",
+    section_id: sectionOf(formData),
     file_path,
     file_name,
     link_url,
@@ -150,7 +218,14 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
   if (!Number.isInteger(duration) || duration < 1 || duration > 240) return fail("Durasi 1 sampai 240 menit.");
   if (opensAt && closesAt && closesAt <= opensAt) return fail("Waktu tutup harus setelah waktu buka.");
 
-  const values = { title, description: text(formData, "description") || null, duration_minutes: duration, opens_at: opensAt, closes_at: closesAt };
+  const values = {
+    title,
+    description: text(formData, "description") || null,
+    duration_minutes: duration,
+    opens_at: opensAt,
+    closes_at: closesAt,
+    section_id: sectionOf(formData),
+  };
   const supabase = await createClient();
   if (quizId) {
     const { error } = await supabase.from("quizzes").update(values).eq("id", quizId);
