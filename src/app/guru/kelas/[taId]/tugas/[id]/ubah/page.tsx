@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { ClipboardText } from "@phosphor-icons/react/dist/ssr";
+import { EditorHeading } from "@/components/editor-layout";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
@@ -22,11 +24,11 @@ export default async function EditTaskPage({ params }: PageProps<"/guru/kelas/[t
   return (
     <section className="grid gap-4">
       <BackLink href={`/guru/kelas/${taId}/tugas/${id}`}>Kembali ke tugas</BackLink>
-      <h2 className="font-display text-xl font-bold">Ubah tugas</h2>
-      <Sheet className="max-w-2xl p-5 sm:p-6">
+      <EditorHeading icon={<ClipboardText weight="duotone" />} title="Ubah tugas" />
+      <Sheet className="p-5 sm:p-6">
         <TaskForm taId={taId} task={task} defaultDue="" sections={sections} />
       </Sheet>
-      <div className="max-w-2xl">
+      <div>
         <ActionForm
           action={deleteTask.bind(null, taId, id)}
           submitLabel="Hapus tugas"

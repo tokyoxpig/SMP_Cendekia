@@ -32,17 +32,18 @@ export default async function StudentCoursesPage() {
             return (
               <CourseCard
                 key={c.id}
+                variant="emas"
                 course={c}
                 href={`/siswa/mapel/${c.id}`}
                 tag={c.subject.kode}
+                overlay={total ? `${Math.round((done / total) * 100)}% selesai` : "Belum ada aktivitas"}
                 meta={
                   <span className="inline-flex items-center gap-1.5">
-                    <UserCircle aria-hidden className="size-5 shrink-0" />
+                    <UserCircle aria-hidden className="size-4 shrink-0" />
                     {c.teacherName ?? "Guru belum ditentukan"}
                   </span>
                 }
                 aside={pending ? <StatusChip tone="stabilo">{pending} tugas belum dikumpulkan</StatusChip> : null}
-                progress={{ done, total }}
               />
             );
           })}

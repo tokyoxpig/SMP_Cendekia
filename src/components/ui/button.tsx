@@ -11,8 +11,8 @@ const base =
   "disabled:pointer-events-none disabled:opacity-55 cursor-pointer select-none [&_svg]:shrink-0";
 
 const variants: Record<ButtonVariant, string> = {
-  utama: "bg-biru text-on-biru hover:bg-biru-tekan",
-  kedua: "border border-garis-kuat bg-lembar text-tinta hover:bg-lembar-2",
+  utama: "tombol-utama bg-biru text-on-biru hover:bg-biru-tekan",
+  kedua: "tombol-kedua border border-garis-kuat bg-lembar text-tinta hover:bg-lembar-2",
   polos: "text-tinta-2 hover:bg-lembar-2 hover:text-tinta",
   bahaya: "border border-merah/40 bg-lembar text-merah hover:bg-merah-muda",
 };

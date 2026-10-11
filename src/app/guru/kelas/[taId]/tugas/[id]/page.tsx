@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ALL_SUBMISSION_TYPES, describeTypes } from "@/lib/submission-types";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
@@ -46,7 +47,7 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
 
   return (
     <section className="grid gap-6">
-      <BackLink href={`/guru/kelas/${taId}/tugas`}>Daftar tugas</BackLink>
+      <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
       {sp.baru ? <FormMessage state={{ success: "Tugas dibuat. Siswa di kelas ini sudah bisa melihatnya." }} /> : null}
 
       <Sheet className="p-5">
@@ -59,6 +60,9 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
             <p className="text-sm text-tinta-2">
               {task.allow_late ? "Pengumpulan terlambat tetap diterima dengan label." : "Pengumpulan setelah tenggat ditolak."}
               {!task.is_published ? " Masih draf, belum terlihat siswa." : ""}
+            </p>
+            <p className="text-sm text-tinta-2">
+              Format pengumpulan: <span className="font-medium text-tinta">{describeTypes(task.submission_types ?? ALL_SUBMISSION_TYPES)}</span>
             </p>
           </div>
           <ButtonLink href={`/guru/kelas/${taId}/tugas/${id}/ubah`} variant="kedua" size="sm">

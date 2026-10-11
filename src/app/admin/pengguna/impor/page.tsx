@@ -4,6 +4,8 @@ import { BackLink, PageHeader, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Textarea } from "@/components/ui/field";
 import { importStudents } from "@/app/admin/actions";
+import { DownloadSimple, FileCsv } from "@phosphor-icons/react/dist/ssr";
+import { buttonClass } from "@/components/ui/button";
 
 export const metadata: Metadata = { title: "Impor siswa" };
 
@@ -38,8 +40,24 @@ export default async function ImportPage() {
           </ActionForm>
         </Sheet>
         <div className="grid content-start gap-3 text-sm">
-          <h2 className="font-display text-lg font-bold">Format kolom</h2>
-          <p className="text-tinta-2">Baris pertama berisi judul kolom. Urutan kolom bebas.</p>
+          <div className="grid gap-3 rounded-md border border-garis bg-lembar p-4">
+            <div className="flex items-start gap-3">
+              <FileCsv aria-hidden className="size-9 shrink-0 text-sukses" weight="duotone" />
+              <div className="grid gap-0.5">
+                <p className="font-semibold text-tinta">Template CSV</p>
+                <p className="text-tinta-2">Unduh, isi di Excel atau Google Sheets, lalu simpan sebagai CSV dan unggah di sini.</p>
+              </div>
+            </div>
+            {/* Unduhan biasa, bukan navigasi */}
+            <a href="/admin/pengguna/impor/template" download className={buttonClass("kedua", "sm", "justify-self-start")}>
+              <DownloadSimple aria-hidden /> Unduh template
+            </a>
+            <p className="text-[0.8125rem] text-tinta-2">
+              Tips: format kolom <span className="font-mono">nis</span> sebagai Teks di Excel agar angka 0 di depan tidak hilang.
+            </p>
+          </div>
+          <h2 className="mt-2 font-display text-lg font-bold">Format kolom</h2>
+          <p className="text-tinta-2">Baris pertama berisi judul kolom. Urutan kolom bebas. Pemisah koma atau titik koma.</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
             <dt className="font-mono font-medium">nama</dt>
             <dd className="text-tinta-2">Wajib. Nama lengkap siswa.</dd>

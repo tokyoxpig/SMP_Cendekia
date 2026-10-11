@@ -17,11 +17,11 @@ export type SubjectScore = { name: string; kode: string; final: number | null; t
 const TUGAS = "var(--grafik-tugas, #1f4fa8)";
 const KUIS = "var(--grafik-kuis, #b8901a)";
 
-const fmt = (v: number | null | undefined) =>
+export const fmt = (v: number | null | undefined) =>
   v === null || v === undefined ? "–" : Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ",");
 
 // Lebar wadah yang sebenarnya, agar teks SVG tidak ikut membesar/mengecil
-function useWidth<T extends HTMLElement>() {
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -34,7 +34,7 @@ function useWidth<T extends HTMLElement>() {
   return [ref, width] as const;
 }
 
-function Tooltip({ x, y, children }: { x: number; y: number; children: ReactNode }) {
+export function Tooltip({ x, y, children }: { x: number; y: number; children: ReactNode }) {
   return (
     <div
       role="status"
@@ -46,7 +46,7 @@ function Tooltip({ x, y, children }: { x: number; y: number; children: ReactNode
   );
 }
 
-function Swatch({ color, line = false }: { color: string; line?: boolean }) {
+export function Swatch({ color, line = false }: { color: string; line?: boolean }) {
   return line ? (
     <span aria-hidden className="inline-block h-0.5 w-4 rounded-full" style={{ background: color }} />
   ) : (
@@ -54,7 +54,7 @@ function Swatch({ color, line = false }: { color: string; line?: boolean }) {
   );
 }
 
-function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
+export function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
     <details className="mt-3 text-sm">
       <summary className="inline-flex cursor-pointer list-none text-tinta-2 hover:text-biru [&::-webkit-details-marker]:hidden">Lihat tabel angka</summary>
@@ -88,7 +88,7 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
 // ---------------------------------------------------------------------------
 // 1. Garis: rata-rata tugas & kuis per minggu
 // ---------------------------------------------------------------------------
-export function ScoreTrend({ trends, kkm }: { trends: TrendSeries[]; kkm: number }) {
+export function ScoreTrend({ trends, kkm, filterLabel = "Mata pelajaran" }: { trends: TrendSeries[]; kkm: number; filterLabel?: string }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const [selected, setSelected] = useState(trends[0]?.key ?? "semua");
@@ -140,7 +140,7 @@ export function ScoreTrend({ trends, kkm }: { trends: TrendSeries[]; kkm: number
       {/* Filter mata pelajaran: dropdown agar tetap rapi berapa pun jumlahnya */}
       <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <label htmlFor="filter-mata-pelajaran" className="text-sm font-medium text-tinta">
-          Mata pelajaran
+          {filterLabel}
         </label>
         <Select
           id="filter-mata-pelajaran"
@@ -279,11 +279,14 @@ export function ScoreTrend({ trends, kkm }: { trends: TrendSeries[]; kkm: number
 export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  const size = Math.min(width, 360);
+  const n = subjects.length;
+  // Banyak mapel: grafik dibesarkan dan label memakai kode singkat agar tidak berdempetan
+  // (nama lengkap tetap ada di tooltip dan tabel angka)
+  const compact = n > 8;
+  const size = Math.min(width, compact ? 440 : 360);
   const cx = width / 2;
   const cy = size / 2;
-  const r = Math.max(size / 2 - 62, 20);
-  const n = subjects.length;
+  const r = Math.max(size / 2 - (compact ? 44 : 62), 20);
   const angle = (i: number) => -Math.PI / 2 + (i / n) * Math.PI * 2;
   const pt = (i: number, v: number) => [cx + Math.cos(angle(i)) * (v / 100) * r, cy + Math.sin(angle(i)) * (v / 100) * r] as const;
   const ring = (v: number) => subjects.map((_, i) => pt(i, v).join(",")).join(" ");
@@ -309,11 +312,16 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
               const [lx, ly] = pt(i, 118);
               const anchor = Math.abs(lx - cx) < 4 ? "middle" : lx > cx ? "start" : "end";
               const words = s.name.split(" ");
-              const lines = s.name.length > 14 && words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [s.name];
+              const lines = compact
+                ? [s.kode]
+                : s.name.length > 14 && words.length > 1
+                  ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")]
+                  : [s.name];
               return (
                 <g key={s.kode}>
                   <line x1={cx} y1={cy} x2={ex} y2={ey} stroke="var(--garis)" />
                   <text x={lx} y={ly - (lines.length - 1) * 6} textAnchor={anchor} dy="0.32em" className={cn("text-[11px]", hover === i ? "fill-tinta font-semibold" : "fill-tinta-2")}>
+                    {compact ? <title>{s.name}</title> : null}
                     {lines.map((l, li) => (
                       <tspan key={li} x={lx} dy={li === 0 ? "0.32em" : "1.15em"}>
                         {l}
@@ -350,7 +358,7 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
             })}
           </svg>
         ) : (
-          <div style={{ height: 320 }} />
+          <div style={{ height: compact ? 400 : 320 }} />
         )}
         {hover !== null && width > 0 ? (
           <Tooltip x={pt(hover, subjects[hover].final ?? 0)[0]} y={pt(hover, subjects[hover].final ?? 0)[1]}>
@@ -368,6 +376,11 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
           </Tooltip>
         ) : null}
       </div>
+      <DataTable
+        caption="Nilai akhir per mata pelajaran"
+        head={["Mata pelajaran", "Nilai akhir", "Tugas", "Kuis"]}
+        rows={subjects.map((s) => [compact ? `${s.kode} · ${s.name}` : s.name, fmt(s.final), fmt(s.tugas), fmt(s.kuis)])}
+      />
     </div>
   );
 }

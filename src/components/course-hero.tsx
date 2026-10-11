@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Motif, pickPattern } from "@/components/course-card";
 import { subjectStyle } from "@/components/subject";
 import type { Course } from "@/lib/types";
@@ -12,8 +13,8 @@ export function initials(name: string) {
     .join("");
 }
 
-// Sampul halaman mapel: motif warna mapel, chip kode/kelas, nama mapel, guru.
-export function CourseHero({ course, chips }: { course: Course; chips: string[] }) {
+// Sampul halaman mapel: motif warna mapel, breadcrumb berupa pil (atau chip), nama mapel, guru.
+export function CourseHero({ course, chips = [], crumbs }: { course: Course; chips?: string[]; crumbs?: { href?: string; label: string }[] }) {
   return (
     <header
       className="relative isolate overflow-hidden rounded-panel bg-(--warna-mapel) text-white"
@@ -23,13 +24,38 @@ export function CourseHero({ course, chips }: { course: Course; chips: string[] 
       {/* Gelap di bawah agar teks putih selalu terbaca di warna mapel apa pun */}
       <div aria-hidden className="absolute inset-0 bg-linear-to-t from-black/75 via-black/35 to-black/0" />
       <div className="relative grid gap-3 px-5 pb-5 pt-20 sm:px-7 sm:pb-6 sm:pt-28">
-        <div className="flex flex-wrap gap-1.5">
-          {chips.map((c) => (
-            <span key={c} className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-tinta">
-              {c}
-            </span>
-          ))}
-        </div>
+        {crumbs?.length ? (
+          <nav aria-label="Lokasi halaman">
+            <ol className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+              {crumbs.map((c, i) => (
+                <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
+                  {c.href ? (
+                    <Link href={c.href} className="rounded-full bg-white/90 px-2.5 py-0.5 text-tinta transition-colors duration-150 hover:bg-white hover:underline">
+                      {c.label}
+                    </Link>
+                  ) : (
+                    <span aria-current="page" className="rounded-full bg-white/90 px-2.5 py-0.5 text-tinta">
+                      {c.label}
+                    </span>
+                  )}
+                  {i < crumbs.length - 1 ? (
+                    <span aria-hidden className="text-white/80">
+                      /
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {chips.map((c) => (
+              <span key={c} className="rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-semibold text-tinta">
+                {c}
+              </span>
+            ))}
+          </div>
+        )}
         <h1 className="font-display text-2xl font-extrabold uppercase leading-tight tracking-wide sm:text-3xl">{course.subject.nama}</h1>
         {course.teacherName ? (
           <p className="flex items-center gap-2 text-sm font-medium">

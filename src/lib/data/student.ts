@@ -90,6 +90,16 @@ export const getStudentQuizzes = cache(async (studentId: string): Promise<QuizIt
   });
 });
 
+// Pembahasan kuis untuk siswa yang sudah mengerjakan (diatur guru lewat review_mode).
+// "terbuka" = bisa dilihat sekarang, "nanti" = terbuka setelah kuis ditutup, null = tidak ada.
+export function quizReviewState(quiz: Pick<Quiz, "review_mode" | "closes_at">): "terbuka" | "nanti" | null {
+  if (quiz.review_mode === "langsung") return "terbuka";
+  if (quiz.review_mode === "setelah_tutup" && quiz.closes_at) {
+    return new Date(quiz.closes_at).getTime() <= Date.now() ? "terbuka" : "nanti";
+  }
+  return null;
+}
+
 // Kemajuan per mapel: tugas yang sudah dikumpulkan + kuis yang sudah dikerjakan
 export function courseProgress(taId: string, tasks: TaskItem[], quizzes: QuizItem[]) {
   const t = tasks.filter((x) => x.ta_id === taId);

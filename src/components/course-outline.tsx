@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { BookOpenText, CaretDown, ClipboardText, Exam } from "@phosphor-icons/react/dist/ssr";
 import { StatusChip } from "@/components/ui/status-chip";
+import { cn } from "@/lib/cn";
 import type { CourseSection } from "@/lib/types";
 
 // Outline mapel per minggu: judul minggu, tujuan pembelajaran,
@@ -11,6 +12,7 @@ export type OutlineKind = "materi" | "tugas" | "kuis";
 
 export type OutlineEntry = {
   key: string;
+  id?: string; // id baris materi/tugas/kuis (dipakai menu kelola guru)
   kind: OutlineKind;
   sectionId: string | null;
   title: string;
@@ -60,11 +62,13 @@ export function CourseOutline({
   sections,
   entries,
   sectionActions,
+  entryActions,
   emptySectionText = "Belum ada aktivitas di minggu ini.",
 }: {
   sections: CourseSection[];
   entries: OutlineEntry[];
   sectionActions?: (section: CourseSection, index: number) => ReactNode;
+  entryActions?: (entry: OutlineEntry) => ReactNode; // kontrol tambahan di samping kartu (mode ubah guru)
   emptySectionText?: string;
 }) {
   const bySection = groupEntries(sections, entries);
@@ -74,7 +78,7 @@ export function CourseOutline({
     <div className="grid content-start gap-4">
       {general.length ? (
         <SectionShell id="minggu-umum" title="Umum" subtitle="Belum dimasukkan ke minggu tertentu">
-          <EntryList entries={general} />
+          <EntryList entries={general} actions={entryActions} />
         </SectionShell>
       ) : null}
       {sections.map((s, i) => {
@@ -90,7 +94,7 @@ export function CourseOutline({
             {s.description ? (
               <div className="max-w-[75ch] whitespace-pre-line text-[0.9375rem] leading-relaxed text-tinta-2">{s.description}</div>
             ) : null}
-            {list.length ? <EntryList entries={list} /> : <p className="text-sm text-tinta-2">{emptySectionText}</p>}
+            {list.length ? <EntryList entries={list} actions={entryActions} /> : <p className="text-sm text-tinta-2">{emptySectionText}</p>}
           </SectionShell>
         );
       })}
@@ -133,7 +137,7 @@ function SectionShell({
   );
 }
 
-function EntryList({ entries }: { entries: OutlineEntry[] }) {
+function EntryList({ entries, actions }: { entries: OutlineEntry[]; actions?: (entry: OutlineEntry) => ReactNode }) {
   return (
     <ul className="grid gap-2.5">
       {entries.map((e) => {
@@ -145,11 +149,16 @@ function EntryList({ entries }: { entries: OutlineEntry[] }) {
               {e.chip}
             </>
           ) : null;
+        const extra = actions?.(e);
         return (
-          <li key={e.key}>
+          <li key={e.key} className={extra ? "flex items-stretch gap-2" : undefined}>
             <EntryLink
               entry={e}
-              className="flex items-start gap-3 rounded-panel border border-garis px-4 py-3.5 transition-colors duration-150 hover:border-garis-kuat hover:bg-lembar-2"
+              className={cn(
+                "flex items-start gap-3 rounded-panel border border-garis px-4 py-3.5 transition-colors duration-150 hover:border-garis-kuat hover:bg-lembar-2",
+                extra ? "min-w-0 flex-1" : null,
+                e.draft && "border-dashed",
+              )}
             >
               <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-kontrol bg-biru-muda text-biru">
                 <Icon aria-hidden className="size-5" />
@@ -164,6 +173,7 @@ function EntryList({ entries }: { entries: OutlineEntry[] }) {
               </span>
               {chips ? <span className="hidden shrink-0 flex-col items-end gap-1.5 self-center sm:flex">{chips}</span> : null}
             </EntryLink>
+            {extra}
           </li>
         );
       })}

@@ -18,7 +18,7 @@ const NAV: Record<Role, NavItem[]> = {
   guru: [
     { href: "/guru", label: "Beranda" },
     { href: "/guru/kelas", label: "Kelas saya" },
-    { href: "/guru/penilaian", label: "Perlu dinilai" },
+    { href: "/guru/nilai", label: "Nilai" },
   ],
   admin: [
     { href: "/admin", label: "Beranda" },
@@ -39,19 +39,20 @@ function isActive(pathname: string, href: string, role: Role) {
 // Menu utama berupa tab di bawah header. Di layar kecil bisa digeser.
 // usePathname() harus berada di dalam <Suspense> (Next.js 16 + cacheComponents):
 // fallback menampilkan tab yang sama tanpa penanda aktif.
-export function TopNav({ role }: { role: Role }) {
+export function TopNav({ role, onDark = false }: { role: Role; onDark?: boolean }) {
   return (
-    <Suspense fallback={<TopNavView role={role} pathname="" />}>
-      <TopNavLive role={role} />
+    <Suspense fallback={<TopNavView role={role} pathname="" onDark={onDark} />}>
+      <TopNavLive role={role} onDark={onDark} />
     </Suspense>
   );
 }
 
-function TopNavLive({ role }: { role: Role }) {
-  return <TopNavView role={role} pathname={usePathname()} />;
+function TopNavLive({ role, onDark }: { role: Role; onDark: boolean }) {
+  return <TopNavView role={role} pathname={usePathname()} onDark={onDark} />;
 }
 
-function TopNavView({ role, pathname }: { role: Role; pathname: string }) {
+// onDark: bilah menu navy tema EMAS (guru), tab aktif ditandai garis kuning
+function TopNavView({ role, pathname, onDark }: { role: Role; pathname: string; onDark: boolean }) {
   const activeRef = useRef<HTMLAnchorElement>(null);
 
   // Di layar kecil, pastikan tab aktif terlihat saat halaman berganti
@@ -71,7 +72,13 @@ function TopNavView({ role, pathname }: { role: Role; pathname: string }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               "inline-flex min-h-12 shrink-0 items-center border-b-[3px] px-3.5 text-[0.9375rem] transition-colors duration-150",
-              active ? "border-biru font-semibold text-biru" : "border-transparent text-tinta-2 hover:border-garis-kuat hover:text-tinta",
+              onDark
+                ? active
+                  ? "border-(--emas-kuning) font-semibold text-(--emas-on-navy)"
+                  : "border-transparent text-(--emas-on-navy-2) hover:border-white/30 hover:text-(--emas-on-navy)"
+                : active
+                  ? "border-biru font-semibold text-biru"
+                  : "border-transparent text-tinta-2 hover:border-garis-kuat hover:text-tinta",
             )}
           >
             {item.label}

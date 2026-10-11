@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { logActivity } from "@/lib/data/activity";
+import { Exam } from "@phosphor-icons/react/dist/ssr";
+import { PageTitle } from "@/components/emas/page-title";
 import { notFound } from "next/navigation";
 import { Timer } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
-import { getStudentQuizzes } from "@/lib/data/student";
-import { BackLink, Sheet } from "@/components/ui/misc";
+import { getStudentQuizzes, quizReviewState } from "@/lib/data/student";
+import { Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
@@ -15,19 +18,21 @@ export const metadata: Metadata = { title: "Kuis" };
 export default async function StudentQuizPage({ params, searchParams }: PageProps<"/siswa/kuis/[id]">) {
   const viewer = await requireRole("siswa");
   const { id } = await params;
+  await logActivity("buka_kuis", id);
   const sp = await searchParams;
   const quiz = (await getStudentQuizzes(viewer.id)).find((q) => q.id === id);
   if (!quiz) notFound();
+  const review = quizReviewState(quiz);
 
   return (
     <div className="grid gap-6">
-      <BackLink href={`/siswa/mapel/${quiz.ta_id}`}>{quiz.course.subject.nama}</BackLink>
       {sp.selesai ? <FormMessage state={{ success: "Jawabanmu sudah terkirim. Jazakallahu khairan." }} /> : null}
 
-      <header className="grid gap-1">
-        <p className="text-sm text-tinta-2">Kuis {quiz.course.subject.nama}</p>
-        <h1 className="font-display text-2xl font-extrabold">{quiz.title}</h1>
-      </header>
+      <PageTitle
+        icon={<Exam aria-hidden weight="fill" />}
+        title={quiz.title}
+        crumbs={[{ href: "/siswa/mapel", label: "Mata pelajaran" }, { href: `/siswa/mapel/${quiz.ta_id}`, label: quiz.course.subject.nama }, { label: "Kuis" }]}
+      />
 
       {quiz.description ? <p className="whitespace-pre-line leading-relaxed">{quiz.description}</p> : null}
 
@@ -91,6 +96,20 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
         {quiz.status === "menunggu-nilai" ? (
           <p className="border-t border-garis pt-4 text-tinta-2">
             Sudah dikerjakan. Nilai akhir muncul setelah guru menilai jawaban esai.
+          </p>
+        ) : null}
+
+        {(quiz.status === "selesai" || quiz.status === "menunggu-nilai") && review === "terbuka" ? (
+          <div className="border-t border-garis pt-4">
+            <ButtonLink href={`/siswa/kuis/${quiz.id}/pembahasan`} variant="kedua">
+              Lihat pembahasan
+            </ButtonLink>
+          </div>
+        ) : null}
+
+        {(quiz.status === "selesai" || quiz.status === "menunggu-nilai") && review === "nanti" ? (
+          <p className="border-t border-garis pt-4 text-sm text-tinta-2">
+            Pembahasan bisa dilihat setelah kuis ditutup, {formatDateTime(quiz.closes_at!)}.
           </p>
         ) : null}
 

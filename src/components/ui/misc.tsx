@@ -76,8 +76,11 @@ export function PageHeader({
       {back}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="grid min-w-0 gap-1">
-          <h1 className="font-display text-2xl font-extrabold text-tinta sm:text-[1.75rem]">{title}</h1>
-          {description ? <div className="max-w-[65ch] text-tinta-2">{description}</div> : null}
+          {/* Judul dalam blok kuning seperti EMAS3 */}
+          <h1 className="justify-self-start rounded-md bg-(--emas-kuning) px-4 py-2 font-display text-xl font-extrabold leading-tight text-(--emas-on-kuning) shadow-[0_2px_0_rgb(0_0_0/0.08)] sm:text-2xl">
+            {title}
+          </h1>
+          {description ? <div className="mt-1 max-w-[65ch] text-tinta-2">{description}</div> : null}
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
       </div>
@@ -89,7 +92,7 @@ export function PageHeader({
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-4">
-      <h2 className="font-display text-lg font-bold text-tinta">{children}</h2>
+      <h2 className="judul-bagian font-display text-lg font-bold text-tinta">{children}</h2>
       {action}
     </div>
   );

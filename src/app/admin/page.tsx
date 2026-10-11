@@ -1,52 +1,60 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CaretRight, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSemester } from "@/lib/data/queries";
-import { PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
-import { ButtonLink } from "@/components/ui/button";
-import { formatDateTime } from "@/lib/format";
-import { AUDIT_TABLE_LABEL, AUDIT_ACTION_LABEL } from "@/lib/audit-labels";
+import { PageHeader } from "@/components/ui/misc";
+import { Block } from "@/components/emas/block";
+import { StatCard } from "@/components/emas/stat-card";
+import { CompositionDonut, LevelBars, StudentsPerYear } from "@/components/charts/admin-charts";
 
 export const metadata: Metadata = { title: "Beranda Admin" };
 
+type Enrollment = { student_id: string; class: { tingkat: number; semester: { tahun_ajaran: string; is_active: boolean } } };
+
+// Dashboard admin: angka utama, perkembangan siswa per tahun, komposisi pengguna, siswa per jenjang
 export default async function AdminHome() {
   await requireRole("admin");
   const supabase = await createClient();
   const semester = await getActiveSemester();
 
-  const [profilesRes, classesRes, subjectsRes, enrolledRes, logsRes] = await Promise.all([
+  const [profilesRes, classesRes, subjectsRes, enrollRes] = await Promise.all([
     supabase.from("profiles").select("id, role").eq("is_active", true).is("deleted_at", null),
     semester
       ? supabase.from("classes").select("id").eq("semester_id", semester.id).is("deleted_at", null)
       : Promise.resolve({ data: [] as { id: string }[] }),
     supabase.from("subjects").select("id").is("deleted_at", null),
-    semester
-      ? supabase.from("class_students").select("student_id, classes!inner(semester_id)").eq("classes.semester_id", semester.id)
-      : Promise.resolve({ data: [] as { student_id: string }[] }),
-    supabase.from("audit_logs").select("id, table_name, action, actor_id, created_at").order("created_at", { ascending: false }).limit(5),
+    supabase
+      .from("class_students")
+      .select("student_id, class:classes!inner(tingkat, deleted_at, semester:semesters!inner(tahun_ajaran, is_active))")
+      .is("class.deleted_at", null),
   ]);
 
   const profiles = profilesRes.data ?? [];
   const count = (role: string) => profiles.filter((p) => p.role === role).length;
-  const students = profiles.filter((p) => p.role === "siswa").map((p) => p.id);
-  const enrolled = new Set((enrolledRes.data ?? []).map((r) => r.student_id));
-  const withoutClass = students.filter((id) => !enrolled.has(id)).length;
+  const enrollments = (enrollRes.data ?? []) as unknown as Enrollment[];
 
-  const actorIds = [...new Set((logsRes.data ?? []).map((l) => l.actor_id).filter(Boolean))] as string[];
-  const { data: actors } = actorIds.length
-    ? await supabase.from("people").select("id, full_name").in("id", actorIds)
-    : { data: [] as { id: string; full_name: string }[] };
-  const actorName = new Map((actors ?? []).map((a) => [a.id, a.full_name]));
+  // Siswa unik per tahun ajaran (gabungan semester Ganjil & Genap)
+  const perYear = new Map<string, Set<string>>();
+  for (const e of enrollments) {
+    const year = e.class.semester.tahun_ajaran;
+    if (!perYear.has(year)) perYear.set(year, new Set());
+    perYear.get(year)!.add(e.student_id);
+  }
+  const yearPoints = [...perYear.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([label, set]) => ({ label, value: set.size }));
 
-  const summary = [
-    { label: "Siswa aktif", value: count("siswa"), href: "/admin/pengguna?peran=siswa" },
-    { label: "Guru", value: count("guru"), href: "/admin/pengguna?peran=guru" },
-    { label: "Kelas semester ini", value: classesRes.data?.length ?? 0, href: "/admin/kelas" },
-    { label: "Mata pelajaran", value: subjectsRes.data?.length ?? 0, href: "/admin/mapel" },
+  // Siswa per jenjang pada semester aktif
+  const active = enrollments.filter((e) => e.class.semester.is_active);
+  const level = (t: number) => new Set(active.filter((e) => e.class.tingkat === t).map((e) => e.student_id)).size;
+  const levelBars = [
+    { label: "Kelas VII", value: level(7) },
+    { label: "Kelas VIII", value: level(8) },
+    { label: "Kelas IX", value: level(9) },
   ];
 
+  const enrolled = new Set(active.map((e) => e.student_id));
+  const withoutClass = profiles.filter((p) => p.role === "siswa" && !enrolled.has(p.id)).length;
   const todos = [
     !semester && { text: "Belum ada semester aktif. Guru dan siswa belum bisa melihat kelas.", href: "/admin/semester", cta: "Atur semester" },
     withoutClass > 0 && { text: `${withoutClass} siswa belum masuk kelas di semester ini.`, href: "/admin/kelas", cta: "Atur kelas" },
@@ -57,66 +65,46 @@ export default async function AdminHome() {
       <PageHeader
         title="Beranda"
         description={semester ? `Semester aktif: ${semester.periode} ${semester.tahun_ajaran}` : "Belum ada semester aktif."}
-        actions={<ButtonLink href="/admin/pengguna/baru">Tambah pengguna</ButtonLink>}
       />
 
-      {todos.length > 0 ? (
-        <section className="mb-8">
-          <SectionTitle>Perlu dibereskan</SectionTitle>
-          <Sheet className="divide-y divide-garis">
-            {todos.map((todo) => (
-              <div key={todo.text} className="flex flex-wrap items-center gap-3 px-4 py-3.5">
-                <WarningCircle aria-hidden className="size-5 shrink-0 text-merah" weight="bold" />
-                <p className="min-w-0 flex-1">{todo.text}</p>
-                <ButtonLink href={todo.href} variant="kedua" size="sm">
-                  {todo.cta}
-                </ButtonLink>
-              </div>
-            ))}
-          </Sheet>
-        </section>
-      ) : null}
+      <div className="grid gap-5">
+        {todos.map((todo) => (
+          <div key={todo.text} className="flex flex-wrap items-center gap-3 rounded-md border border-(--emas-kuning-tekan)/40 bg-(--emas-kuning-muda) px-4 py-3">
+            <WarningCircle aria-hidden className="size-5 shrink-0 text-merah" weight="bold" />
+            <p className="min-w-0 flex-1">{todo.text}</p>
+            <Link href={todo.href} className="text-sm font-semibold text-(--emas-tautan) hover:underline">
+              {todo.cta}
+            </Link>
+          </div>
+        ))}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-        <section>
-          <SectionTitle>Data sekolah</SectionTitle>
-          <Sheet className="divide-y divide-garis">
-            {summary.map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                className="flex min-h-12 items-center justify-between gap-3 px-4 py-3 hover:bg-lembar-2"
-              >
-                <span>{item.label}</span>
-                <span className="flex items-center gap-2">
-                  <span className="angka font-display text-lg font-bold">{item.value}</span>
-                  <CaretRight aria-hidden className="size-4 text-tinta-2" />
-                </span>
-              </Link>
-            ))}
-          </Sheet>
-        </section>
+        {/* Empat kartu sama lebar, totalnya selebar grafik di bawah */}
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <StatCard label="Siswa aktif" value={String(count("siswa"))} href="/admin/pengguna?peran=siswa" />
+          <StatCard label="Guru" value={String(count("guru"))} href="/admin/pengguna?peran=guru" />
+          <StatCard label="Kelas semester ini" value={String(classesRes.data?.length ?? 0)} href="/admin/kelas" />
+          <StatCard label="Mata pelajaran" value={String(subjectsRes.data?.length ?? 0)} href="/admin/mapel" />
+        </div>
 
-        <section>
-          <SectionTitle action={<Link href="/admin/log" className="text-sm font-medium text-biru hover:underline">Lihat semua</Link>}>
-            Perubahan terakhir
-          </SectionTitle>
-          {logsRes.data && logsRes.data.length > 0 ? (
-            <Sheet className="divide-y divide-garis">
-              {logsRes.data.map((log) => (
-                <div key={log.id} className="grid gap-0.5 px-4 py-3">
-                  <p>
-                    <span className="font-medium">{log.actor_id ? (actorName.get(log.actor_id) ?? "Pengguna") : "Sistem"}</span>{" "}
-                    {AUDIT_ACTION_LABEL[log.action] ?? log.action} {AUDIT_TABLE_LABEL[log.table_name] ?? log.table_name}
-                  </p>
-                  <p className="angka text-sm text-tinta-2">{formatDateTime(log.created_at)}</p>
-                </div>
-              ))}
-            </Sheet>
-          ) : (
-            <p className="text-tinta-2">Belum ada perubahan tercatat.</p>
-          )}
-        </section>
+        <Block title="Perkembangan jumlah siswa" description="Jumlah siswa yang terdaftar di kelas pada tiap tahun ajaran.">
+          <StudentsPerYear points={yearPoints} />
+        </Block>
+
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <Block fill title="Komposisi pengguna" description="Akun aktif menurut peran.">
+            <CompositionDonut
+              centerLabel="pengguna"
+              parts={[
+                { key: "siswa", label: "Siswa", count: count("siswa"), color: "var(--grafik-tugas, #1f4fa8)" },
+                { key: "guru", label: "Guru", count: count("guru"), color: "var(--grafik-kuis, #b8901a)" },
+                { key: "admin", label: "Admin", count: count("admin"), color: "var(--mapel-daun, #2f8f5b)" },
+              ]}
+            />
+          </Block>
+          <Block title="Siswa per jenjang" description={semester ? `Semester ${semester.periode} ${semester.tahun_ajaran}.` : "Belum ada semester aktif."}>
+            <LevelBars bars={levelBars} />
+          </Block>
+        </div>
       </div>
     </>
   );

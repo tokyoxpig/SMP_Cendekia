@@ -6,11 +6,11 @@ import { formatTime, isUrgent, TIME_ZONE } from "@/lib/format";
 import type { QuizItem, TaskItem } from "@/lib/data/student";
 import { cn } from "@/lib/cn";
 
-// Linimasa tenggat ala LMS kampus: tiap aktivitas tampil sebagai judul,
+// Linimasa tenggat ala LMS kampus (dipakai beranda siswa dan guru): tiap aktivitas tampil sebagai judul,
 // tanggal tenggat, lalu baris jam · ikon · mapel · tombol aksi.
 // Warna netral; satu-satunya sorotan adalah stabilo pada jam yang mendesak.
 
-type Entry = {
+export type TimelineEntry = {
   key: string;
   kind: "tugas" | "kuis";
   title: string;
@@ -19,7 +19,9 @@ type Entry = {
   href: string;
   action: string;
   late?: boolean;
+  note?: string; // keterangan tambahan setelah nama mapel (beranda guru: jumlah pengumpulan)
 };
+type Entry = TimelineEntry;
 
 export function buildTimeline(tasks: TaskItem[], quizzes: QuizItem[]): Entry[] {
   return [
@@ -89,7 +91,10 @@ function Item({ entry: e, now }: { entry: Entry; now: Date }) {
         <span aria-hidden className="grid size-8 place-items-center rounded-kontrol border border-garis text-tinta-2">
           <Icon className="size-[18px]" />
         </span>
-        <span className="truncate text-sm font-medium text-tinta">{e.courseName}</span>
+        <span className="truncate text-sm font-medium text-tinta">
+          {e.courseName}
+          {e.note ? <span className="angka font-normal text-tinta-2"> · {e.note}</span> : null}
+        </span>
         <Link
           href={e.href}
           tabIndex={-1}

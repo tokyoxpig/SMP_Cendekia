@@ -4,10 +4,12 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { dbError, fail, ok, type ActionState } from "@/lib/action-state";
 import { readAttachment, type Attachment } from "@/lib/attachment";
 import { fromWibInputValue } from "@/lib/format";
-import type { AttendanceStatus } from "@/lib/types";
+import { isSubmissionType } from "@/lib/submission-types";
+import type { AttendanceStatus, QuizReviewMode } from "@/lib/types";
 
 // Aksi guru. RLS memastikan guru hanya bisa mengubah kelas-mapel yang diampunya
 // (fungsi teaches()), jadi pemeriksaan di sini fokus pada validasi isian.
@@ -62,7 +64,7 @@ export async function saveMaterial(
     : await supabase.from("materials").insert({ ...values, ta_id: taId });
   if (error) return dbError(error, "Materi belum tersimpan.");
   await removeFile("materi", attachment.removedPath);
-  redirect(formData.get("from") === "minggu" ? `/guru/kelas/${taId}/minggu?tersimpan=1` : `/guru/kelas/${taId}/materi?tersimpan=1`);
+  redirect(`/guru/kelas/${taId}/minggu?tersimpan=1`);
 }
 
 export async function deleteMaterial(taId: string, materialId: string, _prev: ActionState): Promise<ActionState> {
@@ -72,7 +74,7 @@ export async function deleteMaterial(taId: string, materialId: string, _prev: Ac
   const { error } = await supabase.from("materials").delete().eq("id", materialId);
   if (error) return dbError(error, "Materi belum bisa dihapus.");
   await removeFile("materi", data?.file_path ?? null);
-  redirect(`/guru/kelas/${taId}/materi`);
+  redirect(`/guru/kelas/${taId}/minggu`);
 }
 
 // -------------------------------------------------------------
@@ -137,6 +139,83 @@ export async function moveSection(taId: string, sectionId: string, direction: "n
 }
 
 // -------------------------------------------------------------
+// Beranda kelas (mode ubah): tampilkan/sembunyikan dan pindah minggu
+// -------------------------------------------------------------
+const ITEM_TABLE ={ materi: "materials", tugas: "tasks", kuis: "quizzes", minggu: "course_sections" } as const;
+export type ItemKind = keyof typeof ITEM_TABLE;
+
+export async function setItemPublished(taId: string, kind: ItemKind, id: string, published: boolean, _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  const supabase = await createClient();
+  if (kind === "kuis" && published) {
+    const { count } = await supabase.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", id);
+    if (!count) return fail("Tambahkan minimal satu soal sebelum kuis diterbitkan.");
+  }
+  const { error } = await supabase.from(ITEM_TABLE[kind]).update({ is_published: published }).eq("id", id).eq("ta_id", taId);
+  if (error) return dbError(error, "Status belum bisa diubah.");
+  refresh();
+  return ok(published ? "Ditampilkan ke siswa." : "Disembunyikan dari siswa.");
+}
+
+export async function moveItemToSection(taId: string, kind: Exclude<ItemKind, "minggu">, id: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const supabase = await createClient();
+  const { error } = await supabase.from(ITEM_TABLE[kind]).update({ section_id: sectionOf(formData) }).eq("id", id).eq("ta_id", taId);
+  if (error) return dbError(error, "Belum bisa dipindahkan.");
+  refresh();
+  return ok("Dipindahkan.");
+}
+
+// -------------------------------------------------------------
+// Salin konten dari kelas lain (seperti Import di EMAS)
+// -------------------------------------------------------------
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const pickedIds = (formData: FormData, key: string) => formData.getAll(key).filter((v): v is string => typeof v === "string" && UUID.test(v));
+
+export async function copyCourseContent(toTa: string, fromTa: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const picked = { s: pickedIds(formData, "s"), m: pickedIds(formData, "m"), t: pickedIds(formData, "t"), k: pickedIds(formData, "k") };
+  if (!picked.s.length && !picked.m.length && !picked.t.length && !picked.k.length) return fail("Pilih minimal satu isi untuk disalin.");
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("copy_course_content", {
+    p_from: fromTa,
+    p_to: toTa,
+    p_sections: picked.s,
+    p_materials: picked.m,
+    p_tasks: picked.t,
+    p_quizzes: picked.k,
+  });
+  if (error) return dbError(error, "Konten belum bisa disalin.");
+  const result = data as { count: number; files: { from: string; to: string }[] };
+
+  // Berkas disalin, bukan dipakai bersama, agar menghapus materi di satu kelas
+  // tidak menghapus berkas di kelas lain. Kelas sumber bisa dari semester lama
+  // yang tidak lagi terbaca lewat RLS, jadi penyalinan memakai kunci server.
+  if (result.files.length) {
+    const failed: string[] = [];
+    try {
+      const storage = createAdminClient().storage.from("materi");
+      for (const f of result.files) {
+        const { error: copyError } = await storage.copy(f.from, f.to);
+        if (copyError) failed.push(f.to);
+      }
+    } catch {
+      failed.push(...result.files.map((f) => f.to));
+    }
+    // Lampiran yang gagal disalin dilepas agar tidak menjadi tautan rusak
+    if (failed.length) {
+      await Promise.all([
+        supabase.from("materials").update({ file_path: null, file_name: null, file_size: null }).eq("ta_id", toTa).in("file_path", failed),
+        supabase.from("tasks").update({ file_path: null, file_name: null }).eq("ta_id", toTa).in("file_path", failed),
+      ]);
+    }
+  }
+
+  redirect(`/guru/kelas/${toTa}/minggu?tersalin=${result.count}`);
+}
+
+// -------------------------------------------------------------
 // Tugas (US-5)
 // -------------------------------------------------------------
 export async function saveTask(taId: string, taskId: string | null, _prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -156,11 +235,15 @@ export async function saveTask(taId: string, taskId: string | null, _prev: Actio
   if ("error" in attachment) return fail(attachment.error);
   const { file_path, file_name, link_url } = attachment.value;
 
+  const submissionTypes = formData.getAll("submission_types").filter(isSubmissionType);
+  if (submissionTypes.length === 0) return fail("Pilih minimal satu format pengumpulan.");
+
   const values = {
     title,
     instructions: text(formData, "instructions") || null,
     due_at: dueAt,
     allow_late: formData.get("allow_late") === "1",
+    submission_types: [...new Set(submissionTypes)],
     is_published: formData.get("is_published") !== "0",
     section_id: sectionOf(formData),
     file_path,
@@ -187,7 +270,7 @@ export async function deleteTask(taId: string, taskId: string, _prev: ActionStat
   const { error } = await supabase.from("tasks").delete().eq("id", taskId);
   if (error) return dbError(error, "Tugas belum bisa dihapus.");
   await removeFile("materi", data?.file_path ?? null);
-  redirect(`/guru/kelas/${taId}/tugas`);
+  redirect(`/guru/kelas/${taId}/minggu`);
 }
 
 export async function gradeSubmission(submissionId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -217,6 +300,9 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
   if (!title) return fail("Judul kuis wajib diisi.");
   if (!Number.isInteger(duration) || duration < 1 || duration > 240) return fail("Durasi 1 sampai 240 menit.");
   if (opensAt && closesAt && closesAt <= opensAt) return fail("Waktu tutup harus setelah waktu buka.");
+  const reviewRaw = text(formData, "review_mode");
+  const reviewMode: QuizReviewMode = reviewRaw === "setelah_tutup" || reviewRaw === "langsung" ? reviewRaw : "nilai";
+  if (reviewMode === "setelah_tutup" && !closesAt) return fail("Isi waktu tutup agar pembahasan bisa dibuka setelah kuis ditutup.");
 
   const values = {
     title,
@@ -225,6 +311,9 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
     opens_at: opensAt,
     closes_at: closesAt,
     section_id: sectionOf(formData),
+    shuffle_questions: formData.get("shuffle_questions") === "1",
+    shuffle_options: formData.get("shuffle_options") === "1",
+    review_mode: reviewMode,
   };
   const supabase = await createClient();
   if (quizId) {
@@ -320,7 +409,7 @@ export async function deleteQuiz(taId: string, quizId: string, _prev: ActionStat
   const supabase = await createClient();
   const { error } = await supabase.from("quizzes").delete().eq("id", quizId);
   if (error) return dbError(error, "Kuis belum bisa dihapus.");
-  redirect(`/guru/kelas/${taId}/kuis`);
+  redirect(`/guru/kelas/${taId}/minggu`);
 }
 
 export async function gradeEssay(attemptId: string, questionId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {

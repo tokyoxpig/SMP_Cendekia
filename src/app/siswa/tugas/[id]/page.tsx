@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { logActivity } from "@/lib/data/activity";
+import { ALL_SUBMISSION_TYPES, describeTypes } from "@/lib/submission-types";
+import { ClipboardText } from "@phosphor-icons/react/dist/ssr";
+import { PageTitle } from "@/components/emas/page-title";
 import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { CaretRight, LockSimple, UploadSimple } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { getStudentTasks } from "@/lib/data/student";
-import { BackLink, Sheet, Stabilo } from "@/components/ui/misc";
+import { Sheet, Stabilo } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
 import { FormMessage } from "@/components/ui/form-message";
@@ -29,6 +33,7 @@ function StatusRow({ label, children }: { label: string; children: ReactNode }) 
 export default async function StudentTaskPage({ params, searchParams }: PageProps<"/siswa/tugas/[id]">) {
   const viewer = await requireRole("siswa");
   const { id } = await params;
+  await logActivity("buka_tugas", id);
   const sp = await searchParams;
   const task = (await getStudentTasks(viewer.id)).find((t) => t.id === id);
   if (!task) notFound();
@@ -48,18 +53,20 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
 
   return (
     <div className="grid gap-6">
-      <BackLink href={`/siswa/mapel/${task.ta_id}`}>{task.course.subject.nama}</BackLink>
       {sp.terkirim ? (
         <FormMessage state={{ success: sub?.is_late ? "Tugas terkirim, tetapi tercatat terlambat." : "Tugas terkirim. Kamu masih bisa menggantinya sebelum tenggat." }} />
       ) : null}
 
-      <header className="grid gap-1">
-        <p className="text-sm text-tinta-2">{task.course.subject.nama}</p>
-        <h1 className="font-display text-2xl font-extrabold">{task.title}</h1>
-        <p className="angka text-tinta-2">
-          Tenggat {formatDateTime(task.due_at)} ({!sub && isUrgent(task.due_at, now) ? <Stabilo>{due}</Stabilo> : due})
-        </p>
-      </header>
+      <PageTitle
+        icon={<ClipboardText aria-hidden weight="fill" />}
+        title={task.title}
+        crumbs={[{ href: "/siswa/mapel", label: "Mata pelajaran" }, { href: `/siswa/mapel/${task.ta_id}`, label: task.course.subject.nama }, { label: "Tugas" }]}
+        description={
+          <span className="angka">
+            <strong className="text-tinta">Tenggat:</strong> {formatDateTime(task.due_at)} ({!sub && isUrgent(task.due_at, now) ? <Stabilo>{due}</Stabilo> : due})
+          </span>
+        }
+      />
 
       {task.instructions || task.file_path || task.link_url ? (
         <section className="grid gap-3">
@@ -91,7 +98,8 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
             >
               <FileOrLinkField
                 required
-                legend="Jawaban"
+                legend={`Jawaban (${describeTypes(task.submission_types ?? ALL_SUBMISSION_TYPES)})`}
+                types={task.submission_types ?? ALL_SUBMISSION_TYPES}
                 existingFile={sub?.file_path ? { name: sub.file_name ?? "Berkas", size: sub.file_size } : null}
                 existingLink={sub?.link_url}
               />

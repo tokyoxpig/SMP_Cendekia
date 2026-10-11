@@ -5,6 +5,7 @@ import { useFormAction } from "@/lib/use-form-action";
 import { FileArrowUp, LinkSimple, Paperclip, X } from "@phosphor-icons/react";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { ACCEPT_ATTR, checkFile, safeFileName } from "@/lib/files";
+import { acceptFor, describeTypes, fileKind, fileTypesOf, type SubmissionType } from "@/lib/submission-types";
 import { fail, type ActionState } from "@/lib/action-state";
 import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/field";
@@ -92,14 +93,25 @@ export function FileOrLinkField({
   required = false,
   legend = "Berkas atau tautan",
   allowBoth = false,
+  types,
 }: {
   existingFile?: ExistingFile;
   existingLink?: string | null;
   required?: boolean;
   legend?: string;
   allowBoth?: boolean; // guru boleh melampirkan berkas dan tautan sekaligus
+  types?: SubmissionType[]; // format yang diterima tugas (pengumpulan siswa); kosong = semua
 }) {
-  const [mode, setMode] = useState<"berkas" | "tautan">(existingLink && !existingFile ? "tautan" : "berkas");
+  const fileTypes = types ? fileTypesOf(types) : null;
+  const canFile = !fileTypes || fileTypes.length > 0;
+  const canLink = !types || types.includes("tautan");
+  const [mode, setMode] = useState<"berkas" | "tautan">((existingLink && !existingFile) || !canFile ? "tautan" : "berkas");
+  // Berkas yang formatnya tidak diterima tugas ini
+  const check = (file: File) => {
+    if (types && fileKind(file.name) && !types.includes(fileKind(file.name)!)) return `Tugas ini hanya menerima ${describeTypes(types)}.`;
+    if (types && !fileKind(file.name)) return `Format berkas belum didukung. Tugas ini menerima ${describeTypes(types)}.`;
+    return checkFile(file);
+  };
   const [picked, setPicked] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [keepExisting, setKeepExisting] = useState(Boolean(existingFile));
@@ -123,7 +135,7 @@ export function FileOrLinkField({
   return (
     <fieldset className="grid gap-3">
       <legend className="mb-1.5 text-sm font-medium">{legend}</legend>
-      {!allowBoth ? (
+      {!allowBoth && canFile && canLink ? (
         <div role="tablist" aria-label="Cara melampirkan" className="flex gap-1 rounded-kontrol bg-lembar-2 p-1">
           {tab("berkas", "Unggah berkas", FileArrowUp)}
           {tab("tautan", "Kirim tautan", LinkSimple)}
@@ -158,13 +170,13 @@ export function FileOrLinkField({
             <input
               type="file"
               name="file"
-              accept={ACCEPT_ATTR}
+              accept={types ? acceptFor(types) : ACCEPT_ATTR}
               required={required && mode === "berkas" && !allowBoth}
               className="sr-only"
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
                 setPicked(file);
-                setProblem(file ? checkFile(file) : null);
+                setProblem(file ? check(file) : null);
               }}
             />
             {picked ? (
@@ -179,14 +191,16 @@ export function FileOrLinkField({
                 <span className="text-sm font-medium">Pilih berkas</span>
               </>
             )}
-            <span className="text-[0.8125rem] text-tinta-2">PDF, DOCX, PPTX, JPG, atau PNG. Maksimal 10 MB.</span>
+            <span className="text-[0.8125rem] text-tinta-2">
+              {fileTypes ? fileTypes.map((t) => `${t.label} (${t.hint})`).join(", ") : "PDF, DOCX, PPTX, JPG, atau PNG"}. Maksimal 10 MB.
+            </span>
           </label>
         )}
         {problem ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-merah">
             <X aria-hidden className="size-4" weight="bold" />
             <span className="flex-1">{problem}</span>
-            {!allowBoth ? (
+            {!allowBoth && canLink ? (
               <button type="button" onClick={() => setMode("tautan")} className={buttonClass("kedua", "sm")}>
                 Kirim tautan saja
               </button>

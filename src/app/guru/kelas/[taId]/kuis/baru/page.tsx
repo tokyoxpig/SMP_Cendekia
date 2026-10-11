@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { Exam } from "@phosphor-icons/react/dist/ssr";
+import { EditorHeading } from "@/components/editor-layout";
 import { requireRole } from "@/lib/auth/dal";
 import { getSectionOptions } from "@/lib/data/queries";
 import { BackLink, Sheet } from "@/components/ui/misc";
@@ -14,14 +16,9 @@ export default async function NewQuizPage({ params, searchParams }: PageProps<"/
   const sections = await getSectionOptions(taId);
   return (
     <section className="grid gap-4">
-      {fromWeek ? (
-        <BackLink href={`/guru/kelas/${taId}/minggu`}>Minggu</BackLink>
-      ) : (
-        <BackLink href={`/guru/kelas/${taId}/kuis`}>Daftar kuis</BackLink>
-      )}
-      <h2 className="font-display text-xl font-bold">Buat kuis</h2>
-      <p className="max-w-[65ch] text-tinta-2">Atur judul dan waktu dulu. Setelah itu Anda menyusun soal, lalu menerbitkan kuis ke siswa. Setiap siswa hanya bisa mengerjakan sekali.</p>
-      <Sheet className="max-w-2xl p-5 sm:p-6">
+      <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
+      <EditorHeading icon={<Exam weight="duotone" />} title="Kuis baru" note="Atur judul dan waktu dulu, lalu susun soal dan terbitkan. Setiap siswa hanya bisa mengerjakan sekali." />
+      <Sheet className="p-5 sm:p-6">
         <QuizSettings taId={taId} sections={sections} defaultSection={fromWeek} />
       </Sheet>
     </section>

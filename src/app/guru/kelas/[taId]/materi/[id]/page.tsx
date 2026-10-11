@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { BookOpenText } from "@phosphor-icons/react/dist/ssr";
+import { EditorHeading } from "@/components/editor-layout";
 import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
@@ -22,12 +24,12 @@ export default async function EditMaterialPage({ params }: PageProps<"/guru/kela
 
   return (
     <section className="grid gap-4">
-      <BackLink href={`/guru/kelas/${taId}/materi`}>Daftar materi</BackLink>
-      <h2 className="font-display text-xl font-bold">Ubah materi</h2>
-      <Sheet className="max-w-2xl p-5 sm:p-6">
+      <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
+      <EditorHeading icon={<BookOpenText weight="duotone" />} title="Ubah materi" />
+      <Sheet className="p-5 sm:p-6">
         <MaterialForm taId={taId} material={material} sections={sections} />
       </Sheet>
-      <div className="max-w-2xl">
+      <div>
         <ActionForm
           action={deleteMaterial.bind(null, taId, id)}
           submitLabel="Hapus materi"

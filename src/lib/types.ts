@@ -1,3 +1,4 @@
+import type { SubmissionType } from "@/lib/submission-types";
 // Bentuk baris data yang dipakai antarmuka.
 // (Bisa diganti dengan tipe hasil `supabase gen types` setelah project dibuat.)
 
@@ -49,6 +50,7 @@ export type Task = {
   instructions: string | null;
   due_at: string;
   allow_late: boolean;
+  submission_types: SubmissionType[]; // format pengumpulan yang diterima
   file_path: string | null;
   file_name: string | null;
   link_url: string | null;
@@ -83,8 +85,14 @@ export type Quiz = {
   closes_at: string | null;
   is_published: boolean;
   section_id: string | null;
+  shuffle_questions: boolean;
+  shuffle_options: boolean;
+  review_mode: QuizReviewMode;
   created_at: string;
 };
+
+// Yang dilihat siswa setelah mengerjakan kuis
+export type QuizReviewMode = "nilai" | "setelah_tutup" | "langsung";
 
 // Satu minggu/topik dalam outline kelas-mapel
 export type CourseSection = {

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { BookOpenText } from "@phosphor-icons/react/dist/ssr";
+import { EditorHeading } from "@/components/editor-layout";
 import { requireRole } from "@/lib/auth/dal";
 import { getSectionOptions } from "@/lib/data/queries";
 import { BackLink, Sheet } from "@/components/ui/misc";
@@ -14,13 +16,9 @@ export default async function NewMaterialPage({ params, searchParams }: PageProp
   const sections = await getSectionOptions(taId);
   return (
     <section className="grid gap-4">
-      {fromWeek ? (
-        <BackLink href={`/guru/kelas/${taId}/minggu`}>Minggu</BackLink>
-      ) : (
-        <BackLink href={`/guru/kelas/${taId}/materi`}>Daftar materi</BackLink>
-      )}
-      <h2 className="font-display text-xl font-bold">Tambah materi</h2>
-      <Sheet className="max-w-2xl p-5 sm:p-6">
+      <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
+      <EditorHeading icon={<BookOpenText weight="duotone" />} title="Materi baru" note="Bacaan, berkas, atau tautan untuk dipelajari siswa." />
+      <Sheet className="p-5 sm:p-6">
         <MaterialForm taId={taId} sections={sections} defaultSection={fromWeek} from={fromWeek ? "minggu" : undefined} />
       </Sheet>
     </section>

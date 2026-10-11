@@ -30,7 +30,7 @@ export default async function NewUserPage({ searchParams }: PageProps<"/admin/pe
         title="Tambah pengguna"
         description="Pengguna masuk dengan username dan kata sandi awal ini. Minta mereka mengganti kata sandi setelah masuk pertama kali."
       />
-      <Sheet className="max-w-2xl p-5 sm:p-6">
+      <Sheet className="p-5 sm:p-6">
         <NewUserForm
           classes={classes ?? []}
           defaultRole={typeof params.peran === "string" && isRole(params.peran) ? params.peran : "siswa"}

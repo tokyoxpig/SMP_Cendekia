@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { homeFor, isRole, type Role } from "@/lib/roles";
 
@@ -37,7 +38,11 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
 });
 
 // Wajib dipanggil di setiap halaman dan Server Action yang dilindungi (TR-02)
+// Halaman yang dilindungi selalu berisi data per pengguna, jadi dirender saat permintaan.
+// connection() memberi tahu Next.js hal itu sejak awal, sehingga nilai waktu
+// (new Date()/Date.now()) di halaman tidak dianggap bagian dari prerender.
 export async function requireRole(...roles: Role[]): Promise<Viewer> {
+  await connection();
   const viewer = await getViewer();
   if (!viewer) redirect("/keluar");
   if (!roles.includes(viewer.role)) redirect(homeFor(viewer.role));

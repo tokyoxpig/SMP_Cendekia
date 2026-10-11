@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Check } from "@phosphor-icons/react/dist/ssr";
+import { Check, Eye } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { getSectionOptions } from "@/lib/data/queries";
@@ -12,11 +12,17 @@ import { deleteQuestion, deleteQuiz, setQuizPublished, addQuestion } from "@/app
 import { formatScore } from "@/lib/format";
 import { QuestionForm } from "../question-form";
 import { QuizSettings } from "../quiz-settings";
-import type { Quiz, QuizQuestion } from "@/lib/types";
+import type { Quiz, QuizQuestion, QuizReviewMode } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Susun kuis" };
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
+
+const REVIEW_LABEL: Record<QuizReviewMode, string> = {
+  nilai: "Siswa hanya melihat nilai",
+  setelah_tutup: "Pembahasan dibuka setelah kuis ditutup",
+  langsung: "Pembahasan langsung setelah dikirim",
+};
 
 export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]">) {
   await requireRole("guru");
@@ -37,7 +43,7 @@ export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas
 
   return (
     <section className="grid gap-6">
-      <BackLink href={`/guru/kelas/${taId}/kuis`}>Daftar kuis</BackLink>
+      <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
@@ -49,8 +55,22 @@ export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas
             {questions.length} soal · total {formatScore(totalPoints)} poin · {quiz.duration_minutes} menit
             {essayCount ? ` · ${essayCount} esai dinilai manual` : ""}
           </p>
+          <p className="text-sm text-tinta-2">
+            {[
+              quiz.shuffle_questions ? "Soal diacak" : null,
+              quiz.shuffle_options ? "Pilihan diacak" : null,
+              REVIEW_LABEL[quiz.review_mode],
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {questions.length ? (
+            <ButtonLink href={`/guru/kelas/${taId}/kuis/${id}/pratinjau`} variant="kedua">
+              <Eye aria-hidden /> Pratinjau
+            </ButtonLink>
+          ) : null}
           <ButtonLink href={`/guru/kelas/${taId}/kuis/${id}/hasil`} variant="kedua">
             Lihat hasil{attemptCount ? ` (${attemptCount})` : ""}
           </ButtonLink>

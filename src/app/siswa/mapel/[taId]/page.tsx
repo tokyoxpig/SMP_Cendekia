@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { logActivity } from "@/lib/data/activity";
 import { CalendarBlank } from "@phosphor-icons/react/dist/ssr";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/dal";
 import { getCourse, getCourseOutline, getCourseParticipants, touchCourse } from "@/lib/data/queries";
 import { getStudentQuizzes, getStudentTasks } from "@/lib/data/student";
-import { BackLink, EmptyState } from "@/components/ui/misc";
+import { EmptyState } from "@/components/ui/misc";
 import { CourseOutline, type OutlineEntry } from "@/components/course-outline";
-import { CourseIndex } from "@/components/course-index";
+import { CourseDrawer, type DrawerGroup, type DrawerItem } from "@/components/emas/course-drawer";
 import { CourseHero, ParticipantList } from "@/components/course-hero";
 import { quizSummary, taskChip, TaskDetail } from "@/components/student/rows";
 import { formatDate } from "@/lib/format";
@@ -17,6 +18,7 @@ export const metadata: Metadata = { title: "Mapel" };
 export default async function StudentCoursePage({ params, searchParams }: PageProps<"/siswa/mapel/[taId]">) {
   const viewer = await requireRole("siswa");
   const { taId } = await params;
+  await logActivity("buka_mapel", taId);
   const tab = (await searchParams).bagian === "peserta" ? "peserta" : "mapel";
   await touchCourse(taId);
   const [course, outline, tasks, quizzes, people] = await Promise.all([
@@ -72,43 +74,66 @@ export default async function StudentCoursePage({ params, searchParams }: PagePr
   ];
 
   const tabs = [
-    { key: "mapel", label: "Mapel", href: base },
+    { key: "mapel", label: "Beranda mapel", href: base },
     { key: "peserta", label: `Peserta (${people.teachers.length + people.students.length})`, href: `${base}?bagian=peserta` },
   ];
 
+  // Isi kelas di kiri (sama dengan halaman kelas guru): minggu lalu aktivitasnya
+  const items: (DrawerItem & { sectionId: string | null })[] = [
+    ...outline.materials.map((m) => ({ key: `m-${m.id}`, kind: "materi" as const, title: m.title, href: `/siswa/materi/${m.id}`, draft: false, sectionId: m.section_id })),
+    ...outline.tasks.filter((t) => taskById.has(t.id)).map((t) => ({ key: `t-${t.id}`, kind: "tugas" as const, title: t.title, href: `/siswa/tugas/${t.id}`, draft: false, sectionId: t.section_id })),
+    ...outline.quizzes.filter((q) => quizById.has(q.id)).map((q) => ({ key: `k-${q.id}`, kind: "kuis" as const, title: q.title, href: `/siswa/kuis/${q.id}`, draft: false, sectionId: q.section_id })),
+  ];
+  const known = new Set(outline.sections.map((s) => s.id));
+  const general = items.filter((i) => !i.sectionId || !known.has(i.sectionId));
+  const groups: DrawerGroup[] = [
+    ...(general.length ? [{ id: "umum", title: "Umum", href: `${base}#minggu-umum`, draft: false, items: general }] : []),
+    ...outline.sections.map((sec) => ({ id: sec.id, title: sec.title, href: `${base}#minggu-${sec.id}`, draft: false, items: items.filter((i) => i.sectionId === sec.id) })),
+  ];
+
   return (
-    <div className="grid grid-cols-1 gap-5">
-      <BackLink href="/siswa/mapel">Mata pelajaran</BackLink>
-      <CourseHero course={course} chips={[course.subject.kode, `Kelas ${course.class.nama}`]} />
-
-      <nav aria-label="Bagian mata pelajaran" className="flex gap-1 border-b border-garis">
-        {tabs.map((t) => (
-          <Link
-            key={t.key}
-            href={t.href}
-            aria-current={tab === t.key ? "page" : undefined}
-            className={cn(
-              "-mb-px inline-flex min-h-11 items-center border-b-[3px] px-3.5",
-              tab === t.key ? "border-biru font-semibold text-biru" : "border-transparent text-tinta-2 hover:text-tinta",
-            )}
-          >
-            {t.label}
-          </Link>
-        ))}
-      </nav>
-
-      {tab === "peserta" ? (
-        <ParticipantList teachers={people.teachers} students={people.students} />
-      ) : outline.sections.length === 0 && entries.length === 0 ? (
-        <EmptyState icon={<CalendarBlank />} title="Belum ada isi pelajaran">
-          Guru belum membagikan materi, tugas, atau kuis untuk mata pelajaran ini.
-        </EmptyState>
-      ) : (
-        <div data-spy-root className="grid grid-cols-1 gap-5 lg:grid-cols-[17rem_minmax(0,1fr)]">
-          <CourseIndex sections={outline.sections} entries={entries} hrefBase={base} />
-          <CourseOutline sections={outline.sections} entries={entries} />
+    <div data-spy-root className="grid grid-cols-1 gap-5 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      {/* Dibungkus agar daftar lipat (HP) dan kolom kiri (desktop) menjadi satu sel grid */}
+      <div>
+        <CourseDrawer groups={groups} />
+      </div>
+      {/* Tinggi minimal setinggi layar agar panel Isi kelas yang menempel tidak menimpa kaki halaman */}
+      <div className="min-w-0 lg:min-h-[calc(100dvh-9.5rem)]">
+        <div className="mb-4">
+          <CourseHero
+            course={course}
+            crumbs={[{ href: "/siswa", label: "Beranda" }, { href: "/siswa/mapel", label: "Mata pelajaran" }, { label: `${course.subject.kode} · Kelas ${course.class.nama}` }]}
+          />
         </div>
-      )}
+
+        <nav aria-label="Bagian mata pelajaran" className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <div className="flex min-w-max gap-1 border-b border-garis">
+            {tabs.map((t) => (
+              <Link
+                key={t.key}
+                href={t.href}
+                aria-current={tab === t.key ? "page" : undefined}
+                className={cn(
+                  "-mb-px inline-flex min-h-11 items-center border-b-2 px-3.5 text-[0.9375rem] transition-colors duration-150",
+                  tab === t.key ? "border-biru font-semibold text-biru" : "border-transparent text-tinta-2 hover:text-tinta",
+                )}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </div>
+        </nav>
+
+        {tab === "peserta" ? (
+          <ParticipantList teachers={people.teachers} students={people.students} />
+        ) : outline.sections.length === 0 && entries.length === 0 ? (
+          <EmptyState icon={<CalendarBlank />} title="Belum ada isi pelajaran">
+            Guru belum membagikan materi, tugas, atau kuis untuk mata pelajaran ini.
+          </EmptyState>
+        ) : (
+          <CourseOutline sections={outline.sections} entries={entries} />
+        )}
+      </div>
     </div>
   );
 }

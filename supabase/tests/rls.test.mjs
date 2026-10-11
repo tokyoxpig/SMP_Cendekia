@@ -182,5 +182,84 @@ await expect("siswa B tidak bisa unggah ke folder A", () => as("sB", `insert int
 await expect("siswa B tidak melihat berkas A", () => as("sB", "select * from storage.objects"), rows(0));
 await expect("guru1 melihat berkas tugas kelasnya", () => as("guru1", "select * from storage.objects where bucket_id = 'tugas'"), rows(1));
 
+// --- Kuis: acak & pembahasan -----------------------------------------------
+await db.exec(`
+insert into public.quizzes (id, ta_id, title, duration_minutes, is_published, shuffle_questions, shuffle_options, review_mode, closes_at)
+values ('60000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Kuis acak', 20, true, true, true, 'setelah_tutup', now() + interval '1 day');
+insert into public.quiz_questions (quiz_id, position, type, prompt, options, correct_index, points)
+select '60000000-0000-0000-0000-000000000002', g, 'pg', 'Soal ' || g, '["a","b","c","d"]', 2, 1 from generate_series(1, 6) g;
+`);
+let attempt2;
+await expect("pembahasan tanpa closes_at ditolak (setelah_tutup)", () => as("guru1", "insert into quizzes (ta_id, title, duration_minutes, review_mode) values ('40000000-0000-0000-0000-000000000001','x', 10, 'setelah_tutup')"), err);
+await expect("siswa A mulai kuis acak", async () => { const r = await as("sA", "select start_quiz('60000000-0000-0000-0000-000000000002') as id"); attempt2 = r.rows[0].id; return r; }, rows(1));
+let paper1;
+await expect("lembar acak memuat option_order, tanpa kunci", async () => { const r = await as("sA", "select get_quiz_paper($1) as p", [attempt2]); paper1 = r.rows[0].p; return r; }, () => paper1.questions.every((q) => Array.isArray(q.option_order) && q.option_order.length === 4) && !JSON.stringify(paper1).includes("correct_index"));
+await expect("urutan acak stabil saat dimuat ulang", () => as("sA", "select get_quiz_paper($1) as p", [attempt2]), (r) => r && JSON.stringify(r.rows[0].p.questions) === JSON.stringify(paper1.questions));
+await expect("pembahasan belum tersedia sebelum dikirim", () => as("sA", "select get_quiz_review($1)", [attempt2]), err);
+await expect("siswa A kirim kuis acak (indeks asli dinilai benar)", () => as("sA", "select submit_quiz($1, $2::jsonb) as r", [attempt2, JSON.stringify(paper1.questions.map((q) => ({ question_id: q.id, choice_index: 2 })))]), (r) => r && Number(r.rows[0].r.total_score) === 100);
+await expect("pembahasan terkunci sebelum kuis ditutup", () => as("sA", "select get_quiz_review($1)", [attempt2]), err);
+await db.exec("update public.quizzes set closes_at = now() - interval '1 minute' where id = '60000000-0000-0000-0000-000000000002'");
+await expect("pembahasan tersedia setelah ditutup, berisi kunci", () => as("sA", "select get_quiz_review($1) as r", [attempt2]), (r) => r && r.rows[0].r.questions.length === 6 && r.rows[0].r.questions.every((q) => q.correct_index === 2 && q.choice_index === 2));
+await expect("siswa B tidak bisa membaca pembahasan A", () => as("sB", "select get_quiz_review($1)", [attempt2]), err);
+await expect("mode 'nilai' tidak membuka pembahasan", async () => { await db.exec("update public.quizzes set review_mode = 'nilai' where id = '60000000-0000-0000-0000-000000000002'"); return as("sA", "select get_quiz_review($1)", [attempt2]); }, err);
+
+// --- Salin konten antar kelas ----------------------------------------------
+await db.exec(`
+insert into public.semesters (id, tahun_ajaran, periode, is_active) values ('10000000-0000-0000-0000-000000000002','2025/2026','Genap', false);
+insert into public.classes (id, semester_id, nama, tingkat) values ('30000000-0000-0000-0000-000000000003','10000000-0000-0000-0000-000000000002','VII-A',7);
+insert into public.teaching_assignments (id, class_id, subject_id, teacher_id) values
+ ('40000000-0000-0000-0000-000000000003','30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001','${ids.guru1}'),
+ ('40000000-0000-0000-0000-000000000009','30000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000001','${ids.guru1}');
+insert into public.course_sections (id, ta_id, position, title) values ('90000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000009',1,'Minggu lama');
+insert into public.materials (id, ta_id, section_id, title, file_path, file_name) values ('a0000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000009','90000000-0000-0000-0000-000000000009','Materi lama','40000000-0000-0000-0000-000000000009/abc/sel.pdf','sel.pdf');
+`);
+await expect("riwayat ampu guru1 memuat semester lama", () => as("guru1", "select id from my_teaching_history()"), rows(3));
+await expect("guru1 tidak bisa membaca isi semester lama lewat tabel (RLS)", () => as("guru1", "select id from materials where ta_id = '40000000-0000-0000-0000-000000000009'"), rows(0));
+await expect("guru1 membaca isi semester lama lewat RPC salin", () => as("guru1", "select course_content_for_copy('40000000-0000-0000-0000-000000000009') as c"), (r) => r && r.rows[0].c.materials.length === 1 && r.rows[0].c.sections.length === 1);
+await expect("guru2 tidak bisa membaca isi kelas guru1", () => as("guru2", "select course_content_for_copy('40000000-0000-0000-0000-000000000001')"), err);
+await expect("guru2 tidak bisa menyalin dari kelas guru1", () => as("guru2", "select copy_course_content('40000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000002', '{}', '{}', '{50000000-0000-0000-0000-000000000001}')"), err);
+await expect("guru1 tidak bisa menyalin ke kelas semester lama", () => as("guru1", "select copy_course_content('40000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000009')"), err);
+await expect("guru1 salin minggu+materi lama dan kuis ke kelas VIII-B", () => as("guru1", `select copy_course_content('40000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000003', array['90000000-0000-0000-0000-000000000009']::uuid[]) as r`), (r) => r && r.rows[0].r.count === 1);
+await expect("salinan materi ikut minggu baru + path berkas baru", async () => {
+  await as("guru1", `select copy_course_content('40000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000003', '{}', '{a0000000-0000-0000-0000-000000000009}')`);
+  return as("guru1", "select m.section_id, m.file_path, m.is_published from materials m where ta_id = '40000000-0000-0000-0000-000000000003'");
+}, (r) => r && r.rows.length === 1 && r.rows[0].section_id === null && r.rows[0].file_path.startsWith("40000000-0000-0000-0000-000000000003/") && r.rows[0].is_published === false);
+await expect("guru1 salin kuis beserta soal", async () => {
+  await as("guru1", "select copy_course_content('40000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000003', '{}', '{}', '{}', '{60000000-0000-0000-0000-000000000001}')");
+  return as("guru1", "select q.is_published, (select count(*) from quiz_questions where quiz_id = q.id) as n from quizzes q where ta_id = '40000000-0000-0000-0000-000000000003'");
+}, (r) => r && r.rows.length === 1 && r.rows[0].is_published === false && Number(r.rows[0].n) === 2);
+await expect("siswa B tidak melihat salinan draf", () => as("sB", "select id from quizzes where ta_id = '40000000-0000-0000-0000-000000000003'"), rows(0));
+
+// --- Kelas yang baru diakses -----------------------------------------------
+await expect("guru1 melihat kelas yang baru ia akses", async () => {
+  await as("guru1", "select touch_course('40000000-0000-0000-0000-000000000001')");
+  return as("guru1", "select ta_id from my_recent_courses()");
+}, (r) => r && r.rows.length === 1 && r.rows[0].ta_id === "40000000-0000-0000-0000-000000000001");
+await expect("guru2 tidak melihat kunjungan guru1", () => as("guru2", "select * from my_recent_courses()"), rows(0));
+
+// --- Format pengumpulan ------------------------------------------------------
+await db.exec(`insert into public.tasks (id, ta_id, title, due_at, allow_late, submission_types) values
+ ('50000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000001','Tugas PDF saja', now() + interval '1 day', true, '{pdf}');`);
+await expect("format tidak dikenal ditolak", () => as("guru1", "update tasks set submission_types = '{exe}' where id = '50000000-0000-0000-0000-000000000009'"), err);
+await expect("format kosong ditolak", () => as("guru1", "update tasks set submission_types = '{}' where id = '50000000-0000-0000-0000-000000000009'"), err);
+await expect("siswa A kirim JPG ke tugas PDF-saja ditolak", () => as("sA", `insert into submissions (task_id, student_id, file_path, file_name) values ('50000000-0000-0000-0000-000000000009','${ids.sA}','50000000-0000-0000-0000-000000000009/${ids.sA}/x.jpg','foto.jpg')`), err);
+await expect("siswa A kirim tautan ke tugas PDF-saja ditolak", () => as("sA", `insert into submissions (task_id, student_id, link_url) values ('50000000-0000-0000-0000-000000000009','${ids.sA}','https://drive.google.com/x')`), err);
+await expect("siswa A kirim PDF ke tugas PDF-saja diterima", () => as("sA", `insert into submissions (task_id, student_id, file_path, file_name) values ('50000000-0000-0000-0000-000000000009','${ids.sA}','50000000-0000-0000-0000-000000000009/${ids.sA}/x.pdf','Laporan.PDF') returning id`), rows(1));
+
+// --- Log aktivitas ---------------------------------------------------------
+await expect("siswa A mencatat buka tugas kelasnya (judul dari database)", async () => {
+  await as("sA", "select log_activity('buka_tugas', '50000000-0000-0000-0000-000000000001')");
+  await as("sA", "select log_activity('buka_tugas', '50000000-0000-0000-0000-000000000001')"); // dobel dalam 5 menit diabaikan
+  await as("sA", "select log_activity('buka_nilai')");
+  return as("sA", "select kind, title from activity_log order by id");
+}, (r) => r && r.rows.length === 2 && r.rows[0].title === "Laporan fotosintesis");
+await expect("siswa B tidak bisa mencatat tugas kelas lain", async () => {
+  await as("sB", "select log_activity('buka_tugas', '50000000-0000-0000-0000-000000000001')");
+  return as("sB", "select * from activity_log");
+}, rows(0));
+await expect("siswa B tidak membaca log siswa A", () => as("sB", `select * from activity_log where user_id = '${ids.sA}'`), rows(0));
+await expect("log tidak bisa ditulis langsung", () => as("sA", "insert into activity_log (user_id, kind) values (auth.uid(), 'buka_nilai')"), err);
+await expect("jenis aktivitas asing ditolak", () => as("sA", "select log_activity('hapus_semua')"), err);
+
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CaretRight, Student } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, Student, UsersThree } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSemester } from "@/lib/data/queries";
-import { EmptyState, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
-import { ActionForm } from "@/components/ui/action-form";
-import { Field, Input, Select } from "@/components/ui/field";
-import { ButtonLink } from "@/components/ui/button";
-import { saveClass } from "@/app/admin/actions";
+import { EmptyState, PageHeader } from "@/components/ui/misc";
+import { ButtonLink, buttonClass } from "@/components/ui/button";
+import { AddClass } from "./add-class";
+
+const ROMAN: Record<number, string> = { 7: "VII", 8: "VIII", 9: "IX" };
 
 export const metadata: Metadata = { title: "Kelas" };
 
@@ -36,69 +36,71 @@ export default async function ClassesPage() {
   for (const m of members ?? []) countByClass.set(m.class_id, (countByClass.get(m.class_id) ?? 0) + 1);
   const teacherName = new Map((teachers ?? []).map((t) => [t.id, t.full_name]));
 
-  const byLevel = [7, 8, 9].map((t) => ({ tingkat: t, rows: (classes ?? []).filter((c) => c.tingkat === t) }));
+  const byLevel = [7, 8, 9].map((t) => ({ tingkat: t, label: ROMAN[t], rows: (classes ?? []).filter((c) => c.tingkat === t) }));
+  // Jenjang pertama yang punya kelas terbuka lebih dulu
+  const firstOpen = byLevel.find((g) => g.rows.length)?.tingkat ?? 7;
 
   return (
     <>
       <PageHeader title="Kelas" description={`Rombongan belajar semester ${semester.periode} ${semester.tahun_ajaran}.`} />
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className="grid content-start gap-6">
-          {(classes ?? []).length === 0 ? (
-            <EmptyState icon={<Student />} title="Belum ada kelas">
-              Tambahkan kelas pertama lewat formulir di samping.
-            </EmptyState>
-          ) : (
-            byLevel
-              .filter((g) => g.rows.length > 0)
-              .map((group) => (
-                <div key={group.tingkat}>
-                  <SectionTitle>Kelas {group.tingkat === 7 ? "VII" : group.tingkat === 8 ? "VIII" : "IX"}</SectionTitle>
-                  <Sheet className="divide-y divide-garis overflow-hidden">
-                    {group.rows.map((c) => (
-                      <Link key={c.id} href={`/admin/kelas/${c.id}`} className="flex items-center gap-4 px-4 py-3.5 hover:bg-lembar-2">
-                        <span className="w-16 font-display text-lg font-bold">{c.nama}</span>
-                        <span className="min-w-0 flex-1 text-sm text-tinta-2">
-                          <span className="angka">{countByClass.get(c.id) ?? 0}</span> siswa
-                          <span className="block truncate">
-                            Wali kelas: {c.wali_kelas_id ? (teacherName.get(c.wali_kelas_id) ?? "-") : "belum ditentukan"}
-                          </span>
-                        </span>
-                        <CaretRight aria-hidden className="size-4 text-tinta-2" />
-                      </Link>
-                    ))}
-                  </Sheet>
-                </div>
-              ))
-          )}
-        </section>
+      <div className="grid gap-5">
+        <AddClass teachers={teachers ?? []} />
 
-        <Sheet className="h-fit p-5">
-          <SectionTitle>Tambah kelas</SectionTitle>
-          <ActionForm action={saveClass.bind(null, null)} submitLabel="Tambah kelas">
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="Nama kelas" htmlFor="nama" hint="Contoh: VIII-A">
-                <Input id="nama" name="nama" required maxLength={10} autoCapitalize="characters" />
-              </Field>
-              <Field label="Tingkat" htmlFor="tingkat">
-                <Select id="tingkat" name="tingkat" defaultValue="7">
-                  <option value="7">VII</option>
-                  <option value="8">VIII</option>
-                  <option value="9">IX</option>
-                </Select>
-              </Field>
-            </div>
-            <Field label="Wali kelas" htmlFor="wali_kelas_id">
-              <Select id="wali_kelas_id" name="wali_kelas_id" defaultValue="">
-                <option value="">Belum ditentukan</option>
-                {(teachers ?? []).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.full_name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </ActionForm>
-        </Sheet>
+        {/* Satu jenjang satu lipatan; name yang sama membuat hanya satu yang terbuka */}
+        <div className="grid gap-3">
+          {byLevel.map((group) => {
+            const students = group.rows.reduce((sum, c) => sum + (countByClass.get(c.id) ?? 0), 0);
+            return (
+              <details key={group.tingkat} name="jenjang" open={group.tingkat === firstOpen} className="group/jenjang rounded-md border border-garis bg-lembar">
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="font-display text-base font-bold uppercase tracking-wide text-tinta sm:text-[1.0625rem]">Kelas {group.label}</span>
+                    <span className="angka text-sm text-tinta-2">
+                      {group.rows.length ? `${group.rows.length} kelas · ${students} siswa` : "Belum ada kelas"}
+                    </span>
+                  </span>
+                  <CaretDown aria-hidden className="size-4 shrink-0 text-tinta-2 transition-transform duration-150 group-open/jenjang:rotate-180" />
+                </summary>
+                <div className="border-t border-garis px-4 sm:px-5">
+                  {group.rows.length === 0 ? (
+                    <p className="py-4 text-sm text-tinta-2">Belum ada kelas {group.label} di semester ini. Tekan Tambah kelas untuk membuatnya.</p>
+                  ) : (
+                    <ul className="divide-y divide-garis">
+                      {group.rows.map((c) => {
+                        const href = `/admin/kelas/${c.id}`;
+                        const wali = c.wali_kelas_id ? (teacherName.get(c.wali_kelas_id) ?? "-") : null;
+                        return (
+                          <li key={c.id} className="grid gap-1.5 py-4">
+                            <Link href={href} className="justify-self-start font-display text-lg font-bold text-tinta hover:underline">
+                              {c.nama}
+                            </Link>
+                            <p className={wali ? "text-[0.8125rem] font-semibold text-tinta" : "text-[0.8125rem] font-semibold text-merah"}>
+                              {wali ? `Wali kelas: ${wali}` : "Wali kelas belum ditentukan"}
+                            </p>
+                            <div className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 sm:grid-cols-[2rem_minmax(0,1fr)_auto]">
+                              <span aria-hidden className="grid size-8 place-items-center rounded-md border border-garis text-tinta-2">
+                                <UsersThree className="size-[18px]" />
+                              </span>
+                              <span className="angka text-sm font-medium text-tinta">{countByClass.get(c.id) ?? 0} siswa</span>
+                              <Link
+                                href={href}
+                                tabIndex={-1}
+                                aria-hidden
+                                className={buttonClass("kedua", "sm", "col-span-2 w-full text-[0.75rem] uppercase tracking-wide sm:col-span-1 sm:w-auto")}
+                              >
+                                Detail kelas
+                              </Link>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </div>
       </div>
     </>
   );

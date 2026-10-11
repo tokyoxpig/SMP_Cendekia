@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { CaretLeft, CaretRight, Flag, Timer, WarningCircle } from "@phosphor-icons/react";
 import { saveQuizAnswer, submitQuiz } from "@/app/siswa/actions";
@@ -13,10 +14,14 @@ export type PaperQuestion = {
   type: "pg" | "esai";
   prompt: string;
   options: string[] | null;
+  option_order?: number[] | null; // urutan tampil (indeks asli) bila pilihan diacak
   points: number;
   choice_index: number | null;
   essay_text: string | null;
 };
+
+// Pratinjau guru: tidak ada yang disimpan; skor PG dihitung di peramban
+export type QuizPreview = { backHref: string; keys: Record<string, number | null> };
 
 type Answer = { choice: number | null; essay: string };
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -39,6 +44,7 @@ export function QuizRunner({
   deadlineAt,
   serverNow,
   questions,
+  preview,
 }: {
   quizId: string;
   attemptId: string;
@@ -46,6 +52,7 @@ export function QuizRunner({
   deadlineAt: string;
   serverNow: string;
   questions: PaperQuestion[];
+  preview?: QuizPreview;
 }) {
   const [answers, setAnswers] = useState<Record<string, Answer>>(() =>
     Object.fromEntries(questions.map((q) => [q.id, { choice: q.choice_index, essay: q.essay_text ?? "" }])),
@@ -83,11 +90,12 @@ export function QuizRunner({
 
   const persist = useCallback(
     async (questionId: string, answer: Answer) => {
+      if (preview) return;
       setSaveState("saving");
       const res = await saveQuizAnswer(attemptId, questionId, answer.choice, answer.essay || null);
       setSaveState(res.ok ? "saved" : "error");
     },
-    [attemptId],
+    [attemptId, preview],
   );
 
   const doSubmit = useCallback(() => {
@@ -95,6 +103,7 @@ export function QuizRunner({
     submittedRef.current = true;
     setSubmitted(true);
     Object.values(essayTimers.current).forEach(clearTimeout);
+    if (preview) return;
     const payload = questions.map((q) => ({
       question_id: q.id,
       choice_index: answersRef.current[q.id]?.choice ?? null,
@@ -108,7 +117,7 @@ export function QuizRunner({
         setSubmitError(res.error);
       }
     });
-  }, [attemptId, questions, quizId]);
+  }, [attemptId, questions, quizId, preview]);
 
   // Waktu sisa dihitung dari jam server agar jam HP yang tidak tepat tidak berpengaruh
   useEffect(() => {
@@ -126,12 +135,13 @@ export function QuizRunner({
 
   // Peringatan bila siswa menutup halaman sebelum mengirim
   useEffect(() => {
+    if (preview) return;
     const warn = (event: BeforeUnloadEvent) => {
       if (!submittedRef.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+  }, [preview]);
 
   const choose = (questionId: string, choice: number) => {
     const next = { ...answersRef.current[questionId], choice };
@@ -194,11 +204,25 @@ export function QuizRunner({
     </p>
   );
 
+  if (preview && submitted) {
+    return <PreviewResult questions={questions} answers={answers} preview={preview} title={title} onRetry={() => location.reload()} />;
+  }
+
   return (
     <div className="grid gap-5">
       {dialog}
+      {preview ? (
+        <p role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-kontrol bg-stabilo-muda px-4 py-3 text-sm">
+          <span>
+            <strong>Mode pratinjau.</strong> Beginilah tampilan kuis bagi siswa. Jawaban tidak disimpan.
+          </span>
+          <Link href={preview.backHref} className="font-semibold text-biru underline-offset-2 hover:underline">
+            Kembali ke susun kuis
+          </Link>
+        </p>
+      ) : null}
       <header className="grid gap-1">
-        <p className="text-sm text-tinta-2">Mengerjakan kuis</p>
+        <p className="text-sm text-tinta-2">{preview ? "Pratinjau kuis" : "Mengerjakan kuis"}</p>
         <h1 className="font-display text-2xl font-extrabold">{title}</h1>
       </header>
 
@@ -242,7 +266,9 @@ export function QuizRunner({
             {q.type === "pg" && q.options ? (
               <fieldset disabled={locked} className="grid gap-1">
                 <legend className="mb-2 text-sm text-tinta-2">Pilih satu:</legend>
-                {q.options.map((opt, i) => {
+                {(q.option_order ?? q.options.map((_, i) => i)).map((i, pos) => {
+                  // i = indeks asli (yang disimpan), pos = urutan tampil (huruf a, b, c...)
+                  const opt = q.options![i];
                   const selected = answers[q.id]?.choice === i;
                   return (
                     <label
@@ -260,7 +286,7 @@ export function QuizRunner({
                         className="mt-1 size-4 shrink-0 accent-(--biru)"
                       />
                       <span>
-                        <span className="text-tinta-2">{LETTERS[i]}. </span>
+                        <span className="text-tinta-2">{LETTERS[pos]}. </span>
                         {opt}
                       </span>
                     </label>
@@ -363,6 +389,51 @@ export function QuizRunner({
           {submitError}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+// Ringkasan setelah guru menekan "Selesai" saat pratinjau
+function PreviewResult({
+  questions,
+  answers,
+  preview,
+  title,
+  onRetry,
+}: {
+  questions: PaperQuestion[];
+  answers: Record<string, Answer>;
+  preview: QuizPreview;
+  title: string;
+  onRetry: () => void;
+}) {
+  const pg = questions.filter((q) => q.type === "pg");
+  const essays = questions.length - pg.length;
+  const correct = pg.filter((q) => answers[q.id]?.choice != null && answers[q.id]?.choice === preview.keys[q.id]);
+  const earned = correct.reduce((sum, q) => sum + Number(q.points), 0);
+  const max = questions.reduce((sum, q) => sum + Number(q.points), 0);
+
+  return (
+    <div className="grid max-w-xl gap-5">
+      <header className="grid gap-1">
+        <p className="text-sm text-tinta-2">Pratinjau selesai</p>
+        <h1 className="font-display text-2xl font-extrabold">{title}</h1>
+      </header>
+      <div className="grid gap-3 rounded-panel border border-garis bg-lembar p-5">
+        <p className="angka">
+          Pilihan ganda benar <strong>{correct.length}</strong> dari {pg.length} soal, {earned} dari {max} poin.
+        </p>
+        {essays ? <p className="text-sm text-tinta-2">{essays} soal esai tidak dihitung karena dinilai manual.</p> : null}
+        <p className="text-sm text-tinta-2">Jawaban pratinjau tidak disimpan dan tidak masuk ke hasil kuis.</p>
+        <div className="flex flex-wrap gap-2 border-t border-garis pt-4">
+          <Link href={preview.backHref} className={buttonClass("utama")}>
+            Kembali ke susun kuis
+          </Link>
+          <button type="button" onClick={onRetry} className={buttonClass("kedua")}>
+            Coba lagi
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -59,6 +59,8 @@ export function CourseCard({
   meta,
   progress,
   aside,
+  variant = "buku",
+  overlay,
 }: {
   course: Course;
   href: string;
@@ -66,7 +68,36 @@ export function CourseCard({
   meta: ReactNode;
   progress?: { done: number; total: number } | null;
   aside?: ReactNode;
+  // "emas": kartu ala "Course overview" EMAS3 (judul di tengah, label di atas sampul)
+  variant?: "buku" | "emas";
+  overlay?: ReactNode;
 }) {
+  if (variant === "emas") {
+    return (
+      <article
+        className="group relative flex flex-col overflow-hidden rounded-md border border-garis bg-lembar shadow-[0_1px_3px_rgb(15_26_51/0.12)] transition-[box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_-8px_rgb(15_26_51/0.35)] has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-(--emas-kuning-tekan)"
+        style={subjectStyle(course.subject.color)}
+      >
+        {/* Sampul mengikuti lebar kartu (16:10) sehingga kartu kurang lebih persegi */}
+        <div className="relative aspect-[16/10] bg-(--warna-mapel)">
+          <Motif id={`motif-${course.id}`} kind={pickPattern(course.subject.kode)} />
+          <span className="absolute left-3 top-3 rounded-md bg-white/90 px-2 py-0.5 text-xs font-bold text-tinta">{tag}</span>
+          {overlay ? (
+            <span className="angka absolute inset-x-0 bottom-0 bg-black/55 px-3 py-1 text-xs font-medium text-white">{overlay}</span>
+          ) : null}
+        </div>
+        <div className="flex min-h-24 flex-1 flex-col items-center gap-1 px-4 pb-4 pt-3 text-center">
+          <h2 className="font-display text-[0.9375rem] font-bold leading-snug text-tinta">
+            <Link href={href} className="outline-none after:absolute after:inset-0 after:content-[''] group-hover:underline">
+              {course.subject.nama}
+            </Link>
+          </h2>
+          <div className="text-[0.8125rem] text-tinta-2">{meta}</div>
+          {aside ? <div className="mt-2 flex flex-wrap justify-center gap-2">{aside}</div> : null}
+        </div>
+      </article>
+    );
+  }
   const percent = progress && progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   return (
     <article
@@ -123,5 +154,6 @@ export function CourseCard({
 }
 
 export function CourseGrid({ children }: { children: ReactNode }) {
-  return <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">{children}</div>;
+  // Kartu kurang lebih persegi: lebar minimal 15rem, kolom bertambah mengikuti layar
+  return <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-5">{children}</div>;
 }

@@ -188,7 +188,12 @@ export async function importStudents(_prev: ActionState, formData: FormData): Pr
   }
   if (!raw) return fail("Pilih berkas CSV atau tempel isinya.");
 
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // Buang BOM dari Excel ("CSV UTF-8") dan baris petunjuk "sep=;" bila ada
+  const lines = raw
+    .replace(/^﻿/, "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !/^sep=.$/i.test(l));
   const delimiter = (lines[0]?.match(/;/g)?.length ?? 0) > (lines[0]?.match(/,/g)?.length ?? 0) ? ";" : ",";
   const header = lines[0].split(delimiter).map((h) => h.trim().toLowerCase());
   const col = (name: string) => header.indexOf(name);
@@ -328,13 +333,11 @@ export async function saveClass(classId: string | null, _prev: ActionState, form
   }
   const { data: semester } = await supabase.from("semesters").select("id").eq("is_active", true).maybeSingle();
   if (!semester) return fail("Aktifkan semester terlebih dahulu di menu Semester.");
-  const { data, error } = await supabase
-    .from("classes")
-    .insert({ ...values, semester_id: semester.id })
-    .select("id")
-    .single();
+  const { error } = await supabase.from("classes").insert({ ...values, semester_id: semester.id });
   if (error) return dbError(error, "Kelas belum bisa dibuat.");
-  redirect(`/admin/kelas/${data.id}`);
+  // Tetap di halaman Kelas: admin ditanya apakah mau menambah kelas lagi
+  refresh();
+  return ok(`Kelas ${nama} ditambahkan.`);
 }
 
 export async function deleteClass(classId: string, _prev: ActionState): Promise<ActionState> {
@@ -384,9 +387,46 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
     refresh();
     return ok("Pengampu diperbarui.");
   }
-  const classId = text(formData, "class_id");
   const subjectId = text(formData, "subject_id");
-  if (!classId || !subjectId) return fail("Pilih kelas dan mata pelajaran.");
+  if (!subjectId) return fail("Pilih mata pelajaran.");
+
+  // Sekaligus untuk semua kelas di satu tingkat (mis. semua kelas VIII)
+  if (text(formData, "target") === "tingkat") {
+    const tingkat = Number(text(formData, "tingkat"));
+    if (![7, 8, 9].includes(tingkat)) return fail("Pilih tingkat kelas.");
+    const { data: semester } = await supabase.from("semesters").select("id").eq("is_active", true).maybeSingle();
+    if (!semester) return fail("Aktifkan semester terlebih dahulu.");
+    const { data: classes } = await supabase
+      .from("classes")
+      .select("id, nama")
+      .eq("semester_id", semester.id)
+      .eq("tingkat", tingkat)
+      .is("deleted_at", null);
+    if (!classes?.length) return fail("Belum ada kelas di tingkat ini.");
+    const { data: existing } = await supabase
+      .from("teaching_assignments")
+      .select("class_id")
+      .eq("subject_id", subjectId)
+      .is("deleted_at", null)
+      .in("class_id", classes.map((c) => c.id));
+    const taken = new Set((existing ?? []).map((e) => e.class_id));
+    const targets = classes.filter((c) => !taken.has(c.id));
+    if (targets.length) {
+      const { error } = await supabase
+        .from("teaching_assignments")
+        .insert(targets.map((c) => ({ class_id: c.id, subject_id: subjectId, teacher_id: teacherId, bobot_tugas: bobot })));
+      if (error) return dbError(error, "Pengampu belum bisa disimpan.");
+    }
+    refresh();
+    const skipped = classes.length - targets.length;
+    if (!targets.length) return fail("Semua kelas di tingkat ini sudah punya pengampu untuk mata pelajaran tersebut.");
+    return ok(
+      `Pengampu ditetapkan di ${targets.length} kelas.` + (skipped ? ` ${skipped} kelas dilewati karena sudah punya pengampu.` : ""),
+    );
+  }
+
+  const classId = text(formData, "class_id");
+  if (!classId) return fail("Pilih kelas.");
   const { error } = await supabase
     .from("teaching_assignments")
     .insert({ class_id: classId, subject_id: subjectId, teacher_id: teacherId, bobot_tugas: bobot });
@@ -396,6 +436,41 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
   }
   refresh();
   return ok("Guru pengampu ditetapkan.");
+}
+
+// Salin semua mata pelajaran + pengampu satu kelas ke kelas lain yang setingkat.
+// Mata pelajaran yang sudah ada di kelas tujuan dilewati (tidak ditimpa).
+export async function duplicateAssignments(fromClassId: string, _prev: ActionState): Promise<ActionState> {
+  await requireRole("admin");
+  const supabase = await createClient();
+  const { data: from } = await supabase.from("classes").select("id, nama, tingkat, semester_id").eq("id", fromClassId).maybeSingle();
+  if (!from) return fail("Kelas tidak ditemukan.");
+  const [{ data: source }, { data: siblings }] = await Promise.all([
+    supabase.from("teaching_assignments").select("subject_id, teacher_id, bobot_tugas").eq("class_id", fromClassId).is("deleted_at", null),
+    supabase
+      .from("classes")
+      .select("id")
+      .eq("semester_id", from.semester_id)
+      .eq("tingkat", from.tingkat)
+      .neq("id", fromClassId)
+      .is("deleted_at", null),
+  ]);
+  if (!source?.length) return fail(`Kelas ${from.nama} belum punya mata pelajaran untuk disalin.`);
+  if (!siblings?.length) return fail("Belum ada kelas lain di tingkat yang sama.");
+  const { data: existing } = await supabase
+    .from("teaching_assignments")
+    .select("class_id, subject_id")
+    .is("deleted_at", null)
+    .in("class_id", siblings.map((c) => c.id));
+  const taken = new Set((existing ?? []).map((e) => `${e.class_id}:${e.subject_id}`));
+  const rows = siblings.flatMap((c) =>
+    source.filter((s) => !taken.has(`${c.id}:${s.subject_id}`)).map((s) => ({ class_id: c.id, ...s })),
+  );
+  if (!rows.length) return ok("Semua kelas setingkat sudah punya mata pelajaran yang sama. Tidak ada yang disalin.");
+  const { error } = await supabase.from("teaching_assignments").insert(rows);
+  if (error) return dbError(error, "Pengampu belum bisa disalin.");
+  refresh();
+  return ok(`${rows.length} pengampu disalin ke ${siblings.length} kelas setingkat.`);
 }
 
 export async function deleteAssignment(assignmentId: string, _prev: ActionState): Promise<ActionState> {

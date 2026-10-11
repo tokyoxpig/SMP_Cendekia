@@ -48,7 +48,7 @@ export function formatTime(value: string | Date) {
 }
 
 // Tanggal (YYYY-MM-DD) di WIB, untuk membandingkan "hari ini" / "besok"
-function wibDay(date: Date) {
+export function wibDay(date: Date) {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE }).format(date);
 }
 

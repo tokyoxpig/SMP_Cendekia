@@ -17,7 +17,7 @@ export function SectionField({
       <Field
         label="Minggu"
         htmlFor="section_id"
-        hint={sections.length ? undefined : "Belum ada minggu. Buat di tab Minggu agar isi kelas tersusun per pekan."}
+        hint={sections.length ? undefined : "Belum ada minggu. Buat lewat Beranda kelas (Mode ubah) agar isi kelas tersusun per pekan."}
       >
         <Select id="section_id" name="section_id" defaultValue={defaultValue ?? ""} className="sm:max-w-md">
           <option value="">Umum (tanpa minggu)</option>

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
-import { QuizRunner, type PaperQuestion } from "./quiz-runner";
+import { QuizRunner, type PaperQuestion } from "@/components/quiz/quiz-runner";
 
 export const metadata: Metadata = { title: "Mengerjakan kuis" };
 

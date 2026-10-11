@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { logActivity } from "@/lib/data/activity";
+import { ALL_SUBMISSION_TYPES, describeTypes, fileKind, type SubmissionType } from "@/lib/submission-types";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { dbError, fail, type ActionState } from "@/lib/action-state";
@@ -24,6 +26,16 @@ export async function submitTask(taskId: string, _prev: ActionState, formData: F
   if (!attachment.value.file_path && !attachment.value.link_url) {
     return fail("Lampirkan berkas atau kirim tautan terlebih dahulu.");
   }
+  // Format yang diterima diatur guru per tugas (database juga memeriksanya)
+  const { data: task } = await supabase.from("tasks").select("submission_types").eq("id", taskId).maybeSingle();
+  const types = (task?.submission_types ?? ALL_SUBMISSION_TYPES) as SubmissionType[];
+  const kind = attachment.value.file_path ? fileKind(attachment.value.file_name ?? attachment.value.file_path) : null;
+  if (attachment.value.file_path && (!kind || !types.includes(kind))) {
+    return fail(`Format berkas ini tidak diterima. Tugas ini menerima ${describeTypes(types)}.`);
+  }
+  if (attachment.value.link_url && !types.includes("tautan")) {
+    return fail(`Tugas ini tidak menerima tautan. Kirim ${describeTypes(types)}.`);
+  }
   const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null;
 
   const { error } = existing
@@ -37,6 +49,7 @@ export async function submitTask(taskId: string, _prev: ActionState, formData: F
     return dbError(error, "Tugas belum terkirim. Coba lagi.");
   }
   if (attachment.removedPath) await supabase.storage.from("tugas").remove([attachment.removedPath]);
+  await logActivity("kirim_tugas", taskId);
   redirect(`/siswa/tugas/${taskId}?terkirim=1`);
 }
 
@@ -76,5 +89,6 @@ export async function submitQuiz(
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_quiz", { p_attempt: attemptId, p_answers: answers });
   if (error) return { error: error.code === "P0001" ? error.message : "Kuis belum terkirim. Periksa koneksi lalu coba lagi." };
+  await logActivity("kerjakan_kuis", quizId);
   redirect(`/siswa/kuis/${quizId}?selesai=1`);
 }

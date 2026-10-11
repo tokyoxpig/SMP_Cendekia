@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { logActivity } from "@/lib/data/activity";
 import { requireRole } from "@/lib/auth/dal";
 import { getGradeCharts } from "@/lib/data/student";
 import { PageHeader, SectionTitle } from "@/components/ui/misc";
@@ -11,6 +12,7 @@ export const metadata: Metadata = { title: "Nilai" };
 
 export default async function StudentGradesPage() {
   const viewer = await requireRole("siswa");
+  await logActivity("buka_nilai");
   const { trends, subjects } = await getGradeCharts(viewer.id);
   const scored = subjects.filter((s) => s.final !== null);
 

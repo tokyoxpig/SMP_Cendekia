@@ -6,6 +6,7 @@ import { startTransition, useEffect, useRef } from "react";
 import { CaretDown, SignOut, UserGear } from "@phosphor-icons/react";
 import { signOut } from "@/lib/auth/actions";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { cn } from "@/lib/cn";
 
 // Profil di kanan header: salam + tanggal/kelas, diklik membuka menu
 // Ubah profil dan Keluar. Memakai <details> agar tetap jalan tanpa JS;
@@ -17,7 +18,9 @@ export function AccountMenu({
   fullName,
   roleLabel,
   profileHref,
+  onDark = false,
 }: {
+  onDark?: boolean; // di header gelap (tema EMAS guru)
   greeting: string;
   subtitle: string;
   initials: string;
@@ -58,19 +61,25 @@ export function AccountMenu({
       <details ref={ref} className="group relative">
         <summary
           aria-label={`Menu akun ${fullName}`}
-          className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-kontrol py-1 pl-2 pr-1.5 transition-colors duration-150 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden"
+          className={cn(
+            "flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-kontrol py-1 pl-2 pr-1.5 transition-colors duration-150 [&::-webkit-details-marker]:hidden",
+            onDark ? "hover:bg-white/10" : "hover:bg-lembar-2",
+          )}
         >
           <span className="hidden min-w-0 text-right leading-tight sm:grid">
-            <span className="truncate font-display text-[0.9375rem] font-bold text-tinta">{greeting}</span>
-            <span className="truncate text-[0.8125rem] text-tinta-2">{subtitle}</span>
+            <span className={cn("truncate font-display text-[0.9375rem] font-bold", onDark ? "text-(--emas-on-navy)" : "text-tinta")}>{greeting}</span>
+            <span className={cn("truncate text-[0.8125rem]", onDark ? "text-(--emas-on-navy-2)" : "text-tinta-2")}>{subtitle}</span>
           </span>
           <span
             aria-hidden
-            className="grid size-10 shrink-0 place-items-center rounded-full bg-biru text-sm font-semibold text-on-biru"
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-full text-sm font-semibold",
+              onDark ? "bg-(--emas-kuning) text-(--emas-on-kuning)" : "bg-biru text-on-biru",
+            )}
           >
             {initials}
           </span>
-          <CaretDown aria-hidden className="size-4 shrink-0 text-tinta-2 transition-transform duration-150 group-open:rotate-180" />
+          <CaretDown aria-hidden className={cn("size-4 shrink-0 transition-transform duration-150 group-open:rotate-180", onDark ? "text-(--emas-on-navy-2)" : "text-tinta-2")} />
         </summary>
 
         <div className="absolute right-0 top-[calc(100%+6px)] z-40 w-64 rounded-panel border border-garis bg-lembar p-1.5 shadow-[0_12px_32px_-12px_rgb(15_26_51/0.35)]">

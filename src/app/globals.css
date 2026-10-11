@@ -179,6 +179,85 @@ h3 {
 }
 
 
+/* =============================================================
+   Tema "EMAS" untuk halaman guru: susunan mengikuti EMAS3 UI
+   (Moodle + tema Lambda2), warna tetap dari logo sekolah.
+   - Header dua lapis navy dengan garis kuning di atas
+   - Judul halaman berupa blok kuning, breadcrumb di atasnya
+   - Tombol utama kuning, tombol kedua slate gelap
+   Aktif lewat atribut data-tema="emas" pada pembungkus AppShell guru.
+   ============================================================= */
+:root {
+  --emas-navy: #04296d;
+  --emas-navy-2: #12387d;
+  --emas-on-navy: #ffffff;
+  --emas-on-navy-2: #c9d5ee;
+  --emas-kuning: #f5c518;
+  --emas-kuning-tekan: #e0b107;
+  --emas-kuning-muda: #fdf4cf;
+  --emas-on-kuning: #04296d;
+  --emas-tautan: #8a6500; /* kuning tua agar terbaca di latar terang */
+  --emas-slate: #46536b;
+  --emas-slate-tekan: #36415a;
+  --emas-latar: #eceff4;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --emas-navy: #06183d;
+    --emas-navy-2: #0c2556;
+    --emas-kuning-muda: #3a3112;
+    --emas-tautan: #f5c518;
+    --emas-slate: #3a4762;
+    --emas-slate-tekan: #4a5876;
+    --emas-latar: #0a1122;
+  }
+}
+
+[data-tema="emas"] {
+  background: var(--emas-latar);
+}
+
+[data-tema="emas"] .tombol-utama {
+  background-color: var(--emas-kuning);
+  color: var(--emas-on-kuning);
+  font-weight: 600;
+}
+[data-tema="emas"] .tombol-utama:hover {
+  background-color: var(--emas-kuning-tekan);
+}
+
+[data-tema="emas"] .tombol-kedua {
+  background-color: var(--emas-slate);
+  border-color: transparent;
+  color: #ffffff;
+}
+[data-tema="emas"] .tombol-kedua:hover {
+  background-color: var(--emas-slate-tekan);
+}
+
+/* Judul bagian dengan garis kuning pendek, seperti "Course overview" di EMAS */
+[data-tema="emas"] .judul-bagian::after {
+  content: "";
+  display: block;
+  width: 2.5rem;
+  height: 3px;
+  margin-top: 0.375rem;
+  border-radius: 9999px;
+  background: var(--emas-kuning);
+}
+
+/* Tab di dalam kelas: penanda aktif kuning */
+[data-tema="emas"] nav[aria-label="Bagian kelas"] a[aria-current="page"],
+[data-tema="emas"] nav[aria-label="Bagian mata pelajaran"] a[aria-current="page"] {
+  border-color: var(--emas-kuning);
+}
+
+[data-tema="emas"] :focus-visible {
+  outline-color: var(--emas-kuning-tekan);
+}
+
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
