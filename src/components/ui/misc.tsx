@@ -72,17 +72,16 @@ export function PageHeader({
   back?: ReactNode;
 }) {
   return (
-    <header className="mb-6 grid gap-3 sm:mb-8">
+    <header className="mb-6 grid gap-2.5 border-b border-garis pb-5">
       {back}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="grid min-w-0 gap-1">
-          {/* Judul dalam blok kuning seperti EMAS3 */}
-          <h1 className="justify-self-start rounded-md bg-(--emas-kuning) px-4 py-2 font-display text-xl font-extrabold leading-tight text-(--emas-on-kuning) shadow-[0_2px_0_rgb(0_0_0/0.08)] sm:text-2xl">
+          <h1 className="min-w-0 font-display text-2xl font-bold leading-tight text-tinta sm:text-[1.75rem]">
             {title}
           </h1>
-          {description ? <div className="mt-1 max-w-[65ch] text-tinta-2">{description}</div> : null}
+          {description ? <div className="mt-0.5 max-w-[68ch] text-tinta-2">{description}</div> : null}
         </div>
-        {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
     </header>
   );
@@ -92,7 +91,9 @@ export function PageHeader({
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-4">
-      <h2 className="judul-bagian font-display text-lg font-bold text-tinta">{children}</h2>
+      <h2 className="font-display text-[0.9375rem] font-bold uppercase tracking-[0.06em] text-tinta-2">
+        {children}
+      </h2>
       {action}
     </div>
   );
@@ -101,6 +102,8 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 // Permukaan "lembar": dipakai hanya bila elevasi memberi arti (daftar, formulir)
 export function Sheet({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("rounded-panel border border-garis bg-lembar", className)}>{children}</div>
+    <div className={cn("rounded-panel border border-garis bg-lembar shadow-bayang", className)}>
+      {children}
+    </div>
   );
 }

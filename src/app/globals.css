@@ -9,29 +9,33 @@
 :root {
   color-scheme: light;
 
-  --kertas: #f5f7fa;
+  /* Latar aplikasi putih polos; struktur dipisahkan garis rambut, bukan kotak bertumpuk */
+  --kertas: #ffffff;
   --lembar: #ffffff;
-  --lembar-2: #eef1f6;
-  --tinta: #0f1a33;
-  --tinta-2: #4a5672;
-  --garis: #dce2ec;
-  --garis-kuat: #c2cbdb;
+  --lembar-2: #f6f7f9;
+  --lembar-3: #eef0f4;
+  --tinta: #111726;
+  --tinta-2: #5b6478;
+  --tinta-3: #8b94a7;
+  --garis: #e6e8ee;
+  --garis-kuat: #d3d7e0;
+  --bayang: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
 
   /* Biru navy dan kuning dari logo sekolah */
   --biru: #04296d;
   --biru-tekan: #031f54;
-  --biru-muda: #e6ecf7;
+  --biru-muda: #eef2f9;
   --on-biru: #ffffff;
 
   --stabilo: #fde930;
   --stabilo-tinta: #0f1a33;
-  --stabilo-muda: #fff8c4;
+  --stabilo-muda: #fffbe0;
 
-  --sukses: #1e7a4c;
-  --sukses-muda: #e2f2e9;
+  --sukses: #17794b;
+  --sukses-muda: #edf7f1;
 
-  --merah: #b93a2e;
-  --merah-muda: #f8e6e3;
+  --merah: #b4362a;
+  --merah-muda: #fdf0ee;
 
   /* Warna tab mata pelajaran (pembatas buku) */
   --mapel-daun: #2f8f5b;
@@ -52,59 +56,17 @@
   --grafik-kuis: #b8901a;
 }
 
-@media (prefers-color-scheme: dark) {
-  /* Mode gelap: papan malam navy */
-  :root {
-    color-scheme: dark;
-
-    --kertas: #0a1122;
-    --lembar: #101a30;
-    --lembar-2: #17233d;
-    --tinta: #e7ecf5;
-    --tinta-2: #a9b4cb;
-    --garis: #223052;
-    --garis-kuat: #33446b;
-
-    --biru: #9db8f2;
-    --biru-tekan: #b6caf6;
-    --biru-muda: #16254a;
-    --on-biru: #07122b;
-
-    --stabilo: #f5df2e;
-    --stabilo-tinta: #0f1a33;
-    --stabilo-muda: #3a3517;
-
-    --sukses: #6ccb97;
-    --sukses-muda: #13301f;
-
-    --merah: #f0897c;
-    --merah-muda: #3a1d19;
-
-    --mapel-daun: #55b884;
-    --mapel-laut: #6a9fe0;
-    --mapel-senja: #e8955a;
-    --mapel-bata: #e07a6f;
-    --mapel-ungu: #a090dc;
-    --mapel-zaitun: #b0b85a;
-    --mapel-langit: #5bc0d3;
-    --mapel-tanah: #c49a74;
-    --grafik-hadir: #2f9462;
-    --grafik-sakit: #c98228;
-    --grafik-izin: #4a82d4;
-    --grafik-alpa: #d9604f;
-    --grafik-tugas: #5a80d4;
-    --grafik-kuis: #ad8a12;
-  }
-}
-
 @theme inline {
   --color-kertas: var(--kertas);
   --color-lembar: var(--lembar);
   --color-lembar-2: var(--lembar-2);
+  --color-lembar-3: var(--lembar-3);
   --color-tinta: var(--tinta);
   --color-tinta-2: var(--tinta-2);
+  --color-tinta-3: var(--tinta-3);
   --color-garis: var(--garis);
   --color-garis-kuat: var(--garis-kuat);
+  --shadow-bayang: var(--bayang);
   --color-biru: var(--biru);
   --color-biru-tekan: var(--biru-tekan);
   --color-biru-muda: var(--biru-muda);
@@ -120,8 +82,8 @@
   --font-sans: var(--font-lexend), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-jakarta), var(--font-lexend), ui-sans-serif, sans-serif;
 
-  --radius-kontrol: 8px;
-  --radius-panel: 12px;
+  --radius-kontrol: 6px;
+  --radius-panel: 10px;
 }
 
 html {
@@ -132,15 +94,17 @@ body {
   background: var(--kertas);
   color: var(--tinta);
   font-family: var(--font-sans);
-  font-size: 1rem;
-  line-height: 1.55;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.022em;
   text-wrap: balance;
 }
 
@@ -199,19 +163,7 @@ h3 {
   --emas-tautan: #8a6500; /* kuning tua agar terbaca di latar terang */
   --emas-slate: #46536b;
   --emas-slate-tekan: #36415a;
-  --emas-latar: #eceff4;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --emas-navy: #06183d;
-    --emas-navy-2: #0c2556;
-    --emas-kuning-muda: #3a3112;
-    --emas-tautan: #f5c518;
-    --emas-slate: #3a4762;
-    --emas-slate-tekan: #4a5876;
-    --emas-latar: #0a1122;
-  }
+  --emas-latar: #ffffff;
 }
 
 [data-tema="emas"] {

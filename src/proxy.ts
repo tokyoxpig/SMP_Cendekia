@@ -10,7 +10,8 @@ export async function proxy(request: NextRequest) {
   const { response, claims } = await updateSession(request);
   const { pathname } = request.nextUrl;
 
-  const publicPath = pathname === "/masuk" || pathname === "/keluar";
+  // /canvas adalah pratinjau tampilan statis (mock data), boleh diakses tanpa login.
+  const publicPath = pathname === "/masuk" || pathname === "/keluar" || pathname.startsWith("/canvas");
   const area = pathname.split("/")[1];
   const role = (claims?.app_metadata as { role?: unknown } | undefined)?.role;
 

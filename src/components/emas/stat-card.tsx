@@ -4,11 +4,18 @@ import Link from "next/link";
 export function StatCard({ label, value, tone, href }: { label: string; value: string; tone?: "merah"; href?: string }) {
   const body = (
     <>
-      <p className="text-sm text-tinta-2">{label}</p>
-      <p className={`angka font-display text-4xl font-extrabold leading-tight ${tone === "merah" ? "text-merah" : "text-tinta"}`}>{value}</p>
+      <p className="text-[0.8125rem] text-tinta-2">{label}</p>
+      <p
+        className={`angka mt-1 font-display text-[2rem] font-bold leading-none tracking-tight ${
+          tone === "merah" ? "text-merah" : "text-tinta"
+        }`}
+      >
+        {value}
+      </p>
     </>
   );
-  const cls = "grid content-center justify-items-center gap-0.5 rounded-md border border-garis bg-lembar px-5 py-4 text-center";
+  const cls =
+    "grid content-center justify-items-start gap-0.5 rounded-panel border border-garis bg-lembar px-4 py-4 shadow-bayang";
   return href ? (
     <Link href={href} className={`${cls} transition-colors duration-150 hover:border-garis-kuat hover:bg-lembar-2`}>
       {body}
