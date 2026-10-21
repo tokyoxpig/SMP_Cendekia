@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
+import { toDbDate } from "@/lib/db/serialize";
 import { getActiveSemester, namesById } from "@/lib/data/queries";
 import type { HafalanEntry, Surah } from "@/lib/tahfiz";
 
@@ -8,25 +9,26 @@ import type { HafalanEntry, Surah } from "@/lib/tahfiz";
 // laporan ke orang tua. RLS: ustadz kelas itu, wali kelas, dan admin.
 
 export const getSurahList = cache(async (): Promise<Surah[]> => {
-  const supabase = await createClient();
-  const { data } = await supabase.from("surah").select("nomor, nama_latin, jumlah_ayat").order("nomor");
-  return (data ?? []) as Surah[];
+  return db((tx) => tx.surah.findMany({ select: { nomor: true, nama_latin: true, jumlah_ayat: true }, orderBy: { nomor: "asc" } }));
 });
 
 // Entri hafalan satu kelas (opsional: rentang tanggal dan satu siswa), terbaru dulu
 export async function getHafalan(classId: string, opts: { from?: string; to?: string; studentIds?: string[] } = {}) {
-  const supabase = await createClient();
-  let query = supabase
-    .from("hafalan")
-    .select("id, class_id, student_id, ustadz_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat, catatan")
-    .eq("class_id", classId)
-    .order("tanggal", { ascending: false })
-    .order("created_at", { ascending: false });
-  if (opts.from) query = query.gte("tanggal", opts.from);
-  if (opts.to) query = query.lte("tanggal", opts.to);
-  if (opts.studentIds?.length) query = query.in("student_id", opts.studentIds);
-  const [{ data }, surahs] = await Promise.all([query, getSurahList()]);
-  const entries = (data ?? []) as HafalanEntry[];
+  const surahs = await getSurahList();
+  const entries = (await db((tx) =>
+    tx.hafalan.findMany({
+      where: {
+        class_id: classId,
+        tanggal: { ...(opts.from ? { gte: toDbDate(opts.from) } : {}), ...(opts.to ? { lte: toDbDate(opts.to) } : {}) },
+        ...(opts.studentIds?.length ? { student_id: { in: opts.studentIds } } : {}),
+      },
+      select: {
+        id: true, class_id: true, student_id: true, ustadz_id: true, tanggal: true, jenis: true,
+        surah: true, ayat_mulai: true, ayat_selesai: true, predikat: true, catatan: true,
+      },
+      orderBy: [{ tanggal: "desc" }, { created_at: "desc" }],
+    }),
+  )) as HafalanEntry[];
   const names = await namesById(entries.flatMap((e) => [e.student_id, e.ustadz_id]));
   const surahName = new Map(surahs.map((s) => [s.nomor, s.nama_latin]));
   return entries.map((e) => ({
@@ -43,23 +45,19 @@ export type TahfizClass = { id: string; nama: string; tingkat: number };
 export const getUstadzClasses = cache(async (ustadzId: string): Promise<TahfizClass[]> => {
   const semester = await getActiveSemester();
   if (!semester) return [];
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("tahfiz_assignments")
-    .select("class:classes!inner(id, nama, tingkat, semester_id, deleted_at)")
-    .eq("ustadz_id", ustadzId)
-    .eq("class.semester_id", semester.id)
-    .is("class.deleted_at", null);
-  type Row = { class: TahfizClass };
-  return ((data ?? []) as unknown as Row[]).map((r) => ({ id: r.class.id, nama: r.class.nama, tingkat: r.class.tingkat })).sort((a, b) => a.nama.localeCompare(b.nama, "id"));
+  const rows = await db((tx) =>
+    tx.tahfiz_assignments.findMany({
+      where: { ustadz_id: ustadzId, classes: { semester_id: semester.id, deleted_at: null } },
+      select: { classes: { select: { id: true, nama: true, tingkat: true } } },
+    }),
+  );
+  return rows.map((r) => r.classes).sort((a, b) => a.nama.localeCompare(b.nama, "id"));
 });
 
 // Ustadz per kelas (semester aktif), untuk halaman admin
 export async function getTahfizAssignments(classIds: string[]) {
   if (!classIds.length) return new Map<string, { id: string; name: string }[]>();
-  const supabase = await createClient();
-  const { data } = await supabase.from("tahfiz_assignments").select("class_id, ustadz_id").in("class_id", classIds);
-  const rows = (data ?? []) as { class_id: string; ustadz_id: string }[];
+  const rows = await db((tx) => tx.tahfiz_assignments.findMany({ where: { class_id: { in: classIds } }, select: { class_id: true, ustadz_id: true } }));
   const names = await namesById(rows.map((r) => r.ustadz_id));
   const byClass = new Map<string, { id: string; name: string }[]>();
   for (const r of rows) {

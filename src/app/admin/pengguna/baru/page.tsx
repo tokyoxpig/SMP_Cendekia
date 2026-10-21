@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { PageHeader, Sheet } from "@/components/ui/misc";
 import { isRole } from "@/lib/roles";
@@ -14,10 +13,9 @@ export default async function NewUserPage({ searchParams }: PageProps<"/admin/pe
   const viewer = await requireRole("admin");
   const params = await searchParams;
   const semester = await getActiveSemester();
-  const supabase = await createClient();
-  const { data: classes } = semester
-    ? await supabase.from("classes").select("id, nama").eq("semester_id", semester.id).is("deleted_at", null).order("nama")
-    : { data: [] };
+  const classes = semester
+    ? await db((tx) => tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true }, orderBy: { nama: "asc" } }))
+    : [];
 
   return (
     <>

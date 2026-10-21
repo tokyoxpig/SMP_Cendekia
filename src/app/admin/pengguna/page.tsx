@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CaretRight, MagnifyingGlass, UsersThree } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { getStudentGaps } from "@/lib/data/admin";
 import { EmptyState, PageHeader, Sheet } from "@/components/ui/misc";
@@ -44,22 +43,28 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
   const peran = perlu ? "siswa" : typeof params.peran === "string" && isRole(params.peran) ? params.peran : "";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
 
-  const supabase = await createClient();
   const semester = await getActiveSemester();
-  let query = supabase
-    .from("profiles")
-    .select("id, role, username, full_name, nomor_induk, is_active")
-    .is("deleted_at", null)
-    .order("full_name")
-    .limit(perlu ? 1000 : 300);
-  if (peran) query = query.eq("role", peran);
-  if (perlu) query = query.eq("is_active", true);
-  if (q) {
-    const safe = q.replace(/[%,()]/g, " ");
-    query = query.or(`full_name.ilike.%${safe}%,username.ilike.%${safe}%,nomor_induk.ilike.%${safe}%`);
-  }
-  const { data } = await query;
-  let users = (data ?? []) as Row[];
+  let users: Row[] = await db((tx) =>
+    tx.profiles.findMany({
+      where: {
+        deleted_at: null,
+        ...(peran ? { role: peran } : {}),
+        ...(perlu ? { is_active: true } : {}),
+        ...(q
+          ? {
+              OR: [
+                { full_name: { contains: q, mode: "insensitive" as const } },
+                { username: { contains: q, mode: "insensitive" as const } },
+                { nomor_induk: { contains: q, mode: "insensitive" as const } },
+              ],
+            }
+          : {}),
+      },
+      select: { id: true, role: true, username: true, full_name: true, nomor_induk: true, is_active: true },
+      orderBy: { full_name: "asc" },
+      take: perlu ? 1000 : 300,
+    }),
+  );
   if (perlu) {
     const gaps = await getStudentGaps(semester?.id ?? null);
     const need = perlu === "kelas" ? gaps.withoutClass : gaps.withoutWa;
@@ -70,12 +75,13 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
   const studentIds = users.filter((u) => u.role === "siswa").map((u) => u.id);
   const classOf = new Map<string, string>();
   if (semester && studentIds.length) {
-    const { data: rows } = await supabase
-      .from("class_students")
-      .select("student_id, classes!inner(nama, semester_id)")
-      .eq("classes.semester_id", semester.id)
-      .in("student_id", studentIds);
-    for (const r of (rows ?? []) as unknown as { student_id: string; classes: { nama: string } }[]) {
+    const rows = await db((tx) =>
+      tx.class_students.findMany({
+        where: { student_id: { in: studentIds }, classes: { semester_id: semester.id } },
+        select: { student_id: true, classes: { select: { nama: true } } },
+      }),
+    );
+    for (const r of rows) {
       classOf.set(r.student_id, r.classes.nama);
     }
   }

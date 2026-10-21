@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpenText, Student } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { getTahfizAssignments } from "@/lib/data/tahfiz";
 import { EmptyState, PageHeader, Sheet } from "@/components/ui/misc";
@@ -29,13 +28,12 @@ export default async function TahfizAdminPage() {
     );
   }
 
-  const supabase = await createClient();
-  const [{ data: classData }, { data: teacherData }] = await Promise.all([
-    supabase.from("classes").select("id, nama").eq("semester_id", semester.id).is("deleted_at", null).order("nama"),
-    supabase.from("profiles").select("id, full_name").eq("role", "guru").eq("is_active", true).is("deleted_at", null).order("full_name"),
-  ]);
-  const classes = (classData ?? []) as { id: string; nama: string }[];
-  const teachers = (teacherData ?? []) as { id: string; full_name: string }[];
+  const [classes, teachers] = await db((tx) =>
+    Promise.all([
+      tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true }, orderBy: { nama: "asc" } }),
+      tx.profiles.findMany({ where: { role: "guru", is_active: true, deleted_at: null }, select: { id: true, full_name: true }, orderBy: { full_name: "asc" } }),
+    ]),
+  );
   const assigned = await getTahfizAssignments(classes.map((c) => c.id));
 
   return (

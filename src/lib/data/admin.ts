@@ -1,5 +1,5 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { getActiveSemester, namesById } from "@/lib/data/queries";
 
 // Data beranda Admin dan Super Admin (PRD v1.3 fitur Dashboard, US-16):
@@ -12,17 +12,19 @@ type Semester = NonNullable<Awaited<ReturnType<typeof getActiveSemester>>>;
 
 // Siswa aktif yang belum masuk kelas di semester aktif / belum punya nomor WhatsApp wali
 export async function getStudentGaps(semesterId: string | null) {
-  const supabase = await createClient();
-  const [{ data: students }, { data: enrolled }, { data: guardians }] = await Promise.all([
-    supabase.from("profiles").select("id").eq("role", "siswa").eq("is_active", true).is("deleted_at", null),
-    semesterId
-      ? supabase.from("class_students").select("student_id, classes!inner(semester_id, deleted_at)").eq("classes.semester_id", semesterId).is("classes.deleted_at", null)
-      : Promise.resolve({ data: [] as { student_id: string }[] }),
-    supabase.from("student_guardians").select("student_id").not("wa_wali", "is", null),
-  ]);
-  const inClass = new Set((enrolled ?? []).map((e) => e.student_id));
-  const withWa = new Set((guardians ?? []).map((g) => g.student_id));
-  const ids = (students ?? []).map((s) => s.id);
+  const [students, enrolled, guardians] = await db((tx) =>
+    Promise.all([
+      tx.profiles.findMany({ where: { role: "siswa", is_active: true, deleted_at: null }, select: { id: true } }),
+      tx.class_students.findMany({
+        where: { classes: { semester_id: semesterId ?? undefined, deleted_at: null } },
+        select: { student_id: true },
+      }),
+      tx.student_guardians.findMany({ where: { wa_wali: { not: null } }, select: { student_id: true } }),
+    ]),
+  );
+  const inClass = new Set(enrolled.map((e) => e.student_id));
+  const withWa = new Set(guardians.map((g) => g.student_id));
+  const ids = students.map((s) => s.id);
   return {
     withoutClass: new Set(semesterId ? ids.filter((id) => !inClass.has(id)) : []),
     withoutWa: new Set(ids.filter((id) => !withWa.has(id))),
@@ -30,30 +32,26 @@ export async function getStudentGaps(semesterId: string | null) {
 }
 
 export async function getAdminOverview() {
-  const supabase = await createClient();
   const semester = await getActiveSemester();
-  const [{ data: profiles }, { data: classes }, { data: assignments }, gaps] = await Promise.all([
-    supabase.from("profiles").select("id, role").eq("is_active", true).is("deleted_at", null),
-    semester
-      ? supabase.from("classes").select("id, wali_kelas_id").eq("semester_id", semester.id).is("deleted_at", null)
-      : Promise.resolve({ data: [] as { id: string; wali_kelas_id: string | null }[] }),
-    semester
-      ? supabase
-          .from("teaching_assignments")
-          .select("teacher_id, classes!inner(semester_id, deleted_at)")
-          .eq("classes.semester_id", semester.id)
-          .is("classes.deleted_at", null)
-          .is("deleted_at", null)
-      : Promise.resolve({ data: [] as { teacher_id: string }[] }),
-    getStudentGaps(semester?.id ?? null),
-  ]);
+  const gaps = await getStudentGaps(semester?.id ?? null);
+  // Tanpa semester aktif: tidak ada kelas/pengampu yang dihitung
+  const semesterId = semester?.id ?? "00000000-0000-0000-0000-000000000000";
+  const [active, classes, assignments] = await db((tx) =>
+    Promise.all([
+      tx.profiles.findMany({ where: { is_active: true, deleted_at: null }, select: { id: true, role: true } }),
+      tx.classes.findMany({ where: { semester_id: semesterId, deleted_at: null }, select: { id: true, wali_kelas_id: true } }),
+      tx.teaching_assignments.findMany({
+        where: { deleted_at: null, classes: { semester_id: semesterId, deleted_at: null } },
+        select: { teacher_id: true },
+      }),
+    ]),
+  );
 
-  const active = profiles ?? [];
   const count = (role: string) => active.filter((p) => p.role === role).length;
   const teachers = new Set(active.filter((p) => p.role === "guru").map((p) => p.id));
   // Pengampu selalu terisi di database, jadi "ruang mapel tanpa guru" = gurunya nonaktif atau dihapus
-  const noTeacher = (assignments ?? []).filter((a) => !teachers.has(a.teacher_id)).length;
-  const noWali = (classes ?? []).filter((c) => !c.wali_kelas_id || !teachers.has(c.wali_kelas_id)).length;
+  const noTeacher = assignments.filter((a) => !teachers.has(a.teacher_id)).length;
+  const noWali = classes.filter((c) => !c.wali_kelas_id || !teachers.has(c.wali_kelas_id)).length;
 
   const warnings = [
     !semester && { key: "semester", text: "Belum ada semester aktif. Guru dan siswa belum bisa melihat kelas.", href: "/admin/semester", cta: "Atur semester" },
@@ -87,27 +85,26 @@ export type RecentAudit = {
 
 // Aktivitas terakhir dari log audit (R-28)
 export async function getRecentAudit(limit = 8): Promise<RecentAudit[]> {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("audit_logs")
-    .select("id, table_name, action, actor_id, actor_role, created_at")
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  const rows = (data ?? []) as { id: number | string; table_name: string; action: string; actor_id: string | null; actor_role: string | null; created_at: string }[];
+  const rows = await db((tx) =>
+    tx.audit_logs.findMany({
+      select: { id: true, table_name: true, action: true, actor_id: true, actor_role: true, created_at: true },
+      orderBy: { created_at: "desc" },
+      take: limit,
+    }),
+  );
   const names = await namesById(rows.map((r) => r.actor_id ?? ""));
   return rows.map(({ actor_id, ...r }) => ({ ...r, actor: actor_id ? (names.get(actor_id) ?? "Pengguna") : "Sistem" }));
 }
 
-type Enrollment = { student_id: string; class: { tingkat: number; semester: { tahun_ajaran: string; is_active: boolean } } };
-
 // Grafik beranda, khusus Super Admin: siswa per tahun ajaran dan per jenjang
 export async function getAdminCharts(semester: Semester | null) {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("class_students")
-    .select("student_id, class:classes!inner(tingkat, deleted_at, semester:semesters!inner(tahun_ajaran, is_active))")
-    .is("class.deleted_at", null);
-  const enrollments = (data ?? []) as unknown as Enrollment[];
+  const rows = await db((tx) =>
+    tx.class_students.findMany({
+      where: { classes: { deleted_at: null } },
+      select: { student_id: true, classes: { select: { tingkat: true, semesters: { select: { tahun_ajaran: true, is_active: true } } } } },
+    }),
+  );
+  const enrollments = rows.map((r) => ({ student_id: r.student_id, class: { tingkat: r.classes.tingkat, semester: r.classes.semesters } }));
 
   // Siswa unik per tahun ajaran (gabungan semester Ganjil & Genap)
   const perYear = new Map<string, Set<string>>();

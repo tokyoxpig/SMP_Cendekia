@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
-import { signedUrl } from "@/lib/data/queries";
+import { db, requireRole } from "@/lib/auth/dal";
+import { fileUrl } from "@/lib/storage";
 import { isViewableFile } from "@/lib/files";
 
 // Buka materi langsung dari outline mapel: PDF/gambar tampil di browser,
@@ -10,12 +9,11 @@ import { isViewableFile } from "@/lib/files";
 export async function GET(_req: Request, { params }: RouteContext<"/siswa/materi/[id]/buka">) {
   await requireRole("siswa");
   const { id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("materials").select("file_path, file_name, link_url").eq("id", id).maybeSingle();
+  const [data] = await db((tx) => tx.materials.findMany({ where: { id }, select: { file_path: true, file_name: true, link_url: true } }));
   if (data?.file_path) {
     const url = isViewableFile(data.file_name ?? data.file_path)
-      ? await signedUrl("materi", data.file_path)
-      : await signedUrl("materi", data.file_path, data.file_name);
+      ? await fileUrl("materi", data.file_path)
+      : await fileUrl("materi", data.file_path, { downloadName: data.file_name });
     if (url) redirect(url);
   }
   if (data?.link_url) redirect(data.link_url);

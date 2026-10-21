@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CaretRight } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getClassRoster, getCourse } from "@/lib/data/queries";
 import { SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
@@ -17,16 +16,19 @@ export default async function TeacherAttendancePage({ params }: PageProps<"/guru
   await requireRole("guru");
   const { taId } = await params;
   const course = await getCourse(taId);
-  const supabase = await createClient();
-  const [{ data: meetingsData }, roster] = await Promise.all([
-    supabase.from("meetings").select("id, ta_id, number, meeting_date, topic").eq("ta_id", taId).order("number", { ascending: false }),
-    getClassRoster(course.class.id),
-  ]);
-  const meetings = (meetingsData ?? []) as Meeting[];
-  const { data: att } = meetings.length
-    ? await supabase.from("attendance").select("meeting_id, student_id, status").in("meeting_id", meetings.map((m) => m.id))
-    : { data: [] as { meeting_id: string; student_id: string; status: AttendanceStatus }[] };
-  const rows = (att ?? []) as { meeting_id: string; student_id: string; status: AttendanceStatus }[];
+  const roster = await getClassRoster(course.class.id);
+  const [meetingsData, att] = await db((tx) =>
+    Promise.all([
+      tx.meetings.findMany({
+        where: { ta_id: taId },
+        select: { id: true, ta_id: true, number: true, meeting_date: true, topic: true },
+        orderBy: { number: "desc" },
+      }),
+      tx.attendance.findMany({ where: { meetings: { ta_id: taId } }, select: { meeting_id: true, student_id: true, status: true } }),
+    ]),
+  );
+  const meetings = meetingsData as Meeting[];
+  const rows = att as { meeting_id: string; student_id: string; status: AttendanceStatus }[];
 
   const perMeeting = (id: string) => rows.filter((r) => r.meeting_id === id);
   const recap = roster.map((s) => {

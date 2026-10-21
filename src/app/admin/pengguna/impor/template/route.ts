@@ -1,5 +1,4 @@
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 
 // Template CSV impor siswa. Pemisah titik koma (bawaan Excel berbahasa Indonesia)
@@ -8,10 +7,9 @@ import { getActiveSemester } from "@/lib/data/queries";
 export async function GET() {
   await requireRole("admin");
   const semester = await getActiveSemester();
-  const supabase = await createClient();
-  const { data: classes } = semester
-    ? await supabase.from("classes").select("nama").eq("semester_id", semester.id).is("deleted_at", null).order("nama").limit(2)
-    : { data: [] as { nama: string }[] };
+  const classes = semester
+    ? await db((tx) => tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { nama: true }, orderBy: { nama: "asc" }, take: 2 }))
+    : [];
   const kelas1 = classes?.[0]?.nama ?? "VII-A";
   const kelas2 = classes?.[1]?.nama ?? kelas1;
 

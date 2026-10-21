@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Check, Eye } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getSectionOptions } from "@/lib/data/queries";
 import { BackLink, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
@@ -21,16 +20,14 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
 export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]">) {
   await requireRole("guru");
   const { taId, id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("quizzes").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
+  const [data] = await db((tx) => tx.quizzes.findMany({ where: { id, ta_id: taId } }));
   if (!data) notFound();
   const quiz = data as Quiz;
-  const [{ data: qs }, { count: attemptCount }, sections] = await Promise.all([
-    supabase.from("quiz_questions").select("*").eq("quiz_id", id).order("position").order("created_at"),
-    supabase.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("quiz_id", id),
-    getSectionOptions(taId),
-  ]);
-  const questions = (qs ?? []) as QuizQuestion[];
+  const sections = await getSectionOptions(taId);
+  const [qs, attemptCount] = await db((tx) =>
+    Promise.all([tx.quiz_questions.findMany({ where: { quiz_id: id }, orderBy: [{ position: "asc" }, { created_at: "asc" }] }), tx.quiz_attempts.count({ where: { quiz_id: id } })]),
+  );
+  const questions = qs as unknown as QuizQuestion[];
   const locked = Boolean(attemptCount);
   const totalPoints = questions.reduce((sum, q) => sum + Number(q.points), 0);
   const essayCount = questions.filter((q) => q.type === "esai").length;

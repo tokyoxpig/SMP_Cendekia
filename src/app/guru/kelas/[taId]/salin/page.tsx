@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CaretRight, Copy } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { BackLink, EmptyState, SectionTitle } from "@/components/ui/misc";
 import { StatusChip } from "@/components/ui/status-chip";
 import { copyCourseContent } from "@/app/guru/actions";
@@ -26,15 +25,20 @@ export default async function CopyContentPage({ params, searchParams }: PageProp
   const { taId } = await params;
   const { dari } = await searchParams;
   const base = `/guru/kelas/${taId}`;
-  const supabase = await createClient();
-  const { data } = await supabase.rpc("my_teaching_history");
-  const history = ((data ?? []) as HistoryRow[]).filter((r) => r.id !== taId);
+  const data = await db((tx) => tx.$queryRaw<HistoryRow[]>`select * from public.my_teaching_history()`);
+  const history = data.filter((r) => r.id !== taId);
   const source = typeof dari === "string" ? history.find((r) => r.id === dari) : undefined;
 
   // Langkah 2: pilih isi dari kelas sumber
   if (source) {
-    const { data: content, error } = await supabase.rpc("course_content_for_copy", { p_ta: source.id });
-    const src = content as CopySource | null;
+    let src: CopySource | null = null;
+    let error = false;
+    try {
+      const [row] = await db((tx) => tx.$queryRaw<{ c: CopySource }[]>`select public.course_content_for_copy(${source.id}::uuid) as c`);
+      src = row?.c ?? null;
+    } catch {
+      error = true;
+    }
     const total = src ? src.sections.length + src.materials.length + src.tasks.length + src.quizzes.length : 0;
     return (
       <section className="grid gap-5">

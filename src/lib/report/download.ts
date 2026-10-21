@@ -1,6 +1,6 @@
 import "server-only";
 import { zipSync } from "fflate";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { weekRangeWib } from "@/lib/format";
 import { getReportData, parseSections, type Period } from "@/lib/report/data";
 import { renderStudentPdf, reportFileName } from "@/lib/report/pdf";
@@ -46,17 +46,13 @@ export async function reportResponse(classId: string, params: URLSearchParams) {
   );
 
   // Pembuatan laporan dicatat di log aktivitas (R-28, TR-06)
-  const supabase = await createClient();
-  await supabase.rpc("log_event", {
-    p_entity: "laporan",
-    p_record: classId,
-    p_data: {
-      kelas: data.kelas,
-      cakupan: siswa === "semua" ? `semua siswa (${data.students.length})` : data.students[0].nama,
-      periode: `${period.start} sampai ${period.end}`,
-      seksi: sections.join(", "),
-    },
-  });
+  const detail = {
+    kelas: data.kelas,
+    cakupan: siswa === "semua" ? `semua siswa (${data.students.length})` : data.students[0].nama,
+    periode: `${period.start} sampai ${period.end}`,
+    seksi: sections.join(", "),
+  };
+  await db((tx) => tx.$executeRaw`select public.log_event('laporan', ${classId}, ${JSON.stringify(detail)}::jsonb)`);
 
   const single = siswa !== "semua" && files.length === 1;
   const body = single

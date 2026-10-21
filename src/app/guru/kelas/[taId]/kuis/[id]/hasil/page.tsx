@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CaretRight } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getClassRoster, getCourse } from "@/lib/data/queries";
 import { BackLink, Sheet } from "@/components/ui/misc";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -15,20 +14,19 @@ export const metadata: Metadata = { title: "Hasil kuis" };
 export default async function QuizResultsPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]/hasil">) {
   await requireRole("guru");
   const { taId, id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("quizzes").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
+  const [data] = await db((tx) => tx.quizzes.findMany({ where: { id, ta_id: taId } }));
   if (!data) notFound();
   const quiz = data as Quiz;
 
   // Tutup pengerjaan yang waktunya sudah habis tetapi belum terkirim (mis. siswa menutup browser)
-  await supabase.rpc("close_expired_attempts", { p_quiz: id });
+  await db((tx) => tx.$executeRaw`select public.close_expired_attempts(${id}::uuid)`);
 
   const course = await getCourse(taId);
-  const [roster, { data: attemptsData }] = await Promise.all([
+  const [roster, attemptsData] = await Promise.all([
     getClassRoster(course.class.id),
-    supabase.from("quiz_attempts").select("*").eq("quiz_id", id),
+    db((tx) => tx.quiz_attempts.findMany({ where: { quiz_id: id } })),
   ]);
-  const attempts = new Map(((attemptsData ?? []) as QuizAttempt[]).map((a) => [a.student_id, a]));
+  const attempts = new Map((attemptsData as unknown as QuizAttempt[]).map((a) => [a.student_id, a]));
   const finished = [...attempts.values()].filter((a) => a.submitted_at);
   const finals = finished.filter((a) => a.is_final && a.total_score !== null);
   const average = finals.length ? finals.reduce((s, a) => s + Number(a.total_score), 0) / finals.length : null;

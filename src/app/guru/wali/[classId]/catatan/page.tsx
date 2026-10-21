@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { getClassRoster } from "@/lib/data/queries";
 import { requireWaliClass } from "@/lib/data/homeroom";
 import { Sheet } from "@/components/ui/misc";
@@ -13,12 +13,11 @@ export const metadata: Metadata = { title: "Perwalian: catatan" };
 export default async function HomeroomNotesPage({ params }: PageProps<"/guru/wali/[classId]/catatan">) {
   const { classId } = await params;
   await requireWaliClass(classId);
-  const supabase = await createClient();
-  const [students, { data }] = await Promise.all([
+  const [students, data] = await Promise.all([
     getClassRoster(classId),
-    supabase.from("catatan_wali").select("student_id, catatan").eq("class_id", classId),
+    db((tx) => tx.catatan_wali.findMany({ where: { class_id: classId }, select: { student_id: true, catatan: true } })),
   ]);
-  const noteOf = new Map(((data ?? []) as { student_id: string; catatan: string }[]).map((n) => [n.student_id, n.catatan]));
+  const noteOf = new Map(data.map((n) => [n.student_id, n.catatan]));
 
   if (!students.length) return <p className="text-tinta-2">Belum ada siswa di kelas ini.</p>;
 

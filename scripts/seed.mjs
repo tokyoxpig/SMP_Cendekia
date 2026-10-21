@@ -1,19 +1,13 @@
 // Mengisi data dummy untuk pengembangan dan demo (Asumsi PRD K-6: data dummy).
 // Jalankan setelah migrasi:  npm run seed
 // Aman dijalankan ulang: data yang sudah ada dilewati.
-import { createClient } from "@supabase/supabase-js";
+import bcrypt from "bcryptjs";
+import { connect } from "./lib/tabel.mjs";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const secret = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-const domain = process.env.NEXT_PUBLIC_AUTH_EMAIL_DOMAIN ?? "lms.cendekia.sch.id";
 const PASSWORD = process.env.SEED_PASSWORD ?? "cendekia2026";
-
-if (!url || !secret) {
-  console.error("Isi NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SECRET_KEY di .env.local terlebih dahulu.");
-  process.exit(1);
-}
-
-const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = connect();
+await db.connect();
+const HASH = await bcrypt.hash(PASSWORD, 10);
 
 async function must(promise, label) {
   const { data, error } = await promise;
@@ -24,16 +18,13 @@ async function must(promise, label) {
 async function user(username, role, full_name, extra = {}) {
   const existing = await must(db.from("profiles").select("id").eq("username", username).maybeSingle(), `cek ${username}`);
   if (existing) return existing.id;
-  const { data, error } = await db.auth.admin.createUser({
-    email: `${username}@${domain}`,
-    password: PASSWORD,
-    email_confirm: true,
-    app_metadata: { role },
-    user_metadata: { full_name },
-  });
-  if (error) throw new Error(`buat akun ${username}: ${error.message}`);
-  await must(db.from("profiles").insert({ id: data.user.id, role, username, full_name, ...extra }), `profil ${username}`);
-  return data.user.id;
+  const row = await must(db.from("profiles").insert({ role, username, full_name, ...extra }).select("id").single(), `profil ${username}`);
+  // Hash bcrypt di tabel kata sandi aplikasi (TR-03); akun dummy dianggap sudah mengganti sandi awal
+  await db.query(
+    "insert into private.user_credentials (user_id, password_hash, password_changed_at) values ($1, $2, now()) on conflict (user_id) do nothing",
+    [row.id, HASH],
+  );
+  return row.id;
 }
 
 async function upsertOne(table, match, values) {
@@ -332,6 +323,7 @@ for (const [username, catatan] of [
   await must(db.from("catatan_wali").upsert({ class_id: kelasA, student_id: students[username], catatan, updated_by: guru.hendra }, { onConflict: "class_id,student_id" }), "catatan wali");
 }
 
+await db.end();
 console.log("\nSelesai. Semua akun dummy memakai kata sandi:", PASSWORD);
 console.log("  Super Admin: superadmin");
 console.log("  Admin  : admin");

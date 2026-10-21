@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { QuizRunner, type PaperQuestion } from "@/components/quiz/quiz-runner";
 import type { Quiz, QuizQuestion } from "@/lib/types";
 
@@ -38,12 +37,10 @@ function buildPaper(quiz: Quiz, questions: QuizQuestion[]) {
 export default async function QuizPreviewPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]/pratinjau">) {
   await requireRole("guru");
   const { taId, id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("quizzes").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
+  const [data] = await db((tx) => tx.quizzes.findMany({ where: { id, ta_id: taId } }));
   if (!data) notFound();
   const quiz = data as Quiz;
-  const { data: qs } = await supabase.from("quiz_questions").select("*").eq("quiz_id", id).order("position").order("created_at");
-  const questions = (qs ?? []) as QuizQuestion[];
+  const questions = (await db((tx) => tx.quiz_questions.findMany({ where: { quiz_id: id }, orderBy: [{ position: "asc" }, { created_at: "asc" }] }))) as unknown as QuizQuestion[];
   const backHref = `/guru/kelas/${taId}/kuis/${id}`;
 
   if (questions.length === 0) {

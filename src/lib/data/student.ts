@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { getActiveSemester, getCourses, getRecapForStudent, getStudentClass } from "@/lib/data/queries";
 import type { AttendanceStatus, Course, Quiz, Submission, Task } from "@/lib/types";
 
@@ -18,21 +18,20 @@ export type TaskItem = Task & { course: Course; submission: Submission | null; s
 export const getStudentTasks = cache(async (studentId: string): Promise<TaskItem[]> => {
   const courses = await getStudentCourses(studentId);
   if (!courses.length) return [];
-  const supabase = await createClient();
-  const { data: tasks } = await supabase
-    .from("tasks")
-    .select("*")
-    .in("ta_id", courses.map((c) => c.id))
-    .eq("is_published", true)
-    .order("due_at");
-  const list = (tasks ?? []) as Task[];
-  const { data: subs } = list.length
-    ? await supabase.from("submissions").select("*").eq("student_id", studentId).in("task_id", list.map((t) => t.id))
-    : { data: [] };
-  const subByTask = new Map(((subs ?? []) as Submission[]).map((s) => [s.task_id, s]));
+  const { list, subs } = await db(async (tx) => {
+    const list = await tx.tasks.findMany({
+      where: { ta_id: { in: courses.map((c) => c.id) }, is_published: true },
+      orderBy: { due_at: "asc" },
+    });
+    const subs = list.length
+      ? await tx.submissions.findMany({ where: { student_id: studentId, task_id: { in: list.map((t) => t.id) } } })
+      : [];
+    return { list, subs };
+  });
+  const subByTask = new Map((subs as Submission[]).map((s) => [s.task_id, s]));
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const now = Date.now();
-  return list.map((t) => {
+  return (list as Task[]).map((t) => {
     const submission = subByTask.get(t.id) ?? null;
     const status: TaskStatus = submission
       ? submission.graded_at
@@ -57,23 +56,21 @@ export type QuizItem = Quiz & {
 export const getStudentQuizzes = cache(async (studentId: string): Promise<QuizItem[]> => {
   const courses = await getStudentCourses(studentId);
   if (!courses.length) return [];
-  const supabase = await createClient();
-  const { data: quizzes } = await supabase
-    .from("quizzes")
-    .select("*")
-    .in("ta_id", courses.map((c) => c.id))
-    .eq("is_published", true)
-    .order("created_at", { ascending: false });
-  const list = (quizzes ?? []) as Quiz[];
-  const { data: attempts } = list.length
-    ? await supabase
-        .from("quiz_attempts")
-        .select("quiz_id, submitted_at, deadline_at, total_score, is_final")
-        .eq("student_id", studentId)
-        .in("quiz_id", list.map((q) => q.id))
-    : { data: [] };
-  type A = { quiz_id: string; submitted_at: string | null; deadline_at: string; total_score: number | null; is_final: boolean };
-  const byQuiz = new Map(((attempts ?? []) as A[]).map((a) => [a.quiz_id, a]));
+  const { quizzes, attempts } = await db(async (tx) => {
+    const quizzes = await tx.quizzes.findMany({
+      where: { ta_id: { in: courses.map((c) => c.id) }, is_published: true },
+      orderBy: { created_at: "desc" },
+    });
+    const attempts = quizzes.length
+      ? await tx.quiz_attempts.findMany({
+          where: { student_id: studentId, quiz_id: { in: quizzes.map((q) => q.id) } },
+          select: { quiz_id: true, submitted_at: true, deadline_at: true, total_score: true, is_final: true },
+        })
+      : [];
+    return { quizzes, attempts };
+  });
+  const list = quizzes as Quiz[];
+  const byQuiz = new Map(attempts.map((a) => [a.quiz_id, a]));
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const now = Date.now();
   return list.map((q) => {
@@ -205,15 +202,15 @@ export type AttendanceRow = {
 export async function getStudentAttendance(studentId: string) {
   const courses = await getStudentCourses(studentId);
   if (!courses.length) return { courses, rows: [] as (AttendanceRow & { course: Course })[] };
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("attendance")
-    .select("meeting_id, status, note, meeting:meetings!inner(number, meeting_date, topic, ta_id)")
-    .eq("student_id", studentId)
-    .in("meeting.ta_id", courses.map((c) => c.id));
+  const data = await db((tx) =>
+    tx.attendance.findMany({
+      where: { student_id: studentId, meetings: { ta_id: { in: courses.map((c) => c.id) } } },
+      select: { meeting_id: true, status: true, note: true, meetings: { select: { number: true, meeting_date: true, topic: true, ta_id: true } } },
+    }),
+  );
   const courseById = new Map(courses.map((c) => [c.id, c]));
-  const rows = ((data ?? []) as unknown as AttendanceRow[])
-    .map((r) => ({ ...r, course: courseById.get(r.meeting.ta_id)! }))
+  const rows = data
+    .map(({ meetings, ...r }) => ({ ...r, meeting: meetings, course: courseById.get(meetings.ta_id)! }))
     .sort((a, b) => b.meeting.meeting_date.localeCompare(a.meeting.meeting_date) || b.meeting.number - a.meeting.number);
   return { courses, rows };
 }

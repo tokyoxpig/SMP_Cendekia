@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { CalendarBlank, Student } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester, getClassRoster } from "@/lib/data/queries";
 import { BackLink, EmptyState, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
@@ -36,13 +35,13 @@ export default async function PromotionPage({ searchParams }: PageProps<"/admin/
     );
   }
 
-  const supabase = await createClient();
-  const { data: semData } = await supabase
-    .from("semesters")
-    .select("id, tahun_ajaran, periode, is_active")
-    .order("tahun_ajaran", { ascending: false })
-    .order("periode", { ascending: false });
-  const sources = ((semData ?? []) as Semester[]).filter((s) => !s.is_active);
+  const semData = await db((tx) =>
+    tx.semesters.findMany({
+      select: { id: true, tahun_ajaran: true, periode: true, is_active: true },
+      orderBy: [{ tahun_ajaran: "desc" }, { periode: "desc" }],
+    }),
+  );
+  const sources = (semData as Semester[]).filter((s) => !s.is_active);
   const source = sources.find((s) => s.id === sp.dari) ?? sources[0];
 
   if (!source) {
@@ -57,24 +56,24 @@ export default async function PromotionPage({ searchParams }: PageProps<"/admin/
   }
 
   const sameYear = source.tahun_ajaran === active.tahun_ajaran;
-  const [{ data: sourceClasses }, { data: targetClasses }] = await Promise.all([
-    supabase.from("classes").select("id, nama, tingkat").eq("semester_id", source.id).is("deleted_at", null).order("nama"),
-    supabase.from("classes").select("id, nama, tingkat").eq("semester_id", active.id).is("deleted_at", null).order("nama"),
-  ]);
-  const fromClasses = (sourceClasses ?? []) as ClassRow[];
-  const toClasses = (targetClasses ?? []) as ClassRow[];
+  const classesOf = (semesterId: string) =>
+    db((tx) =>
+      tx.classes.findMany({ where: { semester_id: semesterId, deleted_at: null }, select: { id: true, nama: true, tingkat: true }, orderBy: { nama: "asc" } }),
+    );
+  const [fromClasses, toClasses]: ClassRow[][] = await Promise.all([classesOf(source.id), classesOf(active.id)]);
   const rosters = await Promise.all(fromClasses.map((c) => getClassRoster(c.id)));
 
   // Siswa yang sudah punya kelas di semester aktif akan dilewati
   const studentIds = rosters.flat().map((s) => s.id);
   const placed = new Map<string, string>();
   if (studentIds.length) {
-    const { data } = await supabase
-      .from("class_students")
-      .select("student_id, classes!inner(nama, semester_id)")
-      .eq("classes.semester_id", active.id)
-      .in("student_id", studentIds);
-    for (const r of (data ?? []) as unknown as { student_id: string; classes: { nama: string } }[]) placed.set(r.student_id, r.classes.nama);
+    const data = await db((tx) =>
+      tx.class_students.findMany({
+        where: { student_id: { in: studentIds }, classes: { semester_id: active.id } },
+        select: { student_id: true, classes: { select: { nama: true } } },
+      }),
+    );
+    for (const r of data) placed.set(r.student_id, r.classes.nama);
   }
 
   const sourcePicker = (

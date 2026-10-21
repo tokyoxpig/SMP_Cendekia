@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ShieldCheck } from "@phosphor-icons/react/dist/ssr";
-import { requireSuperAdmin } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireSuperAdmin } from "@/lib/auth/dal";
 import { EmptyState, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input } from "@/components/ui/field";
@@ -16,15 +15,13 @@ type AdminRow = { id: string; username: string; full_name: string; is_active: bo
 // Pengelolaan akun Admin (US-16, R-05, R-06). Hanya Super Admin; Admin biasa dialihkan.
 export default async function AdminAccountsPage() {
   const viewer = await requireSuperAdmin();
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, username, full_name, is_active, is_super_admin")
-    .eq("role", "admin")
-    .is("deleted_at", null)
-    .order("is_super_admin", { ascending: false })
-    .order("full_name");
-  const admins = (data ?? []) as AdminRow[];
+  const admins = (await db((tx) =>
+    tx.profiles.findMany({
+      where: { role: "admin", deleted_at: null },
+      select: { id: true, username: true, full_name: true, is_active: true, is_super_admin: true },
+      orderBy: [{ is_super_admin: "desc" }, { full_name: "asc" }],
+    }),
+  )) as AdminRow[];
 
   return (
     <>

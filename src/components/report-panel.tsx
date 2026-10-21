@@ -1,5 +1,5 @@
 import { DownloadSimple, FilePdf, WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { getClassRoster } from "@/lib/data/queries";
 import { Sheet, SectionTitle } from "@/components/ui/misc";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -23,12 +23,14 @@ export async function ReportPanel({
   downloadPath: string;
   withClassParam?: boolean;
 }) {
-  const supabase = await createClient();
   const students = await getClassRoster(classId);
-  const { data } = students.length
-    ? await supabase.from("student_guardians").select("student_id, nama_wali, wa_wali").in("student_id", students.map((s) => s.id))
-    : { data: [] };
-  const guardian = new Map(((data ?? []) as { student_id: string; nama_wali: string | null; wa_wali: string | null }[]).map((g) => [g.student_id, g]));
+  const data = await db((tx) =>
+    tx.student_guardians.findMany({
+      where: { student_id: { in: students.map((s) => s.id) } },
+      select: { student_id: true, nama_wali: true, wa_wali: true },
+    }),
+  );
+  const guardian = new Map(data.map((g) => [g.student_id, g]));
   const week = weekRangeWib();
   const weekLabel = `${formatDate(week.start)} sampai ${formatDate(week.end)}`;
   const allSections = Object.keys(SECTIONS);

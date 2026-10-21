@@ -15,8 +15,8 @@ export type Plain<T> = T extends Date
     ? number
     : T extends Decimalish
       ? number
-      : T extends (infer U)[]
-        ? Plain<U>[]
+      : T extends readonly unknown[]
+        ? { [K in keyof T]: Plain<T[K]> } // mempertahankan bentuk tuple hasil Promise.all
         : T extends object
           ? { [K in keyof T]: Plain<T[K]> }
           : T;

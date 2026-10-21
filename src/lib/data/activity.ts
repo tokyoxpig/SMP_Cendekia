@@ -1,5 +1,6 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { getViewer } from "@/lib/auth/dal";
+import { withUser } from "@/lib/db";
 
 // Log aktivitas pengguna sendiri (blok "Aktivitas terakhir").
 // Judul diambil di database lewat RPC log_activity, bukan dari isian browser.
@@ -18,12 +19,24 @@ export type ActivityEntry = { id: number; kind: ActivityKind; ref_id: string | n
 
 // Gagal mencatat tidak boleh mengganggu halaman, jadi galatnya diabaikan
 export async function logActivity(kind: ActivityKind, ref?: string | null) {
-  const supabase = await createClient();
-  await supabase.rpc("log_activity", { p_kind: kind, p_ref: ref ?? null });
+  const viewer = await getViewer();
+  if (!viewer) return;
+  try {
+    await withUser(viewer.id, (tx) => tx.$executeRaw`select public.log_activity(${kind}, ${ref ?? null}::uuid)`);
+  } catch {
+    // abaikan
+  }
 }
 
 export async function getMyActivity(limit = 8): Promise<ActivityEntry[]> {
-  const supabase = await createClient();
-  const { data } = await supabase.from("activity_log").select("id, kind, ref_id, ta_id, title, created_at").order("created_at", { ascending: false }).limit(limit);
-  return (data ?? []) as ActivityEntry[];
+  const viewer = await getViewer();
+  if (!viewer) return [];
+  const rows = await withUser(viewer.id, (tx) =>
+    tx.activity_log.findMany({
+      select: { id: true, kind: true, ref_id: true, ta_id: true, title: true, created_at: true },
+      orderBy: { created_at: "desc" },
+      take: limit,
+    }),
+  );
+  return rows as ActivityEntry[];
 }

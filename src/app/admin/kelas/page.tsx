@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CaretDown, Student, UsersThree } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ButtonLink, buttonClass } from "@/components/ui/button";
@@ -26,17 +25,22 @@ export default async function ClassesPage() {
     );
   }
 
-  const supabase = await createClient();
-  const [{ data: classes }, { data: members }, { data: teachers }] = await Promise.all([
-    supabase.from("classes").select("id, nama, tingkat, wali_kelas_id").eq("semester_id", semester.id).is("deleted_at", null).order("nama"),
-    supabase.from("class_students").select("class_id, classes!inner(semester_id)").eq("classes.semester_id", semester.id),
-    supabase.from("profiles").select("id, full_name").eq("role", "guru").eq("is_active", true).is("deleted_at", null).order("full_name"),
-  ]);
+  const [classes, members, teachers] = await db((tx) =>
+    Promise.all([
+      tx.classes.findMany({
+        where: { semester_id: semester.id, deleted_at: null },
+        select: { id: true, nama: true, tingkat: true, wali_kelas_id: true },
+        orderBy: { nama: "asc" },
+      }),
+      tx.class_students.findMany({ where: { classes: { semester_id: semester.id } }, select: { class_id: true } }),
+      tx.profiles.findMany({ where: { role: "guru", is_active: true, deleted_at: null }, select: { id: true, full_name: true }, orderBy: { full_name: "asc" } }),
+    ]),
+  );
   const countByClass = new Map<string, number>();
-  for (const m of members ?? []) countByClass.set(m.class_id, (countByClass.get(m.class_id) ?? 0) + 1);
-  const teacherName = new Map((teachers ?? []).map((t) => [t.id, t.full_name]));
+  for (const m of members) countByClass.set(m.class_id, (countByClass.get(m.class_id) ?? 0) + 1);
+  const teacherName = new Map(teachers.map((t) => [t.id, t.full_name]));
 
-  const byLevel = [7, 8, 9].map((t) => ({ tingkat: t, label: ROMAN[t], rows: (classes ?? []).filter((c) => c.tingkat === t) }));
+  const byLevel = [7, 8, 9].map((t) => ({ tingkat: t, label: ROMAN[t], rows: classes.filter((c) => c.tingkat === t) }));
   // Jenjang pertama yang punya kelas terbuka lebih dulu
   const firstOpen = byLevel.find((g) => g.rows.length)?.tingkat ?? 7;
 

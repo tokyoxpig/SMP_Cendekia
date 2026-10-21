@@ -394,7 +394,8 @@ await expect("tidak ada lagi auth.uid() di policy, fungsi, dan default kolom pub
        + (select count(*) from information_schema.columns where table_schema = 'public' and column_default like '%auth.uid()%') as n`), (r) => r && Number(r.rows[0].n) === 0);
 await expect("profiles tidak lagi terikat ke auth.users", () => db.query(`select count(*) as n from pg_constraint where conrelid = 'public.profiles'::regclass and contype = 'f' and confrelid = 'auth.users'::regclass`), (r) => r && Number(r.rows[0].n) === 0);
 await expect("semua tabel public memakai RLS", () => db.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`), rows(0));
-await expect("skema private tidak bisa dipakai pengguna", () => as("sA", "select has_schema_privilege('private', 'usage') as ok"), (r) => r && r.rows[0].ok === false);
+await expect("tabel kata sandi tidak bisa dibaca pengguna", () => as("admin", "select * from private.user_credentials"), err);
+await expect("tabel percobaan login tidak bisa dibaca pengguna", () => as("admin", "select * from private.login_attempts"), err);
 for (const tz of ["UTC", "Asia/Bangkok", "Etc/GMT+12"]) {
   await expect(`tanggal hafalan WIB benar di zona server ${tz}`, async () => {
     await db.exec(`set timezone = '${tz}'`);
@@ -405,6 +406,62 @@ for (const tz of ["UTC", "Asia/Bangkok", "Etc/GMT+12"]) {
     }
   }, (r, e) => !!e && /masa depan/.test(e.message));
 }
+
+// =============================================================================
+// T-01: login tanpa Supabase Auth (R-08, R-04, R-05)
+// =============================================================================
+const HASH = "$2a$10$abcdefghijklmnopqrstuuDQhDDl0mPj6g8nHdQJ8f3tTq6wD7m2e"; // bentuk bcrypt
+const sys = async (sql, params) => {
+  await db.exec("reset role; select set_config('app.user_id', '', false); set role authenticated;");
+  try {
+    return await db.query(sql, params);
+  } finally {
+    await db.exec("reset role;");
+  }
+};
+await db.exec(`reset role; select set_config('app.user_id', '', false);
+  insert into auth.users (id, encrypted_password) values ('00000000-0000-0000-0000-0000000000f1', '${HASH}');
+  insert into public.profiles (id, role, username, full_name) values ('00000000-0000-0000-0000-0000000000f1', 'siswa', 'lama.supabase', 'Akun Lama');`);
+await expect("hash bcrypt dari Supabase Auth disalin (kata sandi lama tetap)", async () => {
+  await db.query("select private.import_supabase_hashes()");
+  return db.query("select password_hash, password_changed_at from private.user_credentials where user_id = '00000000-0000-0000-0000-0000000000f1'");
+}, (r) => r && r.rows.length === 1 && r.rows[0].password_hash === HASH && r.rows[0].password_changed_at === null);
+await expect("login_lookup menemukan akun dan hash-nya", () => sys("select * from private.login_lookup('LAMA.Supabase', '1.1.1.1')"), (r) => r && r.rows[0].password_hash === HASH && r.rows[0].is_active === true && r.rows[0].locked_until === null);
+await expect("login_lookup username tak dikenal tetap satu baris kosong", () => sys("select * from private.login_lookup('tidak.ada', '1.1.1.1')"), (r) => r && r.rows.length === 1 && r.rows[0].user_id === null);
+await expect("fungsi login ditolak bila sudah ada pengguna di sesi", () => as("sA", "select * from private.login_lookup('rizki', '1.1.1.1')"), err);
+await expect("5 kali gagal -> ditunda 10 menit dan tercatat", async () => {
+  let until = null;
+  for (let i = 0; i < 5; i++) until = (await sys("select private.login_failed('rizki', '10.0.0.1') as t")).rows[0].t;
+  const look = await sys("select locked_until from private.login_lookup('rizki', '10.0.0.1')");
+  const log = await db.query("select * from audit_logs where table_name = 'penguncian' and record_id = 'rizki'");
+  return { until, look: look.rows[0].locked_until, log: log.rows.length };
+}, (r) => r && r.until && r.look && r.log === 1);
+await expect("kegagalan ke-4 belum mengunci", async () => {
+  for (let i = 0; i < 4; i++) await sys("select private.login_failed('cut.nyak', '10.0.0.1')");
+  return sys("select locked_until from private.login_lookup('cut.nyak', '10.0.0.1')");
+}, (r) => r && r.rows[0].locked_until === null);
+await expect("IP lain tidak ikut terkunci", () => sys("select locked_until from private.login_lookup('rizki', '10.0.0.2')"), (r) => r && r.rows[0].locked_until === null);
+await expect("login berhasil menghapus hitungan gagal", async () => {
+  await sys(`select private.login_succeeded('${ids.sB}', 'cut.nyak', '10.0.0.1')`);
+  return db.query("select * from private.login_attempts where username = 'cut.nyak'");
+}, rows(0));
+await expect("login Admin tercatat, login siswa tidak", async () => {
+  await sys(`select private.login_succeeded('${ids.admin}', 'admin', '10.0.0.3')`);
+  await sys(`select private.login_succeeded('${ids.sA}', 'rizki.x', '10.0.0.3')`);
+  return db.query("select actor_id from audit_logs where table_name = 'login'");
+}, (r) => r && r.rows.length === 1 && r.rows[0].actor_id === ids.admin);
+await expect("session_lookup: akun nonaktif terbaca tidak aktif", () => sys(`select is_active from private.session_lookup('${ids.nonaktif}')`), (r) => r && r.rows[0].is_active === false);
+await expect("siswa mengganti kata sandinya sendiri", () => as("sA", `select private.set_password('${ids.sA}', '${HASH}') as t`), rows(1));
+await expect("ganti sendiri mengisi password_changed_at", () => db.query(`select password_changed_at from private.user_credentials where user_id = '${ids.sA}'`), (r) => r && r.rows[0].password_changed_at !== null);
+await expect("siswa tidak bisa mengganti kata sandi siswa lain", () => as("sA", `select private.set_password('${ids.sB}', '${HASH}')`), err);
+await expect("guru tidak bisa mereset kata sandi siswa", () => as("guru1", `select private.set_password('${ids.sA}', '${HASH}')`), err);
+await expect("Admin mereset kata sandi siswa (kembali jadi sandi awal)", async () => {
+  await as("admin", `select private.set_password('${ids.sA}', '${HASH}')`);
+  return db.query(`select password_changed_at from private.user_credentials where user_id = '${ids.sA}'`);
+}, (r) => r && r.rows[0].password_changed_at === null);
+await expect("Admin biasa tidak bisa mereset akun Admin lain", () => as("admin", `select private.set_password('${ids.admin2}', '${HASH}')`), err);
+await expect("Super Admin bisa mereset akun Admin", () => as("super", `select private.set_password('${ids.admin2}', '${HASH}') as t`), rows(1));
+await expect("hash bukan bcrypt ditolak", () => as("sA", `select private.set_password('${ids.sA}', 'polos123')`), err);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { CalendarBlank } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { EmptyState, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -23,13 +22,12 @@ type Semester = {
 
 export default async function SemesterPage() {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("semesters")
-    .select("id, tahun_ajaran, periode, is_active, starts_on, ends_on")
-    .order("tahun_ajaran", { ascending: false })
-    .order("periode", { ascending: true });
-  const semesters = (data ?? []) as Semester[];
+  const semesters = (await db((tx) =>
+    tx.semesters.findMany({
+      select: { id: true, tahun_ajaran: true, periode: true, is_active: true, starts_on: true, ends_on: true },
+      orderBy: [{ tahun_ajaran: "desc" }, { periode: "asc" }],
+    }),
+  )) as Semester[];
   const year = new Date().getFullYear();
 
   return (

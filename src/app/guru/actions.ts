@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { db, requireRole } from "@/lib/auth/dal";
+import { Prisma, type Tx } from "@/lib/db";
+import { toDbDate } from "@/lib/db/serialize";
+import { copyFile, removeFiles } from "@/lib/storage";
 import { dbError, fail, ok, type ActionState } from "@/lib/action-state";
 import { readAttachment, type Attachment } from "@/lib/attachment";
 import { fromWibInputValue } from "@/lib/format";
@@ -25,10 +26,8 @@ function sectionOf(formData: FormData) {
   return text(formData, "section_id") || null;
 }
 
-async function removeFile(bucket: "materi" | "tugas", path: string | null) {
-  if (!path) return;
-  const supabase = await createClient();
-  await supabase.storage.from(bucket).remove([path]);
+async function removeFile(bucket: "materi" | "tugas", path: string | null | undefined) {
+  await removeFiles(bucket, [path]);
 }
 
 // -------------------------------------------------------------
@@ -40,17 +39,18 @@ export async function saveMaterial(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  await requireRole("guru");
+  const viewer = await requireRole("guru");
   const title = text(formData, "title");
   if (!title) return fail("Judul materi wajib diisi.");
-  const supabase = await createClient();
 
   let existing: Attachment | null = null;
   if (materialId) {
-    const { data } = await supabase.from("materials").select("file_path, file_name, file_size, link_url").eq("id", materialId).maybeSingle();
-    existing = data as Attachment | null;
+    const [data] = await db((tx) =>
+      tx.materials.findMany({ where: { id: materialId }, select: { file_path: true, file_name: true, file_size: true, link_url: true } }),
+    );
+    existing = data ?? null;
   }
-  const attachment = readAttachment(formData, taId, existing);
+  const attachment = await readAttachment(formData, "materi", taId, viewer.id, existing);
   if ("error" in attachment) return fail(attachment.error);
 
   const values = {
@@ -60,21 +60,32 @@ export async function saveMaterial(
     section_id: sectionOf(formData),
     ...attachment.value,
   };
-  const { error } = materialId
-    ? await supabase.from("materials").update(values).eq("id", materialId)
-    : await supabase.from("materials").insert({ ...values, ta_id: taId });
-  if (error) return dbError(error, "Materi belum tersimpan.");
+  try {
+    await db((tx) =>
+      materialId
+        ? tx.materials.updateMany({ where: { id: materialId }, data: values })
+        : tx.materials.createMany({ data: [{ ...values, ta_id: taId }] }),
+    );
+  } catch (error) {
+    return dbError(error, "Materi belum tersimpan.");
+  }
   await removeFile("materi", attachment.removedPath);
   redirect(`/guru/kelas/${taId}/minggu?tersimpan=1`);
 }
 
 export async function deleteMaterial(taId: string, materialId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
-  const { data } = await supabase.from("materials").select("file_path").eq("id", materialId).maybeSingle();
-  const { error } = await supabase.from("materials").delete().eq("id", materialId);
-  if (error) return dbError(error, "Materi belum bisa dihapus.");
-  await removeFile("materi", data?.file_path ?? null);
+  let path: string | null = null;
+  try {
+    path = await db(async (tx) => {
+      const [data] = await tx.materials.findMany({ where: { id: materialId }, select: { file_path: true } });
+      await tx.materials.deleteMany({ where: { id: materialId } });
+      return data?.file_path ?? null;
+    });
+  } catch (error) {
+    return dbError(error, "Materi belum bisa dihapus.");
+  }
+  await removeFile("materi", path);
   redirect(`/guru/kelas/${taId}/minggu`);
 }
 
@@ -90,50 +101,55 @@ export async function saveSection(taId: string, sectionId: string | null, _prev:
     description: text(formData, "description") || null,
     is_published: formData.get("is_published") !== "0",
   };
-  const supabase = await createClient();
   if (sectionId) {
-    const { error } = await supabase.from("course_sections").update(values).eq("id", sectionId).eq("ta_id", taId);
-    if (error) return dbError(error, "Minggu belum tersimpan.");
+    try {
+      await db((tx) => tx.course_sections.updateMany({ where: { id: sectionId, ta_id: taId }, data: values }));
+    } catch (error) {
+      return dbError(error, "Minggu belum tersimpan.");
+    }
     redirect(`/guru/kelas/${taId}/minggu?tersimpan=1#minggu-${sectionId}`);
   }
-  const { data: last } = await supabase
-    .from("course_sections")
-    .select("position")
-    .eq("ta_id", taId)
-    .order("position", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const { data, error } = await supabase
-    .from("course_sections")
-    .insert({ ...values, ta_id: taId, position: (last?.position ?? 0) + 1 })
-    .select("id")
-    .single();
-  if (error) return dbError(error, "Minggu belum bisa dibuat.");
-  redirect(`/guru/kelas/${taId}/minggu?tersimpan=1#minggu-${data.id}`);
+  let newId: string;
+  try {
+    newId = await db(async (tx) => {
+      const [last] = await tx.course_sections.findMany({ where: { ta_id: taId }, select: { position: true }, orderBy: { position: "desc" }, take: 1 });
+      const row = await tx.course_sections.create({ data: { ...values, ta_id: taId, position: (last?.position ?? 0) + 1 }, select: { id: true } });
+      return row.id;
+    });
+  } catch (error) {
+    return dbError(error, "Minggu belum bisa dibuat.");
+  }
+  redirect(`/guru/kelas/${taId}/minggu?tersimpan=1#minggu-${newId}`);
 }
 
 export async function deleteSection(taId: string, sectionId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
   // Materi/tugas/kuis di dalamnya tidak ikut terhapus; pindah ke bagian "Umum"
-  const { error } = await supabase.from("course_sections").delete().eq("id", sectionId).eq("ta_id", taId);
-  if (error) return dbError(error, "Minggu belum bisa dihapus.");
+  try {
+    await db((tx) => tx.course_sections.deleteMany({ where: { id: sectionId, ta_id: taId } }));
+  } catch (error) {
+    return dbError(error, "Minggu belum bisa dihapus.");
+  }
   redirect(`/guru/kelas/${taId}/minggu`);
 }
 
 export async function moveSection(taId: string, sectionId: string, direction: "naik" | "turun", _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
-  const { data } = await supabase.from("course_sections").select("id").eq("ta_id", taId).order("position").order("created_at");
-  const ids = (data ?? []).map((s: { id: string }) => s.id);
-  const from = ids.indexOf(sectionId);
-  const to = direction === "naik" ? from - 1 : from + 1;
-  if (from < 0 || to < 0 || to >= ids.length) return ok("");
-  [ids[from], ids[to]] = [ids[to], ids[from]];
-  // Tulis ulang urutan 1..n agar posisi selalu rapat
-  for (const [i, id] of ids.entries()) {
-    const { error } = await supabase.from("course_sections").update({ position: i + 1 }).eq("id", id);
-    if (error) return dbError(error, "Urutan minggu belum tersimpan.");
+  try {
+    await db(async (tx) => {
+      const data = await tx.course_sections.findMany({ where: { ta_id: taId }, select: { id: true }, orderBy: [{ position: "asc" }, { created_at: "asc" }] });
+      const ids = data.map((s) => s.id);
+      const from = ids.indexOf(sectionId);
+      const to = direction === "naik" ? from - 1 : from + 1;
+      if (from < 0 || to < 0 || to >= ids.length) return;
+      [ids[from], ids[to]] = [ids[to], ids[from]];
+      // Tulis ulang urutan 1..n agar posisi selalu rapat
+      for (const [i, id] of ids.entries()) {
+        await tx.course_sections.updateMany({ where: { id }, data: { position: i + 1 } });
+      }
+    });
+  } catch (error) {
+    return dbError(error, "Urutan minggu belum tersimpan.");
   }
   refresh();
   return ok("");
@@ -142,27 +158,45 @@ export async function moveSection(taId: string, sectionId: string, direction: "n
 // -------------------------------------------------------------
 // Beranda kelas (mode ubah): tampilkan/sembunyikan dan pindah minggu
 // -------------------------------------------------------------
-const ITEM_TABLE ={ materi: "materials", tugas: "tasks", kuis: "quizzes", minggu: "course_sections" } as const;
-export type ItemKind = keyof typeof ITEM_TABLE;
+export type ItemKind = "materi" | "tugas" | "kuis" | "minggu";
+
+// Ubah satu kolom item di ruang mapel ini, apa pun jenisnya
+function updateItem(tx: Tx, kind: ItemKind, id: string, taId: string, data: { is_published?: boolean; section_id?: string | null }) {
+  const where = { id, ta_id: taId };
+  switch (kind) {
+    case "materi":
+      return tx.materials.updateMany({ where, data });
+    case "tugas":
+      return tx.tasks.updateMany({ where, data });
+    case "kuis":
+      return tx.quizzes.updateMany({ where, data });
+    case "minggu":
+      return tx.course_sections.updateMany({ where, data: { is_published: data.is_published } });
+  }
+}
 
 export async function setItemPublished(taId: string, kind: ItemKind, id: string, published: boolean, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
   if (kind === "kuis" && published) {
-    const { count } = await supabase.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", id);
+    const count = await db((tx) => tx.quiz_questions.count({ where: { quiz_id: id } }));
     if (!count) return fail("Tambahkan minimal satu soal sebelum kuis diterbitkan.");
   }
-  const { error } = await supabase.from(ITEM_TABLE[kind]).update({ is_published: published }).eq("id", id).eq("ta_id", taId);
-  if (error) return dbError(error, "Status belum bisa diubah.");
+  try {
+    await db((tx) => updateItem(tx, kind, id, taId, { is_published: published }));
+  } catch (error) {
+    return dbError(error, "Status belum bisa diubah.");
+  }
   refresh();
   return ok(published ? "Ditampilkan ke siswa." : "Disembunyikan dari siswa.");
 }
 
 export async function moveItemToSection(taId: string, kind: Exclude<ItemKind, "minggu">, id: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
-  const { error } = await supabase.from(ITEM_TABLE[kind]).update({ section_id: sectionOf(formData) }).eq("id", id).eq("ta_id", taId);
-  if (error) return dbError(error, "Belum bisa dipindahkan.");
+  try {
+    await db((tx) => updateItem(tx, kind, id, taId, { section_id: sectionOf(formData) }));
+  } catch (error) {
+    return dbError(error, "Belum bisa dipindahkan.");
+  }
   refresh();
   return ok("Dipindahkan.");
 }
@@ -178,38 +212,37 @@ export async function copyCourseContent(toTa: string, fromTa: string, _prev: Act
   const picked = { s: pickedIds(formData, "s"), m: pickedIds(formData, "m"), t: pickedIds(formData, "t"), k: pickedIds(formData, "k") };
   if (!picked.s.length && !picked.m.length && !picked.t.length && !picked.k.length) return fail("Pilih minimal satu isi untuk disalin.");
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("copy_course_content", {
-    p_from: fromTa,
-    p_to: toTa,
-    p_sections: picked.s,
-    p_materials: picked.m,
-    p_tasks: picked.t,
-    p_quizzes: picked.k,
-  });
-  if (error) return dbError(error, "Konten belum bisa disalin.");
-  const result = data as { count: number; files: { from: string; to: string }[] };
+  type CopyResult = { count: number; files: { from: string; to: string }[] };
+  let result: CopyResult;
+  try {
+    const [row] = await db((tx) =>
+      tx.$queryRaw<{ r: CopyResult }[]>`select public.copy_course_content(${fromTa}::uuid, ${toTa}::uuid, ${picked.s}::uuid[], ${picked.m}::uuid[], ${picked.t}::uuid[], ${picked.k}::uuid[]) as r`,
+    );
+    result = row.r;
+  } catch (error) {
+    return dbError(error, "Konten belum bisa disalin.");
+  }
 
   // Berkas disalin, bukan dipakai bersama, agar menghapus materi di satu kelas
   // tidak menghapus berkas di kelas lain. Kelas sumber bisa dari semester lama
-  // yang tidak lagi terbaca lewat RLS, jadi penyalinan memakai kunci server.
+  // yang tidak lagi terbaca lewat RLS; RPC di atas sudah memeriksa haknya.
   if (result.files.length) {
     const failed: string[] = [];
-    try {
-      const storage = createAdminClient().storage.from("materi");
-      for (const f of result.files) {
-        const { error: copyError } = await storage.copy(f.from, f.to);
-        if (copyError) failed.push(f.to);
+    for (const f of result.files) {
+      try {
+        await copyFile("materi", f.from, f.to);
+      } catch {
+        failed.push(f.to);
       }
-    } catch {
-      failed.push(...result.files.map((f) => f.to));
     }
     // Lampiran yang gagal disalin dilepas agar tidak menjadi tautan rusak
     if (failed.length) {
-      await Promise.all([
-        supabase.from("materials").update({ file_path: null, file_name: null, file_size: null }).eq("ta_id", toTa).in("file_path", failed),
-        supabase.from("tasks").update({ file_path: null, file_name: null }).eq("ta_id", toTa).in("file_path", failed),
-      ]);
+      await db((tx) =>
+        Promise.all([
+          tx.materials.updateMany({ where: { ta_id: toTa, file_path: { in: failed } }, data: { file_path: null, file_name: null, file_size: null } }),
+          tx.tasks.updateMany({ where: { ta_id: toTa, file_path: { in: failed } }, data: { file_path: null, file_name: null } }),
+        ]),
+      );
     }
   }
 
@@ -220,19 +253,18 @@ export async function copyCourseContent(toTa: string, fromTa: string, _prev: Act
 // Tugas (US-5)
 // -------------------------------------------------------------
 export async function saveTask(taId: string, taskId: string | null, _prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireRole("guru");
+  const viewer = await requireRole("guru");
   const title = text(formData, "title");
   const dueAt = fromWibInputValue(text(formData, "due_at"));
   if (!title) return fail("Judul tugas wajib diisi.");
   if (!dueAt) return fail("Tentukan batas waktu pengumpulan.");
-  const supabase = await createClient();
 
   let existing: Attachment | null = null;
   if (taskId) {
-    const { data } = await supabase.from("tasks").select("file_path, file_name, link_url").eq("id", taskId).maybeSingle();
-    existing = data ? { ...(data as Omit<Attachment, "file_size">), file_size: null } : null;
+    const [data] = await db((tx) => tx.tasks.findMany({ where: { id: taskId }, select: { file_path: true, file_name: true, link_url: true } }));
+    existing = data ? { ...data, file_size: null } : null;
   }
-  const attachment = readAttachment(formData, taId, existing);
+  const attachment = await readAttachment(formData, "materi", taId, viewer.id, existing);
   if ("error" in attachment) return fail(attachment.error);
   const { file_path, file_name, link_url } = attachment.value;
 
@@ -252,25 +284,38 @@ export async function saveTask(taId: string, taskId: string | null, _prev: Actio
     link_url,
   };
   if (taskId) {
-    const { error } = await supabase.from("tasks").update(values).eq("id", taskId);
-    if (error) return dbError(error, "Tugas belum tersimpan.");
+    try {
+      await db((tx) => tx.tasks.updateMany({ where: { id: taskId }, data: values }));
+    } catch (error) {
+      return dbError(error, "Tugas belum tersimpan.");
+    }
     await removeFile("materi", attachment.removedPath);
     redirect(`/guru/kelas/${taId}/tugas/${taskId}`);
   }
-  const { data, error } = await supabase.from("tasks").insert({ ...values, ta_id: taId }).select("id").single();
-  if (error) return dbError(error, "Tugas belum bisa dibuat.");
-  redirect(`/guru/kelas/${taId}/tugas/${data.id}?baru=1`);
+  let newId: string;
+  try {
+    newId = (await db((tx) => tx.tasks.create({ data: { ...values, ta_id: taId }, select: { id: true } }))).id;
+  } catch (error) {
+    return dbError(error, "Tugas belum bisa dibuat.");
+  }
+  redirect(`/guru/kelas/${taId}/tugas/${newId}?baru=1`);
 }
 
 export async function deleteTask(taId: string, taskId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
-  const { count } = await supabase.from("submissions").select("id", { count: "exact", head: true }).eq("task_id", taskId);
+  const count = await db((tx) => tx.submissions.count({ where: { task_id: taskId } }));
   if (count) return fail("Tugas yang sudah dikumpulkan siswa tidak bisa dihapus. Sembunyikan saja dari siswa.");
-  const { data } = await supabase.from("tasks").select("file_path").eq("id", taskId).maybeSingle();
-  const { error } = await supabase.from("tasks").delete().eq("id", taskId);
-  if (error) return dbError(error, "Tugas belum bisa dihapus.");
-  await removeFile("materi", data?.file_path ?? null);
+  let path: string | null = null;
+  try {
+    path = await db(async (tx) => {
+      const [data] = await tx.tasks.findMany({ where: { id: taskId }, select: { file_path: true } });
+      await tx.tasks.deleteMany({ where: { id: taskId } });
+      return data?.file_path ?? null;
+    });
+  } catch (error) {
+    return dbError(error, "Tugas belum bisa dihapus.");
+  }
+  await removeFile("materi", path);
   redirect(`/guru/kelas/${taId}/minggu`);
 }
 
@@ -279,12 +324,11 @@ export async function gradeSubmission(submissionId: string, _prev: ActionState, 
   const raw = text(formData, "score").replace(",", ".");
   const score = raw === "" ? null : Number(raw);
   if (score !== null && (!Number.isFinite(score) || score < 0 || score > 100)) return fail("Nilai harus 0 sampai 100.");
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("submissions")
-    .update({ score, feedback: text(formData, "feedback") || null })
-    .eq("id", submissionId);
-  if (error) return dbError(error, "Nilai belum tersimpan.");
+  try {
+    await db((tx) => tx.submissions.updateMany({ where: { id: submissionId }, data: { score, feedback: text(formData, "feedback") || null } }));
+  } catch (error) {
+    return dbError(error, "Nilai belum tersimpan.");
+  }
   refresh();
   return ok(score === null ? "Nilai dikosongkan." : "Nilai tersimpan. Jawaban siswa kini terkunci.");
 }
@@ -312,22 +356,26 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
     shuffle_questions: formData.get("shuffle_questions") === "1",
     shuffle_options: formData.get("shuffle_options") === "1",
   };
-  const supabase = await createClient();
   if (quizId) {
-    const { error } = await supabase.from("quizzes").update(values).eq("id", quizId);
-    if (error) return dbError(error, "Pengaturan kuis belum tersimpan.");
+    try {
+      await db((tx) => tx.quizzes.updateMany({ where: { id: quizId }, data: values }));
+    } catch (error) {
+      return dbError(error, "Pengaturan kuis belum tersimpan.");
+    }
     refresh();
     return ok("Pengaturan kuis tersimpan.");
   }
-  const { data, error } = await supabase.from("quizzes").insert({ ...values, ta_id: taId }).select("id").single();
-  if (error) return dbError(error, "Kuis belum bisa dibuat.");
-  redirect(`/guru/kelas/${taId}/kuis/${data.id}`);
+  let newId: string;
+  try {
+    newId = (await db((tx) => tx.quizzes.create({ data: { ...values, ta_id: taId }, select: { id: true } }))).id;
+  } catch (error) {
+    return dbError(error, "Kuis belum bisa dibuat.");
+  }
+  redirect(`/guru/kelas/${taId}/kuis/${newId}`);
 }
 
 async function quizHasAttempts(quizId: string) {
-  const supabase = await createClient();
-  const { count } = await supabase.from("quiz_attempts").select("id", { count: "exact", head: true }).eq("quiz_id", quizId);
-  return Boolean(count);
+  return Boolean(await db((tx) => tx.quiz_attempts.count({ where: { quiz_id: quizId } })));
 }
 
 export async function addQuestion(quizId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -357,24 +405,16 @@ export async function addQuestion(quizId: string, _prev: ActionState, formData: 
     correct = filled.findIndex((o) => o.i === picked.i);
   }
 
-  const supabase = await createClient();
-  const { data: last } = await supabase
-    .from("quiz_questions")
-    .select("position")
-    .eq("quiz_id", quizId)
-    .order("position", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const { error } = await supabase.from("quiz_questions").insert({
-    quiz_id: quizId,
-    type,
-    prompt,
-    options,
-    correct_index: correct,
-    points,
-    position: (last?.position ?? 0) + 1,
-  });
-  if (error) return dbError(error, "Soal belum tersimpan.");
+  try {
+    await db(async (tx) => {
+      const [last] = await tx.quiz_questions.findMany({ where: { quiz_id: quizId }, select: { position: true }, orderBy: { position: "desc" }, take: 1 });
+      await tx.quiz_questions.createMany({
+        data: [{ quiz_id: quizId, type, prompt, options: options ?? Prisma.DbNull, correct_index: correct, points, position: (last?.position ?? 0) + 1 }],
+      });
+    });
+  } catch (error) {
+    return dbError(error, "Soal belum tersimpan.");
+  }
   refresh();
   return ok("Soal ditambahkan.");
 }
@@ -382,22 +422,26 @@ export async function addQuestion(quizId: string, _prev: ActionState, formData: 
 export async function deleteQuestion(quizId: string, questionId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
   if (await quizHasAttempts(quizId)) return fail("Soal tidak bisa dihapus karena sudah ada siswa yang mengerjakan.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("quiz_questions").delete().eq("id", questionId).eq("quiz_id", quizId);
-  if (error) return dbError(error, "Soal belum bisa dihapus.");
+  try {
+    await db((tx) => tx.quiz_questions.deleteMany({ where: { id: questionId, quiz_id: quizId } }));
+  } catch (error) {
+    return dbError(error, "Soal belum bisa dihapus.");
+  }
   refresh();
   return ok("Soal dihapus.");
 }
 
 export async function setQuizPublished(quizId: string, published: boolean, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
   if (published) {
-    const { count } = await supabase.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", quizId);
+    const count = await db((tx) => tx.quiz_questions.count({ where: { quiz_id: quizId } }));
     if (!count) return fail("Tambahkan minimal satu soal sebelum kuis diterbitkan.");
   }
-  const { error } = await supabase.from("quizzes").update({ is_published: published }).eq("id", quizId);
-  if (error) return dbError(error, "Status kuis belum bisa diubah.");
+  try {
+    await db((tx) => tx.quizzes.updateMany({ where: { id: quizId }, data: { is_published: published } }));
+  } catch (error) {
+    return dbError(error, "Status kuis belum bisa diubah.");
+  }
   refresh();
   return ok(published ? "Kuis diterbitkan. Siswa sudah bisa melihatnya." : "Kuis disembunyikan dari siswa.");
 }
@@ -405,9 +449,11 @@ export async function setQuizPublished(quizId: string, published: boolean, _prev
 export async function deleteQuiz(taId: string, quizId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
   if (await quizHasAttempts(quizId)) return fail("Kuis yang sudah dikerjakan siswa tidak bisa dihapus. Sembunyikan saja.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("quizzes").delete().eq("id", quizId);
-  if (error) return dbError(error, "Kuis belum bisa dihapus.");
+  try {
+    await db((tx) => tx.quizzes.deleteMany({ where: { id: quizId } }));
+  } catch (error) {
+    return dbError(error, "Kuis belum bisa dihapus.");
+  }
   redirect(`/guru/kelas/${taId}/minggu`);
 }
 
@@ -415,9 +461,11 @@ export async function gradeEssay(attemptId: string, questionId: string, _prev: A
   await requireRole("guru");
   const score = Number(text(formData, "score").replace(",", "."));
   if (!Number.isFinite(score)) return fail("Isi nilai berupa angka.");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("grade_essay", { p_attempt: attemptId, p_question: questionId, p_score: score });
-  if (error) return dbError(error, "Nilai esai belum tersimpan.");
+  try {
+    await db((tx) => tx.$executeRaw`select public.grade_essay(${attemptId}::uuid, ${questionId}::uuid, ${score}::numeric)`);
+  } catch (error) {
+    return dbError(error, "Nilai esai belum tersimpan.");
+  }
   refresh();
   return ok("Nilai esai tersimpan.");
 }
@@ -429,21 +477,20 @@ export async function createMeeting(taId: string, _prev: ActionState, formData: 
   await requireRole("guru");
   const date = text(formData, "meeting_date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Pilih tanggal pertemuan.");
-  const supabase = await createClient();
-  const { data: last } = await supabase
-    .from("meetings")
-    .select("number")
-    .eq("ta_id", taId)
-    .order("number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const { data, error } = await supabase
-    .from("meetings")
-    .insert({ ta_id: taId, number: (last?.number ?? 0) + 1, meeting_date: date, topic: text(formData, "topic") || null })
-    .select("id")
-    .single();
-  if (error) return dbError(error, "Pertemuan belum bisa dibuat.");
-  redirect(`/guru/kelas/${taId}/presensi/${data.id}`);
+  let newId: string;
+  try {
+    newId = await db(async (tx) => {
+      const [last] = await tx.meetings.findMany({ where: { ta_id: taId }, select: { number: true }, orderBy: { number: "desc" }, take: 1 });
+      const row = await tx.meetings.create({
+        data: { ta_id: taId, number: (last?.number ?? 0) + 1, meeting_date: toDbDate(date), topic: text(formData, "topic") || null },
+        select: { id: true },
+      });
+      return row.id;
+    });
+  } catch (error) {
+    return dbError(error, "Pertemuan belum bisa dibuat.");
+  }
+  redirect(`/guru/kelas/${taId}/presensi/${newId}`);
 }
 
 const STATUSES: AttendanceStatus[] = ["hadir", "sakit", "izin", "alpa"];
@@ -458,22 +505,33 @@ export async function saveAttendance(meetingId: string, _prev: ActionState, form
     rows.push({ meeting_id: meetingId, student_id: studentId, status: value as AttendanceStatus, note: text(formData, `note_${studentId}`) || null });
   }
   if (rows.length === 0) return fail("Belum ada status yang dipilih.");
-  const supabase = await createClient();
   const topic = formData.get("topic");
-  if (typeof topic === "string") {
-    await supabase.from("meetings").update({ topic: topic.trim() || null }).eq("id", meetingId);
+  try {
+    await db(async (tx) => {
+      if (typeof topic === "string") {
+        await tx.meetings.updateMany({ where: { id: meetingId }, data: { topic: topic.trim() || null } });
+      }
+      await tx.$executeRaw`
+        insert into public.attendance (meeting_id, student_id, status, note)
+        select r.meeting_id, r.student_id, r.status, r.note
+        from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          as r (meeting_id uuid, student_id uuid, status public.attendance_status, note text)
+        on conflict (meeting_id, student_id) do update set status = excluded.status, note = excluded.note`;
+    });
+  } catch (error) {
+    return dbError(error, "Presensi belum tersimpan.");
   }
-  const { error } = await supabase.from("attendance").upsert(rows, { onConflict: "meeting_id,student_id" });
-  if (error) return dbError(error, "Presensi belum tersimpan.");
   refresh();
   return ok(`Presensi ${rows.length} siswa tersimpan.`);
 }
 
 export async function deleteMeeting(taId: string, meetingId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
-  const { error } = await supabase.from("meetings").delete().eq("id", meetingId);
-  if (error) return dbError(error, "Pertemuan belum bisa dihapus.");
+  try {
+    await db((tx) => tx.meetings.deleteMany({ where: { id: meetingId } }));
+  } catch (error) {
+    return dbError(error, "Pertemuan belum bisa dihapus.");
+  }
   redirect(`/guru/kelas/${taId}/presensi`);
 }
 
@@ -492,16 +550,19 @@ export async function saveWaliNotes(classId: string, _prev: ActionState, formDat
     if (catatan) notes.push({ student_id: studentId, catatan });
     else cleared.push(studentId);
   }
-  const supabase = await createClient();
-  if (notes.length) {
-    const { error } = await supabase
-      .from("catatan_wali")
-      .upsert(notes.map((n) => ({ ...n, class_id: classId })), { onConflict: "class_id,student_id" });
-    if (error) return dbError(error, "Catatan belum tersimpan.");
-  }
-  if (cleared.length) {
-    const { error } = await supabase.from("catatan_wali").delete().eq("class_id", classId).in("student_id", cleared);
-    if (error) return dbError(error, "Catatan belum tersimpan.");
+  try {
+    await db(async (tx) => {
+      if (notes.length) {
+        await tx.$executeRaw`
+          insert into public.catatan_wali (class_id, student_id, catatan)
+          select ${classId}::uuid, r.student_id, r.catatan
+          from jsonb_to_recordset(${JSON.stringify(notes)}::jsonb) as r (student_id uuid, catatan text)
+          on conflict (class_id, student_id) do update set catatan = excluded.catatan`;
+      }
+      if (cleared.length) await tx.catatan_wali.deleteMany({ where: { class_id: classId, student_id: { in: cleared } } });
+    });
+  } catch (error) {
+    return dbError(error, "Catatan belum tersimpan.");
   }
   refresh();
   return ok("Catatan wali kelas tersimpan.");
@@ -529,33 +590,42 @@ export async function saveHafalan(classId: string, entryId: string | null, _prev
   if (!(PREDIKAT as readonly string[]).includes(predikat)) return fail("Pilih predikat.", { predikat: "Pilih predikat." });
 
   const values = {
-    tanggal,
-    jenis,
+    tanggal: toDbDate(tanggal),
+    jenis: jenis as keyof typeof JENIS_HAFALAN,
     surah,
     ayat_mulai: ayatMulai,
     ayat_selesai: ayatSelesai,
     predikat,
     catatan: text(formData, "catatan").slice(0, 500) || null,
   };
-  const supabase = await createClient();
   if (entryId) {
-    const { data, error } = await supabase.from("hafalan").update(values).eq("id", entryId).eq("class_id", classId).select("id");
-    if (error) return dbError(error, "Catatan hafalan belum tersimpan.");
-    if (!data?.length) return fail("Hanya ustadz yang mencatat yang bisa mengubah entri ini.");
+    let changed = 0;
+    try {
+      changed = (await db((tx) => tx.hafalan.updateMany({ where: { id: entryId, class_id: classId }, data: values }))).count;
+    } catch (error) {
+      return dbError(error, "Catatan hafalan belum tersimpan.");
+    }
+    if (!changed) return fail("Hanya ustadz yang mencatat yang bisa mengubah entri ini.");
     redirect(`/guru/tahfiz/${classId}?tersimpan=1`);
   }
-  const { error } = await supabase.from("hafalan").insert({ ...values, class_id: classId, student_id: studentId });
-  if (error) return dbError(error, "Catatan hafalan belum tersimpan.");
+  try {
+    await db((tx) => tx.hafalan.createMany({ data: [{ ...values, class_id: classId, student_id: studentId }] }));
+  } catch (error) {
+    return dbError(error, "Catatan hafalan belum tersimpan.");
+  }
   refresh();
   return ok("Setoran tercatat.");
 }
 
 export async function deleteHafalan(classId: string, entryId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("guru");
-  const supabase = await createClient();
-  const { data, error } = await supabase.from("hafalan").delete().eq("id", entryId).eq("class_id", classId).select("id");
-  if (error) return dbError(error, "Catatan belum bisa dihapus.");
-  if (!data?.length) return fail("Hanya ustadz yang mencatat yang bisa menghapus entri ini.");
+  let removed = 0;
+  try {
+    removed = (await db((tx) => tx.hafalan.deleteMany({ where: { id: entryId, class_id: classId } }))).count;
+  } catch (error) {
+    return dbError(error, "Catatan belum bisa dihapus.");
+  }
+  if (!removed) return fail("Hanya ustadz yang mencatat yang bisa menghapus entri ini.");
   refresh();
   return ok("Catatan dihapus.");
 }

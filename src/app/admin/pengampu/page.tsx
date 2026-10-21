@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { CaretDown, ChalkboardTeacher } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
@@ -37,20 +36,20 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
     );
   }
 
-  const supabase = await createClient();
-  const [{ data: classes }, { data: subjects }, { data: teachers }, { data: assignments }] = await Promise.all([
-    supabase.from("classes").select("id, nama, tingkat").eq("semester_id", semester.id).is("deleted_at", null).order("nama"),
-    supabase.from("subjects").select("id, nama").is("deleted_at", null).order("nama"),
-    supabase.from("profiles").select("id, full_name").eq("role", "guru").eq("is_active", true).is("deleted_at", null).order("full_name"),
-    supabase
-      .from("teaching_assignments")
-      .select("id, class_id, teacher_id, subject:subjects!inner(id, nama, color), classes!inner(semester_id)")
-      .eq("classes.semester_id", semester.id)
-      .is("deleted_at", null),
-  ]);
+  const [classes, subjects, teachers, assignments] = await db((tx) =>
+    Promise.all([
+      tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true, tingkat: true }, orderBy: { nama: "asc" } }),
+      tx.subjects.findMany({ where: { deleted_at: null }, select: { id: true, nama: true }, orderBy: { nama: "asc" } }),
+      tx.profiles.findMany({ where: { role: "guru", is_active: true, deleted_at: null }, select: { id: true, full_name: true }, orderBy: { full_name: "asc" } }),
+      tx.teaching_assignments.findMany({
+        where: { deleted_at: null, subjects: {}, classes: { semester_id: semester.id } },
+        select: { id: true, class_id: true, teacher_id: true, subjects: { select: { id: true, nama: true, color: true } } },
+      }),
+    ]),
+  );
 
-  const rows = (assignments ?? []) as unknown as Assignment[];
-  const teacherOptions = teachers ?? [];
+  const rows: Assignment[] = assignments.map(({ subjects: subject, ...a }) => ({ ...a, subject }));
+  const teacherOptions = teachers;
   const teacherName = new Map(teacherOptions.map((t) => [t.id, t.full_name]));
   const selectedClass = typeof params.kelas === "string" ? params.kelas : "";
   const classList = classes ?? [];

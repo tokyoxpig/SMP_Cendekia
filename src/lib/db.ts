@@ -4,6 +4,9 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { serialize, type Plain } from "@/lib/db/serialize";
 
+// Pembantu SQL mentah (Prisma.sql, Prisma.raw, Prisma.join) untuk view dan RPC
+export { Prisma } from "@/generated/prisma/client";
+
 // Satu-satunya pintu ke database (TR-01, TR-04). Aplikasi tidak pernah membaca
 // atau menulis data sebagai pemilik tabel: setiap transaksi pindah ke role
 // authenticated (tanpa BYPASSRLS) dan mengisi app.user_id, sehingga RLS selalu

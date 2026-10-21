@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Exam } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { EmptyState, Sheet } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -14,20 +13,20 @@ export const metadata: Metadata = { title: "Kuis" };
 export default async function TeacherQuizzesPage({ params }: PageProps<"/guru/kelas/[taId]/kuis">) {
   await requireRole("guru");
   const { taId } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("quizzes")
-    .select("id, title, duration_minutes, opens_at, closes_at, is_published, created_at")
-    .eq("ta_id", taId)
-    .order("created_at", { ascending: false });
-  const quizzes = (data ?? []) as Quiz[];
-  const ids = quizzes.map((q) => q.id);
-  const [{ data: questions }, { data: attempts }] = ids.length
-    ? await Promise.all([
-        supabase.from("quiz_questions").select("quiz_id").in("quiz_id", ids),
-        supabase.from("quiz_attempts").select("quiz_id, submitted_at, is_final").in("quiz_id", ids),
-      ])
-    : [{ data: [] as { quiz_id: string }[] }, { data: [] as { quiz_id: string; submitted_at: string | null; is_final: boolean }[] }];
+  const { list, questions, attempts } = await db(async (tx) => {
+    const list = await tx.quizzes.findMany({
+      where: { ta_id: taId },
+      select: { id: true, title: true, duration_minutes: true, opens_at: true, closes_at: true, is_published: true, created_at: true },
+      orderBy: { created_at: "desc" },
+    });
+    const ids = list.map((q) => q.id);
+    const [questions, attempts] = await Promise.all([
+      tx.quiz_questions.findMany({ where: { quiz_id: { in: ids } }, select: { quiz_id: true } }),
+      tx.quiz_attempts.findMany({ where: { quiz_id: { in: ids } }, select: { quiz_id: true, submitted_at: true, is_final: true } }),
+    ]);
+    return { list, questions, attempts };
+  });
+  const quizzes = list as Quiz[];
 
   return (
     <section>

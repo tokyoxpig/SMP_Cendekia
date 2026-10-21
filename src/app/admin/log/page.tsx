@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { ClockCounterClockwise } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { EmptyState, PageHeader, Sheet } from "@/components/ui/misc";
 import { Select } from "@/components/ui/field";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { namesById } from "@/lib/data/queries";
 import { AUDIT_ACTION_LABEL, AUDIT_TABLE_LABEL } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/format";
 import { isRole, ROLE_LABEL } from "@/lib/roles";
@@ -49,23 +49,20 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/l
   const table = typeof params.tabel === "string" && params.tabel in AUDIT_TABLE_LABEL ? params.tabel : "";
   const page = Math.max(1, Number(params.hal) || 1);
 
-  const supabase = await createClient();
-  let query = supabase
-    .from("audit_logs")
-    .select("id, table_name, record_id, action, old_data, new_data, actor_id, actor_role, created_at")
-    .order("created_at", { ascending: false })
-    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  if (table) query = query.eq("table_name", table);
-  const { data } = await query;
-  const all = (data ?? []) as Log[];
+  const all = (await db((tx) =>
+    tx.audit_logs.findMany({
+      where: table ? { table_name: table } : {},
+      select: { id: true, table_name: true, record_id: true, action: true, old_data: true, new_data: true, actor_id: true, actor_role: true, created_at: true },
+      orderBy: { created_at: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE + 1,
+    }),
+  )) as unknown as Log[];
   const logs = all.slice(0, PAGE_SIZE);
   const hasNext = all.length > PAGE_SIZE;
 
   const actorIds = [...new Set(logs.map((l) => l.actor_id).filter(Boolean))] as string[];
-  const { data: actors } = actorIds.length
-    ? await supabase.from("people").select("id, full_name").in("id", actorIds)
-    : { data: [] as { id: string; full_name: string }[] };
-  const actorName = new Map((actors ?? []).map((a) => [a.id, a.full_name]));
+  const actorName = await namesById(actorIds);
 
   const pageHref = (p: number) => {
     const sp = new URLSearchParams();

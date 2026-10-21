@@ -3,12 +3,13 @@
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { requireRole, requireSuperAdmin, type Viewer } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { db, requireRole, requireSuperAdmin, type Viewer } from "@/lib/auth/dal";
+import { toDbDate } from "@/lib/db/serialize";
+import { pgErrorOf } from "@/lib/db/errors";
 import { dbError, fail, ok, okWith, type ActionState } from "@/lib/action-state";
-import { USERNAME_PATTERN, normalizeUsername, usernameToEmail } from "@/lib/auth/username";
+import { USERNAME_PATTERN, normalizeUsername } from "@/lib/auth/username";
 import { generatePassword } from "@/lib/auth/password";
+import { hashPassword } from "@/lib/auth/hash";
 import { normalizeWa } from "@/lib/phone";
 import { ROLES, ROLE_LABEL, type Role } from "@/lib/roles";
 import { renderAccountListPdf } from "@/lib/pdf/account-list";
@@ -16,10 +17,9 @@ import type { AccountList, NewAccount } from "@/lib/account-list";
 import { SUBJECT_COLORS } from "@/lib/types";
 
 // Semua aksi di file ini hanya untuk Admin Sekolah (TR-02).
-// Penulisan data memakai sesi admin (bukan kunci rahasia) agar RLS berlaku
-// dan log audit mencatat siapa yang mengubah. Kunci rahasia hanya untuk Supabase Auth.
-
-const BAN_FOREVER = "876000h"; // ±100 tahun
+// Penulisan data memakai sesi admin (db()) agar RLS berlaku dan log audit
+// mencatat siapa yang mengubah. Kata sandi disimpan sebagai hash lewat
+// private.set_password(), yang juga memeriksa hak Admin/Super Admin.
 
 function text(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -32,13 +32,11 @@ function optional(formData: FormData, key: string) {
 }
 
 // Akun ber-peran admin hanya boleh diubah Super Admin (US-16, R-05).
-// RLS juga menolaknya; pemeriksaan ini memberi pesan yang jelas dan menjaga
-// panggilan Supabase Auth (kunci rahasia) yang tidak melewati RLS.
+// RLS juga menolaknya; pemeriksaan ini memberi pesan yang jelas.
 const ONLY_SUPER = "Akun Admin hanya bisa dikelola Super Admin.";
 async function guardAdminTarget(viewer: Viewer, userId: string) {
   if (viewer.isSuperAdmin || userId === viewer.id) return null;
-  const supabase = await createClient();
-  const { data } = await supabase.from("profiles").select("role").eq("id", userId).maybeSingle();
+  const [data] = await db((tx) => tx.profiles.findMany({ where: { id: userId }, select: { role: true } }));
   return data?.role === "admin" ? fail(ONLY_SUPER) : null;
 }
 
@@ -58,35 +56,38 @@ const userSchema = z.object({
 
 type NewUser = z.infer<typeof userSchema>;
 
-async function createAccount(input: NewUser) {
-  const admin = createAdminClient();
-  const { data, error } = await admin.auth.admin.createUser({
-    email: usernameToEmail(input.username),
-    password: input.password,
-    email_confirm: true,
-    app_metadata: { role: input.role },
-    user_metadata: { full_name: input.full_name },
-  });
-  if (error || !data.user) {
-    const taken = /already|exists|registered/i.test(error?.message ?? "");
-    return { error: taken ? `Username "${input.username}" sudah dipakai.` : "Akun belum bisa dibuat. Coba lagi." };
+// Profil dan hash kata sandi dibuat dalam satu transaksi: bila salah satu gagal,
+// keduanya batal. Hash dibuat di luar transaksi agar transaksi tetap singkat.
+async function createAccount(input: NewUser): Promise<{ id: string } | { error: string }> {
+  const hash = await hashPassword(input.password);
+  try {
+    const id = await db(async (tx) => {
+      const row = await tx.profiles.create({
+        data: {
+          role: input.role,
+          username: input.username,
+          full_name: input.full_name,
+          nomor_induk: input.nomor_induk,
+          gender: input.gender,
+          phone: input.phone,
+        },
+        select: { id: true },
+      });
+      await tx.$queryRaw`select private.set_password(${row.id}::uuid, ${hash})`;
+      return row.id;
+    });
+    return { id };
+  } catch (e) {
+    const error = pgErrorOf(e);
+    if (error?.code === "23505") return { error: `Username "${input.username}" sudah dipakai.` };
+    if (error?.code === "P0001" && error.message) return { error: error.message };
+    return { error: "Akun belum bisa dibuat. Coba lagi." };
   }
+}
 
-  const supabase = await createClient();
-  const { error: profileError } = await supabase.from("profiles").insert({
-    id: data.user.id,
-    role: input.role,
-    username: input.username,
-    full_name: input.full_name,
-    nomor_induk: input.nomor_induk,
-    gender: input.gender,
-    phone: input.phone,
-  });
-  if (profileError) {
-    await admin.auth.admin.deleteUser(data.user.id);
-    return { error: profileError.code === "23505" ? `Username "${input.username}" sudah dipakai.` : "Profil belum bisa disimpan." };
-  }
-  return { id: data.user.id };
+// Event aplikasi di log aktivitas (R-28). Rincian tidak pernah memuat kata sandi.
+async function logEvent(entity: string, record: string | null, data: Record<string, unknown>) {
+  await db((tx) => tx.$executeRaw`select public.log_event(${entity}, ${record}, ${JSON.stringify(data)}::jsonb)`);
 }
 
 // Daftar akun baru (R-03): PDF dibuat di server dan dikirim sekali bersama respons,
@@ -99,11 +100,10 @@ async function accountList(accounts: NewAccount[], judul: string, sumber: string
     } catch {
       pdf = null; // daftar tetap tampil di layar walau PDF gagal dibuat
     }
-    const supabase = await createClient();
-    await supabase.rpc("log_event", {
-      p_entity: "daftar_akun",
-      p_record: accounts.length === 1 ? accounts[0].id : null,
-      p_data: { sumber, jumlah: accounts.length, username: accounts.slice(0, 20).map((a) => a.username).join(", ") },
+    await logEvent("daftar_akun", accounts.length === 1 ? accounts[0].id : null, {
+      sumber,
+      jumlah: accounts.length,
+      username: accounts.slice(0, 20).map((a) => a.username).join(", "),
     });
   }
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
@@ -133,13 +133,16 @@ export async function createUser(_prev: ActionState<AccountList>, formData: Form
   let keterangan = ROLE_LABEL[parsed.data.role];
   const classId = optional(formData, "class_id");
   if (parsed.data.role === "siswa" && classId) {
-    const supabase = await createClient();
-    const [{ error }, { data: kelas }] = await Promise.all([
-      supabase.from("class_students").insert({ class_id: classId, student_id: result.id }),
-      supabase.from("classes").select("nama").eq("id", classId).maybeSingle(),
-    ]);
-    if (error) catatan.push("Siswa belum masuk kelas. Atur kelasnya di halaman data pengguna.");
-    else if (kelas) keterangan = `Kelas ${kelas.nama}`;
+    try {
+      const kelas = await db(async (tx) => {
+        await tx.class_students.createMany({ data: [{ class_id: classId, student_id: result.id }] });
+        const [k] = await tx.classes.findMany({ where: { id: classId }, select: { nama: true } });
+        return k;
+      });
+      if (kelas) keterangan = `Kelas ${kelas.nama}`;
+    } catch {
+      catatan.push("Siswa belum masuk kelas. Atur kelasnya di halaman data pengguna.");
+    }
   }
   refresh();
   const account = { id: result.id, nama: parsed.data.full_name, username: parsed.data.username, kataSandi: password, keterangan };
@@ -153,17 +156,21 @@ export async function updateProfile(userId: string, _prev: ActionState, formData
   const fullName = text(formData, "full_name");
   if (!fullName) return fail("Nama wajib diisi.");
   const gender = optional(formData, "gender");
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("profiles")
-    .update({
-      full_name: fullName,
-      nomor_induk: optional(formData, "nomor_induk"),
-      gender: gender === "L" || gender === "P" ? gender : null,
-      phone: optional(formData, "phone"),
-    })
-    .eq("id", userId);
-  if (error) return dbError(error, "Perubahan belum tersimpan.");
+  try {
+    await db((tx) =>
+      tx.profiles.updateMany({
+        where: { id: userId },
+        data: {
+          full_name: fullName,
+          nomor_induk: optional(formData, "nomor_induk"),
+          gender: gender === "L" || gender === "P" ? gender : null,
+          phone: optional(formData, "phone"),
+        },
+      }),
+    );
+  } catch (error) {
+    return dbError(error, "Perubahan belum tersimpan.");
+  }
   refresh();
   return ok("Data pengguna tersimpan.");
 }
@@ -173,11 +180,12 @@ export async function setUserActive(userId: string, active: boolean, _prev: Acti
   if (userId === viewer.id && !active) return fail("Kamu tidak bisa menonaktifkan akunmu sendiri.");
   const denied = await guardAdminTarget(viewer, userId);
   if (denied) return denied;
-  const supabase = await createClient();
-  const { error } = await supabase.from("profiles").update({ is_active: active }).eq("id", userId);
-  if (error) return dbError(error, "Status akun belum bisa diubah.");
-  // Blokir juga di Supabase Auth agar sesi lama tidak bisa diperpanjang
-  await createAdminClient().auth.admin.updateUserById(userId, { ban_duration: active ? "none" : BAN_FOREVER });
+  // Sesi yang sedang berjalan ikut ditolak pada permintaan berikutnya (dal.ts)
+  try {
+    await db((tx) => tx.profiles.updateMany({ where: { id: userId }, data: { is_active: active } }));
+  } catch (error) {
+    return dbError(error, "Status akun belum bisa diubah.");
+  }
   refresh();
   return ok(active ? "Akun diaktifkan kembali." : "Akun dinonaktifkan. Pengguna tidak bisa masuk lagi.");
 }
@@ -188,13 +196,11 @@ export async function softDeleteUser(userId: string, _prev: ActionState): Promis
   if (userId === viewer.id) return fail("Kamu tidak bisa menghapus akunmu sendiri.");
   const denied = await guardAdminTarget(viewer, userId);
   if (denied) return denied;
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("profiles")
-    .update({ is_active: false, deleted_at: new Date().toISOString() })
-    .eq("id", userId);
-  if (error) return dbError(error, "Pengguna belum bisa dihapus.");
-  await createAdminClient().auth.admin.updateUserById(userId, { ban_duration: BAN_FOREVER });
+  try {
+    await db((tx) => tx.profiles.updateMany({ where: { id: userId }, data: { is_active: false, deleted_at: new Date() } }));
+  } catch (error) {
+    return dbError(error, "Pengguna belum bisa dihapus.");
+  }
   redirect("/admin/pengguna?dihapus=1");
 }
 
@@ -203,36 +209,35 @@ export async function softDeleteUser(userId: string, _prev: ActionState): Promis
 export async function resetPassword(userId: string, _prev: ActionState): Promise<ActionState> {
   const viewer = await requireRole("admin");
   if (userId === viewer.id) return fail("Ganti kata sandimu sendiri lewat menu Akun.");
-  const supabase = await createClient();
-  const { data: target } = await supabase.from("profiles").select("role, username").eq("id", userId).maybeSingle();
+  const [target] = await db((tx) => tx.profiles.findMany({ where: { id: userId }, select: { role: true, username: true } }));
   if (!target) return fail("Pengguna tidak ditemukan.");
   if (target.role === "admin") return fail(viewer.isSuperAdmin ? "Reset kata sandi Admin lewat menu Akun Admin." : ONLY_SUPER);
   const password = generatePassword();
-  const { error } = await createAdminClient().auth.admin.updateUserById(userId, { password });
-  if (error) return fail("Kata sandi belum bisa direset.");
-  // Dicatat tanpa kata sandinya (R-28)
-  await supabase.rpc("log_event", { p_entity: "akun", p_record: userId, p_data: { aksi: "reset kata sandi", username: target.username } });
+  const hash = await hashPassword(password);
+  try {
+    // Reset dan catatannya satu transaksi; log tanpa kata sandi (R-28)
+    await db(async (tx) => {
+      await tx.$queryRaw`select private.set_password(${userId}::uuid, ${hash})`;
+      await tx.$executeRaw`select public.log_event('akun', ${userId}, ${JSON.stringify({ aksi: "reset kata sandi", username: target.username })}::jsonb)`;
+    });
+  } catch (error) {
+    return dbError(error, "Kata sandi belum bisa direset.");
+  }
   return ok(`Kata sandi baru untuk "${target.username}": ${password}. Catat sekarang; kata sandi ini tidak bisa dilihat lagi.`);
 }
 
 export async function setStudentClass(studentId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireRole("admin");
   const classId = optional(formData, "class_id");
-  const supabase = await createClient();
-  const { data: semester } = await supabase.from("semesters").select("id").eq("is_active", true).maybeSingle();
+  const [semester] = await db((tx) => tx.semesters.findMany({ where: { is_active: true }, select: { id: true } }));
   if (!semester) return fail("Belum ada semester aktif.");
-
-  const { data: current } = await supabase
-    .from("class_students")
-    .select("class_id, classes!inner(semester_id)")
-    .eq("student_id", studentId)
-    .eq("classes.semester_id", semester.id);
-  for (const row of current ?? []) {
-    await supabase.from("class_students").delete().eq("class_id", row.class_id).eq("student_id", studentId);
-  }
-  if (classId) {
-    const { error } = await supabase.from("class_students").insert({ class_id: classId, student_id: studentId });
-    if (error) return dbError(error, "Kelas belum bisa disimpan.");
+  try {
+    await db(async (tx) => {
+      await tx.class_students.deleteMany({ where: { student_id: studentId, classes: { semester_id: semester.id } } });
+      if (classId) await tx.class_students.createMany({ data: [{ class_id: classId, student_id: studentId }] });
+    });
+  } catch (error) {
+    return dbError(error, "Kelas belum bisa disimpan.");
   }
   refresh();
   return ok(classId ? "Kelas siswa tersimpan." : "Siswa dikeluarkan dari kelas.");
@@ -244,11 +249,17 @@ export async function saveGuardian(studentId: string, _prev: ActionState, formDa
   const wa = normalizeWa(text(formData, "wa_wali"));
   if ("error" in wa) return fail(wa.error, { wa_wali: wa.error });
   const nama = optional(formData, "nama_wali");
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("student_guardians")
-    .upsert({ student_id: studentId, nama_wali: nama, wa_wali: wa.value }, { onConflict: "student_id" });
-  if (error) return dbError(error, "Data wali belum tersimpan.");
+  try {
+    await db((tx) =>
+      tx.student_guardians.upsert({
+        where: { student_id: studentId },
+        create: { student_id: studentId, nama_wali: nama, wa_wali: wa.value },
+        update: { nama_wali: nama, wa_wali: wa.value },
+      }),
+    );
+  } catch (error) {
+    return dbError(error, "Data wali belum tersimpan.");
+  }
   refresh();
   return ok("Data wali tersimpan.");
 }
@@ -256,7 +267,7 @@ export async function saveGuardian(studentId: string, _prev: ActionState, formDa
 // -------------------------------------------------------------
 // Akun Admin, khusus Super Admin (US-16, R-05, R-06)
 // Kata sandi dibuat acak dan hanya tampil sekali di pesan ini;
-// tidak disimpan di mana pun selain hash Supabase Auth.
+// yang disimpan hanya hash-nya.
 // -------------------------------------------------------------
 export async function createAdminAccount(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireSuperAdmin();
@@ -282,14 +293,19 @@ export async function createAdminAccount(_prev: ActionState, formData: FormData)
 export async function resetAdminPassword(userId: string, _prev: ActionState): Promise<ActionState> {
   const viewer = await requireSuperAdmin();
   if (userId === viewer.id) return fail("Ganti kata sandimu sendiri lewat menu Akun.");
-  const supabase = await createClient();
-  const { data: target } = await supabase.from("profiles").select("role, username").eq("id", userId).maybeSingle();
+  const [target] = await db((tx) => tx.profiles.findMany({ where: { id: userId }, select: { role: true, username: true } }));
   if (target?.role !== "admin") return fail("Akun Admin tidak ditemukan.");
   const password = generatePassword();
-  const { error } = await createAdminClient().auth.admin.updateUserById(userId, { password });
-  if (error) return fail("Kata sandi belum bisa direset.");
-  // Dicatat tanpa kata sandinya (R-28)
-  await supabase.rpc("log_event", { p_entity: "akun_admin", p_record: userId, p_data: { aksi: "reset kata sandi", username: target.username } });
+  const hash = await hashPassword(password);
+  try {
+    // Dicatat tanpa kata sandinya (R-28)
+    await db(async (tx) => {
+      await tx.$queryRaw`select private.set_password(${userId}::uuid, ${hash})`;
+      await tx.$executeRaw`select public.log_event('akun_admin', ${userId}, ${JSON.stringify({ aksi: "reset kata sandi", username: target.username })}::jsonb)`;
+    });
+  } catch (error) {
+    return dbError(error, "Kata sandi belum bisa direset.");
+  }
   return ok(`Kata sandi baru untuk "${target.username}": ${password}. Catat sekarang; kata sandi ini tidak bisa dilihat lagi.`);
 }
 
@@ -319,12 +335,11 @@ export async function importStudents(_prev: ActionState<AccountList>, formData: 
     return fail('Baris pertama harus berisi judul kolom, minimal "nama" dan "username".');
   }
 
-  const supabase = await createClient();
-  const { data: semester } = await supabase.from("semesters").select("id").eq("is_active", true).maybeSingle();
-  const { data: classes } = semester
-    ? await supabase.from("classes").select("id, nama").eq("semester_id", semester.id).is("deleted_at", null)
-    : { data: [] as { id: string; nama: string }[] };
-  const classByName = new Map((classes ?? []).map((c) => [c.nama.toUpperCase(), c.id]));
+  const [semester] = await db((tx) => tx.semesters.findMany({ where: { is_active: true }, select: { id: true } }));
+  const classes = semester
+    ? await db((tx) => tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true } }))
+    : [];
+  const classByName = new Map(classes.map((c) => [c.nama.toUpperCase(), c.id]));
 
   const errors: string[] = [];
   const notes: string[] = [];
@@ -358,9 +373,12 @@ export async function importStudents(_prev: ActionState<AccountList>, formData: 
     if (className) {
       const classId = classByName.get(className);
       if (classId) {
-        const { error } = await supabase.from("class_students").insert({ class_id: classId, student_id: result.id });
-        if (error) notes.push(`Baris ${rowNo}: siswa dibuat, tetapi belum masuk kelas ${get("kelas")}.`);
-        else keterangan = `Kelas ${className}`;
+        try {
+          await db((tx) => tx.class_students.createMany({ data: [{ class_id: classId, student_id: result.id }] }));
+          keterangan = `Kelas ${className}`;
+        } catch {
+          notes.push(`Baris ${rowNo}: siswa dibuat, tetapi belum masuk kelas ${get("kelas")}.`);
+        }
       } else notes.push(`Baris ${rowNo}: kelas "${get("kelas")}" tidak ditemukan, siswa dibuat tanpa kelas.`);
     }
     accounts.push({ id: result.id, nama: parsed.data.full_name, username: parsed.data.username, kataSandi: parsed.data.password, keterangan });
@@ -383,23 +401,28 @@ export async function createSemester(_prev: ActionState, formData: FormData): Pr
   const periode = text(formData, "periode");
   if (!/^\d{4}\/\d{4}$/.test(tahun)) return fail("Tahun ajaran ditulis seperti 2026/2027.");
   if (periode !== "Ganjil" && periode !== "Genap") return fail("Pilih periode Ganjil atau Genap.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("semesters").insert({
-    tahun_ajaran: tahun,
-    periode,
-    starts_on: optional(formData, "starts_on"),
-    ends_on: optional(formData, "ends_on"),
-  });
-  if (error) return dbError(error, "Semester belum bisa dibuat.");
+  const startsOn = optional(formData, "starts_on");
+  const endsOn = optional(formData, "ends_on");
+  try {
+    await db((tx) =>
+      tx.semesters.createMany({
+        data: [{ tahun_ajaran: tahun, periode, starts_on: startsOn ? toDbDate(startsOn) : null, ends_on: endsOn ? toDbDate(endsOn) : null }],
+      }),
+    );
+  } catch (error) {
+    return dbError(error, "Semester belum bisa dibuat.");
+  }
   refresh();
   return ok(`Semester ${periode} ${tahun} dibuat. Aktifkan bila sudah siap dipakai.`);
 }
 
 export async function activateSemester(semesterId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("activate_semester", { p_semester: semesterId });
-  if (error) return dbError(error, "Semester belum bisa diaktifkan.");
+  try {
+    await db((tx) => tx.$executeRaw`select public.activate_semester(${semesterId}::uuid)`);
+  } catch (error) {
+    return dbError(error, "Semester belum bisa diaktifkan.");
+  }
   refresh();
   return ok("Semester aktif diganti. Guru dan siswa kini hanya melihat kelas di semester ini.");
 }
@@ -421,20 +444,24 @@ export async function saveSubject(subjectId: string | null, _prev: ActionState, 
     color: text(formData, "color") || "daun",
   });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Periksa kembali isian.");
-  const supabase = await createClient();
-  const { error } = subjectId
-    ? await supabase.from("subjects").update(parsed.data).eq("id", subjectId)
-    : await supabase.from("subjects").insert(parsed.data);
-  if (error) return dbError(error, "Mata pelajaran belum tersimpan.");
+  try {
+    await db((tx) =>
+      subjectId ? tx.subjects.updateMany({ where: { id: subjectId }, data: parsed.data }) : tx.subjects.createMany({ data: [parsed.data] }),
+    );
+  } catch (error) {
+    return dbError(error, "Mata pelajaran belum tersimpan.");
+  }
   refresh();
   return ok(subjectId ? "Mata pelajaran diperbarui." : `Mata pelajaran ${parsed.data.nama} ditambahkan.`);
 }
 
 export async function deleteSubject(subjectId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase.from("subjects").update({ deleted_at: new Date().toISOString() }).eq("id", subjectId);
-  if (error) return dbError(error, "Mata pelajaran belum bisa dihapus.");
+  try {
+    await db((tx) => tx.subjects.updateMany({ where: { id: subjectId }, data: { deleted_at: new Date() } }));
+  } catch (error) {
+    return dbError(error, "Mata pelajaran belum bisa dihapus.");
+  }
   refresh();
   return ok("Mata pelajaran dihapus dari daftar.");
 }
@@ -448,18 +475,23 @@ export async function saveClass(classId: string | null, _prev: ActionState, form
   const tingkat = Number(text(formData, "tingkat"));
   if (!/^(VII|VIII|IX)-[A-Z0-9]{1,3}$/.test(nama)) return fail("Nama kelas ditulis seperti VII-A, VIII-B, atau IX-C.");
   if (![7, 8, 9].includes(tingkat)) return fail("Pilih tingkat kelas.");
-  const supabase = await createClient();
   const values = { nama, tingkat, wali_kelas_id: optional(formData, "wali_kelas_id") };
   if (classId) {
-    const { error } = await supabase.from("classes").update(values).eq("id", classId);
-    if (error) return dbError(error, "Kelas belum tersimpan.");
+    try {
+      await db((tx) => tx.classes.updateMany({ where: { id: classId }, data: values }));
+    } catch (error) {
+      return dbError(error, "Kelas belum tersimpan.");
+    }
     refresh();
     return ok("Data kelas diperbarui.");
   }
-  const { data: semester } = await supabase.from("semesters").select("id").eq("is_active", true).maybeSingle();
+  const [semester] = await db((tx) => tx.semesters.findMany({ where: { is_active: true }, select: { id: true } }));
   if (!semester) return fail("Aktifkan semester terlebih dahulu di menu Semester.");
-  const { error } = await supabase.from("classes").insert({ ...values, semester_id: semester.id });
-  if (error) return dbError(error, "Kelas belum bisa dibuat.");
+  try {
+    await db((tx) => tx.classes.createMany({ data: [{ ...values, semester_id: semester.id }] }));
+  } catch (error) {
+    return dbError(error, "Kelas belum bisa dibuat.");
+  }
   // Tetap di halaman Kelas: admin ditanya apakah mau menambah kelas lagi
   refresh();
   return ok(`Kelas ${nama} ditambahkan.`);
@@ -467,9 +499,11 @@ export async function saveClass(classId: string | null, _prev: ActionState, form
 
 export async function deleteClass(classId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase.from("classes").update({ deleted_at: new Date().toISOString() }).eq("id", classId);
-  if (error) return dbError(error, "Kelas belum bisa dihapus.");
+  try {
+    await db((tx) => tx.classes.updateMany({ where: { id: classId }, data: { deleted_at: new Date() } }));
+  } catch (error) {
+    return dbError(error, "Kelas belum bisa dihapus.");
+  }
   redirect("/admin/kelas");
 }
 
@@ -477,18 +511,22 @@ export async function addStudentsToClass(classId: string, _prev: ActionState, fo
   await requireRole("admin");
   const ids = formData.getAll("student_id").map(String).filter(Boolean);
   if (ids.length === 0) return fail("Pilih minimal satu siswa.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("class_students").insert(ids.map((id) => ({ class_id: classId, student_id: id })));
-  if (error) return dbError(error, "Siswa belum bisa ditambahkan.");
+  try {
+    await db((tx) => tx.class_students.createMany({ data: ids.map((id) => ({ class_id: classId, student_id: id })) }));
+  } catch (error) {
+    return dbError(error, "Siswa belum bisa ditambahkan.");
+  }
   refresh();
   return ok(`${ids.length} siswa ditambahkan ke kelas.`);
 }
 
 export async function removeStudentFromClass(classId: string, studentId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase.from("class_students").delete().eq("class_id", classId).eq("student_id", studentId);
-  if (error) return dbError(error, "Siswa belum bisa dikeluarkan.");
+  try {
+    await db((tx) => tx.class_students.deleteMany({ where: { class_id: classId, student_id: studentId } }));
+  } catch (error) {
+    return dbError(error, "Siswa belum bisa dikeluarkan.");
+  }
   refresh();
   return ok("Siswa dikeluarkan dari kelas.");
 }
@@ -500,13 +538,12 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
   await requireRole("admin");
   const teacherId = text(formData, "teacher_id");
   if (!teacherId) return fail("Pilih guru pengampu.");
-  const supabase = await createClient();
   if (assignmentId) {
-    const { error } = await supabase
-      .from("teaching_assignments")
-      .update({ teacher_id: teacherId })
-      .eq("id", assignmentId);
-    if (error) return dbError(error, "Perubahan belum tersimpan.");
+    try {
+      await db((tx) => tx.teaching_assignments.updateMany({ where: { id: assignmentId }, data: { teacher_id: teacherId } }));
+    } catch (error) {
+      return dbError(error, "Perubahan belum tersimpan.");
+    }
     refresh();
     return ok("Pengampu diperbarui.");
   }
@@ -517,28 +554,27 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
   if (text(formData, "target") === "tingkat") {
     const tingkat = Number(text(formData, "tingkat"));
     if (![7, 8, 9].includes(tingkat)) return fail("Pilih tingkat kelas.");
-    const { data: semester } = await supabase.from("semesters").select("id").eq("is_active", true).maybeSingle();
+    const [semester] = await db((tx) => tx.semesters.findMany({ where: { is_active: true }, select: { id: true } }));
     if (!semester) return fail("Aktifkan semester terlebih dahulu.");
-    const { data: classes } = await supabase
-      .from("classes")
-      .select("id, nama")
-      .eq("semester_id", semester.id)
-      .eq("tingkat", tingkat)
-      .is("deleted_at", null);
-    if (!classes?.length) return fail("Belum ada kelas di tingkat ini.");
-    const { data: existing } = await supabase
-      .from("teaching_assignments")
-      .select("class_id")
-      .eq("subject_id", subjectId)
-      .is("deleted_at", null)
-      .in("class_id", classes.map((c) => c.id));
-    const taken = new Set((existing ?? []).map((e) => e.class_id));
+    const [classes, existing] = await db(async (tx) => {
+      const classes = await tx.classes.findMany({ where: { semester_id: semester.id, tingkat, deleted_at: null }, select: { id: true, nama: true } });
+      const existing = await tx.teaching_assignments.findMany({
+        where: { subject_id: subjectId, deleted_at: null, class_id: { in: classes.map((c) => c.id) } },
+        select: { class_id: true },
+      });
+      return [classes, existing] as const;
+    });
+    if (!classes.length) return fail("Belum ada kelas di tingkat ini.");
+    const taken = new Set(existing.map((e) => e.class_id));
     const targets = classes.filter((c) => !taken.has(c.id));
     if (targets.length) {
-      const { error } = await supabase
-        .from("teaching_assignments")
-        .insert(targets.map((c) => ({ class_id: c.id, subject_id: subjectId, teacher_id: teacherId })));
-      if (error) return dbError(error, "Pengampu belum bisa disimpan.");
+      try {
+        await db((tx) =>
+          tx.teaching_assignments.createMany({ data: targets.map((c) => ({ class_id: c.id, subject_id: subjectId, teacher_id: teacherId })) }),
+        );
+      } catch (error) {
+        return dbError(error, "Pengampu belum bisa disimpan.");
+      }
     }
     refresh();
     const skipped = classes.length - targets.length;
@@ -550,11 +586,10 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
 
   const classId = text(formData, "class_id");
   if (!classId) return fail("Pilih kelas.");
-  const { error } = await supabase
-    .from("teaching_assignments")
-    .insert({ class_id: classId, subject_id: subjectId, teacher_id: teacherId });
-  if (error) {
-    if (error.code === "23505") return fail("Mata pelajaran ini sudah punya guru pengampu di kelas tersebut.");
+  try {
+    await db((tx) => tx.teaching_assignments.createMany({ data: [{ class_id: classId, subject_id: subjectId, teacher_id: teacherId }] }));
+  } catch (error) {
+    if (pgErrorOf(error)?.code === "23505") return fail("Mata pelajaran ini sudah punya guru pengampu di kelas tersebut.");
     return dbError(error, "Pengampu belum bisa disimpan.");
   }
   refresh();
@@ -565,45 +600,40 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
 // Mata pelajaran yang sudah ada di kelas tujuan dilewati (tidak ditimpa).
 export async function duplicateAssignments(fromClassId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { data: from } = await supabase.from("classes").select("id, nama, tingkat, semester_id").eq("id", fromClassId).maybeSingle();
+  const [from] = await db((tx) => tx.classes.findMany({ where: { id: fromClassId }, select: { id: true, nama: true, tingkat: true, semester_id: true } }));
   if (!from) return fail("Kelas tidak ditemukan.");
-  const [{ data: source }, { data: siblings }] = await Promise.all([
-    supabase.from("teaching_assignments").select("subject_id, teacher_id").eq("class_id", fromClassId).is("deleted_at", null),
-    supabase
-      .from("classes")
-      .select("id")
-      .eq("semester_id", from.semester_id)
-      .eq("tingkat", from.tingkat)
-      .neq("id", fromClassId)
-      .is("deleted_at", null),
-  ]);
-  if (!source?.length) return fail(`Kelas ${from.nama} belum punya mata pelajaran untuk disalin.`);
-  if (!siblings?.length) return fail("Belum ada kelas lain di tingkat yang sama.");
-  const { data: existing } = await supabase
-    .from("teaching_assignments")
-    .select("class_id, subject_id")
-    .is("deleted_at", null)
-    .in("class_id", siblings.map((c) => c.id));
-  const taken = new Set((existing ?? []).map((e) => `${e.class_id}:${e.subject_id}`));
+  const [source, siblings] = await db((tx) =>
+    Promise.all([
+      tx.teaching_assignments.findMany({ where: { class_id: fromClassId, deleted_at: null }, select: { subject_id: true, teacher_id: true } }),
+      tx.classes.findMany({ where: { semester_id: from.semester_id, tingkat: from.tingkat, id: { not: fromClassId }, deleted_at: null }, select: { id: true } }),
+    ]),
+  );
+  if (!source.length) return fail(`Kelas ${from.nama} belum punya mata pelajaran untuk disalin.`);
+  if (!siblings.length) return fail("Belum ada kelas lain di tingkat yang sama.");
+  const existing = await db((tx) =>
+    tx.teaching_assignments.findMany({ where: { deleted_at: null, class_id: { in: siblings.map((c) => c.id) } }, select: { class_id: true, subject_id: true } }),
+  );
+  const taken = new Set(existing.map((e) => `${e.class_id}:${e.subject_id}`));
   const rows = siblings.flatMap((c) =>
     source.filter((s) => !taken.has(`${c.id}:${s.subject_id}`)).map((s) => ({ class_id: c.id, ...s })),
   );
   if (!rows.length) return ok("Semua kelas setingkat sudah punya mata pelajaran yang sama. Tidak ada yang disalin.");
-  const { error } = await supabase.from("teaching_assignments").insert(rows);
-  if (error) return dbError(error, "Pengampu belum bisa disalin.");
+  try {
+    await db((tx) => tx.teaching_assignments.createMany({ data: rows }));
+  } catch (error) {
+    return dbError(error, "Pengampu belum bisa disalin.");
+  }
   refresh();
   return ok(`${rows.length} pengampu disalin ke ${siblings.length} kelas setingkat.`);
 }
 
 export async function deleteAssignment(assignmentId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("teaching_assignments")
-    .update({ deleted_at: new Date().toISOString() })
-    .eq("id", assignmentId);
-  if (error) return dbError(error, "Pengampu belum bisa dihapus.");
+  try {
+    await db((tx) => tx.teaching_assignments.updateMany({ where: { id: assignmentId }, data: { deleted_at: new Date() } }));
+  } catch (error) {
+    return dbError(error, "Pengampu belum bisa dihapus.");
+  }
   refresh();
   return ok("Mata pelajaran dilepas dari kelas.");
 }
@@ -618,13 +648,16 @@ export async function copySemesterSetup(_prev: ActionState, formData: FormData):
   await requireRole("admin");
   const from = uuidOrNull(text(formData, "from_semester"));
   if (!from) return fail("Pilih semester sumber.");
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("copy_semester_setup", {
-    p_from: from,
-    p_with_students: formData.get("with_students") === "1",
-  });
-  if (error) return dbError(error, "Data semester belum bisa disalin.");
-  const r = data as { kelas: number; pengampu: number; siswa: number; dilewati: number };
+  type CopyResult = { kelas: number; pengampu: number; siswa: number; dilewati: number };
+  let r: CopyResult;
+  try {
+    const [row] = await db((tx) =>
+      tx.$queryRaw<{ r: CopyResult }[]>`select public.copy_semester_setup(${from}::uuid, ${formData.get("with_students") === "1"}) as r`,
+    );
+    r = row.r;
+  } catch (error) {
+    return dbError(error, "Data semester belum bisa disalin.");
+  }
   refresh();
   if (!r.kelas && !r.pengampu && !r.siswa) return ok("Tidak ada yang perlu disalin. Semua kelas dan pengampu sudah ada di semester aktif.");
   return ok(
@@ -643,15 +676,16 @@ export async function promoteClass(fromClassId: string, _prev: ActionState, form
   if (stay.length && !stayClass) return fail("Pilih kelas untuk siswa yang tidak naik.", { stay_class: "Wajib bila ada siswa yang tidak naik." });
   // "lulus": kelas akhir, siswa yang naik tidak dipindahkan ke kelas mana pun
   if (!to && text(formData, "to_class") !== "lulus") return fail("Pilih kelas tujuan, atau pilih Lulus untuk kelas akhir.");
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("promote_class", {
-    p_from: fromClassId,
-    p_to: to,
-    p_stay_class: stayClass,
-    p_stay: stay,
-  });
-  if (error) return dbError(error, "Kenaikan kelas belum bisa dijalankan.");
-  const r = data as { naik: number; tinggal: number; dilewati: number; lulus: number };
+  type PromoteResult = { naik: number; tinggal: number; dilewati: number; lulus: number };
+  let r: PromoteResult;
+  try {
+    const [row] = await db((tx) =>
+      tx.$queryRaw<{ r: PromoteResult }[]>`select public.promote_class(${fromClassId}::uuid, ${to}::uuid, ${stayClass}::uuid, ${stay}::uuid[]) as r`,
+    );
+    r = row.r;
+  } catch (error) {
+    return dbError(error, "Kenaikan kelas belum bisa dijalankan.");
+  }
   refresh();
   return ok(
     [
@@ -672,10 +706,10 @@ export async function assignUstadz(classId: string, _prev: ActionState, formData
   await requireRole("admin");
   const ustadzId = uuidOrNull(text(formData, "ustadz_id"));
   if (!ustadzId) return fail("Pilih guru yang ditugaskan.");
-  const supabase = await createClient();
-  const { error } = await supabase.from("tahfiz_assignments").insert({ class_id: classId, ustadz_id: ustadzId });
-  if (error) {
-    if (error.code === "23505") return fail("Guru ini sudah ditugaskan di kelas tersebut.");
+  try {
+    await db((tx) => tx.tahfiz_assignments.createMany({ data: [{ class_id: classId, ustadz_id: ustadzId }] }));
+  } catch (error) {
+    if (pgErrorOf(error)?.code === "23505") return fail("Guru ini sudah ditugaskan di kelas tersebut.");
     return dbError(error, "Penugasan belum tersimpan.");
   }
   refresh();
@@ -684,9 +718,11 @@ export async function assignUstadz(classId: string, _prev: ActionState, formData
 
 export async function removeUstadz(classId: string, ustadzId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { error } = await supabase.from("tahfiz_assignments").delete().eq("class_id", classId).eq("ustadz_id", ustadzId);
-  if (error) return dbError(error, "Penugasan belum bisa dilepas.");
+  try {
+    await db((tx) => tx.tahfiz_assignments.deleteMany({ where: { class_id: classId, ustadz_id: ustadzId } }));
+  } catch (error) {
+    return dbError(error, "Penugasan belum bisa dilepas.");
+  }
   refresh();
   return ok("Penugasan dilepas. Catatan hafalan yang sudah ada tetap tersimpan.");
 }

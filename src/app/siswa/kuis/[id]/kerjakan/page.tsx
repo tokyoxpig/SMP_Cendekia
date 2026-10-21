@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { QuizRunner, type PaperQuestion } from "@/components/quiz/quiz-runner";
 
 export const metadata: Metadata = { title: "Mengerjakan kuis" };
@@ -20,19 +19,18 @@ type Paper = {
 export default async function TakeQuizPage({ params }: PageProps<"/siswa/kuis/[id]/kerjakan">) {
   const viewer = await requireRole("siswa");
   const { id } = await params;
-  const supabase = await createClient();
-  const { data: attempt } = await supabase
-    .from("quiz_attempts")
-    .select("id")
-    .eq("quiz_id", id)
-    .eq("student_id", viewer.id)
-    .maybeSingle();
+  const [attempt] = await db((tx) => tx.quiz_attempts.findMany({ where: { quiz_id: id, student_id: viewer.id }, select: { id: true } }));
   if (!attempt) redirect(`/siswa/kuis/${id}`);
 
   // Lembar soal dari RPC: tanpa kunci jawaban, dan otomatis ditutup bila waktu habis
-  const { data, error } = await supabase.rpc("get_quiz_paper", { p_attempt: attempt.id });
-  const paper = data as Paper | null;
-  if (error || !paper || paper.submitted_at) redirect(`/siswa/kuis/${id}`);
+  let paper: Paper | null = null;
+  try {
+    const [row] = await db((tx) => tx.$queryRaw<{ p: Paper }[]>`select public.get_quiz_paper(${attempt.id}::uuid) as p`);
+    paper = row?.p ?? null;
+  } catch {
+    paper = null;
+  }
+  if (!paper || paper.submitted_at) redirect(`/siswa/kuis/${id}`);
 
   return (
     <QuizRunner

@@ -1,5 +1,5 @@
 import { ArrowSquareOut, DownloadSimple, LinkSimple } from "@phosphor-icons/react/dist/ssr";
-import { signedUrl } from "@/lib/data/queries";
+import { fileUrl } from "@/lib/storage";
 import { formatFileSize } from "@/lib/format";
 import { isViewableFile } from "@/lib/files";
 
@@ -24,8 +24,8 @@ export async function AttachmentLinks({
   const viewable = Boolean(path && isViewableFile(name ?? path));
   // URL unduh memaksa "simpan sebagai"; URL lihat tanpa itu agar PDF/gambar tampil di tab baru
   const [url, viewUrl] = await Promise.all([
-    signedUrl(bucket, path, name),
-    viewable ? signedUrl(bucket, path) : Promise.resolve(null),
+    fileUrl(bucket, path, { downloadName: name ?? undefined }),
+    viewable ? fileUrl(bucket, path) : Promise.resolve(null),
   ]);
   if (!url && !link) return null;
   const linkHost = link

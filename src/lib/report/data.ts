@@ -1,5 +1,6 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
+import { toDbDate } from "@/lib/db/serialize";
 import { getActiveSemester, getClassRoster } from "@/lib/data/queries";
 import { getActiveClass, getClassSubjects } from "@/lib/data/homeroom";
 import { emptyCount, type AttendanceCount } from "@/lib/attendance";
@@ -73,7 +74,6 @@ export async function getReportData(classId: string, studentIds: string[] | "sem
   const taIds = subjects.map((s) => s.taId);
   const mapelOf = new Map(subjects.map((s) => [s.taId, s.subject.nama]));
   const want = new Set(sections);
-  const supabase = await createClient();
   const from = wibDayStart(period.start);
   const to = wibDayEnd(period.end);
   const now = Date.now();
@@ -81,46 +81,52 @@ export async function getReportData(classId: string, studentIds: string[] | "sem
   // Presensi: pertemuan dalam periode
   const attendance = new Map<string, AttendanceCount>(); // `${student}:${ta}`
   if (want.has("presensi") && taIds.length) {
-    const { data: meetings } = await supabase
-      .from("meetings")
-      .select("id, ta_id")
-      .in("ta_id", taIds)
-      .gte("meeting_date", period.start)
-      .lte("meeting_date", period.end);
-    const meetingTa = new Map((meetings ?? []).map((m) => [m.id as string, m.ta_id as string]));
-    if (meetingTa.size) {
-      const { data: rows } = await supabase
-        .from("attendance")
-        .select("meeting_id, student_id, status")
-        .in("meeting_id", [...meetingTa.keys()])
-        .in("student_id", ids);
-      for (const r of (rows ?? []) as { meeting_id: string; student_id: string; status: AttendanceStatus }[]) {
-        const key = `${r.student_id}:${meetingTa.get(r.meeting_id)}`;
-        const c = attendance.get(key) ?? emptyCount();
-        c[r.status]++;
-        c.total++;
-        attendance.set(key, c);
-      }
+    const rows = await db((tx) =>
+      tx.attendance.findMany({
+        where: {
+          student_id: { in: ids },
+          meetings: { ta_id: { in: taIds }, meeting_date: { gte: toDbDate(period.start), lte: toDbDate(period.end) } },
+        },
+        select: { student_id: true, status: true, meetings: { select: { ta_id: true } } },
+      }),
+    );
+    for (const r of rows) {
+      const key = `${r.student_id}:${r.meetings.ta_id}`;
+      const c = attendance.get(key) ?? emptyCount();
+      c[r.status as AttendanceStatus]++;
+      c.total++;
+      attendance.set(key, c);
     }
   }
 
   // Tugas (tenggat dalam periode) dan kuis (tutup dalam periode)
   const items = new Map<string, ItemResult[]>();
   if (want.has("nilai") && taIds.length) {
-    const [{ data: tasks }, { data: quizzes }] = await Promise.all([
-      supabase.from("tasks").select("id, ta_id, title, due_at").in("ta_id", taIds).eq("is_published", true).gte("due_at", from).lte("due_at", to).order("due_at"),
-      supabase.from("quizzes").select("id, ta_id, title, closes_at").in("ta_id", taIds).eq("is_published", true).gte("closes_at", from).lte("closes_at", to).order("closes_at"),
-    ]);
-    const taskIds = (tasks ?? []).map((t) => t.id as string);
-    const quizIds = (quizzes ?? []).map((q) => q.id as string);
-    const [{ data: subs }, { data: attempts }] = await Promise.all([
-      taskIds.length
-        ? supabase.from("submissions").select("task_id, student_id, score, graded_at, is_late").in("task_id", taskIds).in("student_id", ids)
-        : Promise.resolve({ data: [] }),
-      quizIds.length
-        ? supabase.from("quiz_attempts").select("quiz_id, student_id, total_score, is_final, submitted_at").in("quiz_id", quizIds).in("student_id", ids)
-        : Promise.resolve({ data: [] }),
-    ]);
+    const { tasks, quizzes, subs, attempts } = await db(async (tx) => {
+      const [tasks, quizzes] = await Promise.all([
+        tx.tasks.findMany({
+          where: { ta_id: { in: taIds }, is_published: true, due_at: { gte: new Date(from), lte: new Date(to) } },
+          select: { id: true, ta_id: true, title: true, due_at: true },
+          orderBy: { due_at: "asc" },
+        }),
+        tx.quizzes.findMany({
+          where: { ta_id: { in: taIds }, is_published: true, closes_at: { gte: new Date(from), lte: new Date(to) } },
+          select: { id: true, ta_id: true, title: true, closes_at: true },
+          orderBy: { closes_at: "asc" },
+        }),
+      ]);
+      const [subs, attempts] = await Promise.all([
+        tx.submissions.findMany({
+          where: { task_id: { in: tasks.map((t) => t.id) }, student_id: { in: ids } },
+          select: { task_id: true, student_id: true, score: true, graded_at: true, is_late: true },
+        }),
+        tx.quiz_attempts.findMany({
+          where: { quiz_id: { in: quizzes.map((q) => q.id) }, student_id: { in: ids } },
+          select: { quiz_id: true, student_id: true, total_score: true, is_final: true, submitted_at: true },
+        }),
+      ]);
+      return { tasks, quizzes, subs, attempts };
+    });
     type Sub = { task_id: string; student_id: string; score: number | null; graded_at: string | null; is_late: boolean };
     type Att = { quiz_id: string; student_id: string; total_score: number | null; is_final: boolean; submitted_at: string | null };
     for (const s of students) {
@@ -152,8 +158,8 @@ export async function getReportData(classId: string, studentIds: string[] | "sem
 
   const notes = new Map<string, string>();
   if (want.has("catatan")) {
-    const { data } = await supabase.from("catatan_wali").select("student_id, catatan").eq("class_id", classId).in("student_id", ids);
-    for (const n of (data ?? []) as { student_id: string; catatan: string }[]) notes.set(n.student_id, n.catatan);
+    const data = await db((tx) => tx.catatan_wali.findMany({ where: { class_id: classId, student_id: { in: ids } }, select: { student_id: true, catatan: true } }));
+    for (const n of data) notes.set(n.student_id, n.catatan);
   }
 
   return {

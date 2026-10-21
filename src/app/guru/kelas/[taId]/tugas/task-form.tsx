@@ -19,7 +19,7 @@ export function TaskForm({
     <UploadForm
       action={saveTask.bind(null, taId, task?.id ?? null)}
       bucket="materi"
-      pathPrefix={taId}
+      targetId={taId}
       submitLabel={task ? "Simpan perubahan" : "Buat tugas"}
       footer={
         <ButtonLink href={task ? `/guru/kelas/${taId}/tugas/${task.id}` : `/guru/kelas/${taId}/minggu`} variant="polos">

@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ClipboardText } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getClassRoster, getCourse } from "@/lib/data/queries";
 import { EmptyState, Sheet, Stabilo } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
 import { describeDue, isUrgent } from "@/lib/format";
-import type { Task } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Tugas" };
 
@@ -16,15 +14,16 @@ export default async function TeacherTasksPage({ params }: PageProps<"/guru/kela
   await requireRole("guru");
   const { taId } = await params;
   const course = await getCourse(taId);
-  const supabase = await createClient();
-  const [{ data }, roster] = await Promise.all([
-    supabase.from("tasks").select("id, title, due_at, is_published, allow_late").eq("ta_id", taId).order("due_at", { ascending: false }),
-    getClassRoster(course.class.id),
-  ]);
-  const tasks = (data ?? []) as Task[];
-  const { data: subs } = tasks.length
-    ? await supabase.from("submissions").select("task_id, graded_at").in("task_id", tasks.map((t) => t.id))
-    : { data: [] as { task_id: string; graded_at: string | null }[] };
+  const roster = await getClassRoster(course.class.id);
+  const { tasks, subs } = await db(async (tx) => {
+    const tasks = await tx.tasks.findMany({
+      where: { ta_id: taId },
+      select: { id: true, title: true, due_at: true, is_published: true, allow_late: true },
+      orderBy: { due_at: "desc" },
+    });
+    const subs = await tx.submissions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) } }, select: { task_id: true, graded_at: true } });
+    return { tasks, subs };
+  });
   const now = new Date();
 
   return (

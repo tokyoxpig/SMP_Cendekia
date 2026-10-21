@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { logActivity } from "@/lib/data/activity";
 import { ALL_SUBMISSION_TYPES, describeTypes, fileKind, type SubmissionType } from "@/lib/submission-types";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
+import { removeFiles } from "@/lib/storage";
+import { pgErrorOf } from "@/lib/db/errors";
 import { dbError, fail, type ActionState } from "@/lib/action-state";
 import { readAttachment, type Attachment } from "@/lib/attachment";
 
@@ -12,22 +13,23 @@ import { readAttachment, type Attachment } from "@/lib/attachment";
 // Aturan tenggat & penguncian setelah dinilai dijaga juga oleh trigger database.
 export async function submitTask(taskId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await requireRole("siswa");
-  const supabase = await createClient();
-  const { data: existing } = await supabase
-    .from("submissions")
-    .select("id, file_path, file_name, file_size, link_url, graded_at")
-    .eq("task_id", taskId)
-    .eq("student_id", viewer.id)
-    .maybeSingle();
+  const [[existing], [task]] = await db((tx) =>
+    Promise.all([
+      tx.submissions.findMany({
+        where: { task_id: taskId, student_id: viewer.id },
+        select: { id: true, file_path: true, file_name: true, file_size: true, link_url: true, graded_at: true },
+      }),
+      tx.tasks.findMany({ where: { id: taskId }, select: { submission_types: true } }),
+    ]),
+  );
   if (existing?.graded_at) return fail("Tugas ini sudah dinilai, jawaban tidak bisa diganti lagi.");
 
-  const attachment = readAttachment(formData, `${taskId}/${viewer.id}`, existing as Attachment | null);
+  const attachment = await readAttachment(formData, "tugas", `${taskId}/${viewer.id}`, viewer.id, existing as Attachment | null);
   if ("error" in attachment) return fail(attachment.error);
   if (!attachment.value.file_path && !attachment.value.link_url) {
     return fail("Lampirkan berkas atau kirim tautan terlebih dahulu.");
   }
   // Format yang diterima diatur guru per tugas (database juga memeriksanya)
-  const { data: task } = await supabase.from("tasks").select("submission_types").eq("id", taskId).maybeSingle();
   const types = (task?.submission_types ?? ALL_SUBMISSION_TYPES) as SubmissionType[];
   const kind = attachment.value.file_path ? fileKind(attachment.value.file_name ?? attachment.value.file_path) : null;
   if (attachment.value.file_path && (!kind || !types.includes(kind))) {
@@ -38,17 +40,20 @@ export async function submitTask(taskId: string, _prev: ActionState, formData: F
   }
   const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null;
 
-  const { error } = existing
-    ? await supabase.from("submissions").update({ ...attachment.value, note }).eq("id", existing.id)
-    : await supabase.from("submissions").insert({ ...attachment.value, note, task_id: taskId, student_id: viewer.id });
-  if (error) {
+  try {
+    await db((tx) =>
+      existing
+        ? tx.submissions.updateMany({ where: { id: existing.id }, data: { ...attachment.value, note } })
+        : tx.submissions.createMany({ data: [{ ...attachment.value, note, task_id: taskId, student_id: viewer.id }] }),
+    );
+  } catch (error) {
     // Berkas yang terlanjur diunggah dibersihkan agar tidak menumpuk
     if (attachment.value.file_path && attachment.value.file_path !== existing?.file_path) {
-      await supabase.storage.from("tugas").remove([attachment.value.file_path]);
+      await removeFiles("tugas", [attachment.value.file_path]);
     }
     return dbError(error, "Tugas belum terkirim. Coba lagi.");
   }
-  if (attachment.removedPath) await supabase.storage.from("tugas").remove([attachment.removedPath]);
+  if (attachment.removedPath) await removeFiles("tugas", [attachment.removedPath]);
   await logActivity("kirim_tugas", taskId);
   redirect(`/siswa/tugas/${taskId}?terkirim=1`);
 }
@@ -56,9 +61,11 @@ export async function submitTask(taskId: string, _prev: ActionState, formData: F
 // Mulai (atau lanjutkan) kuis (R-05)
 export async function startQuiz(quizId: string, _prev: ActionState): Promise<ActionState> {
   await requireRole("siswa");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("start_quiz", { p_quiz: quizId });
-  if (error) return dbError(error, "Kuis belum bisa dimulai.");
+  try {
+    await db((tx) => tx.$queryRaw`select public.start_quiz(${quizId}::uuid)`);
+  } catch (error) {
+    return dbError(error, "Kuis belum bisa dimulai.");
+  }
   redirect(`/siswa/kuis/${quizId}/kerjakan`);
 }
 
@@ -70,14 +77,13 @@ export async function saveQuizAnswer(
   essay: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
   await requireRole("siswa");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("save_answer", {
-    p_attempt: attemptId,
-    p_question: questionId,
-    p_choice: choice,
-    p_text: essay,
-  });
-  return error ? { ok: false, error: error.code === "P0001" ? error.message : "Jawaban belum tersimpan." } : { ok: true };
+  try {
+    await db((tx) => tx.$executeRaw`select public.save_answer(${attemptId}::uuid, ${questionId}::uuid, ${choice}::int, ${essay})`);
+    return { ok: true };
+  } catch (e) {
+    const error = pgErrorOf(e);
+    return { ok: false, error: error?.code === "P0001" ? error.message : "Jawaban belum tersimpan." };
+  }
 }
 
 export async function submitQuiz(
@@ -86,9 +92,12 @@ export async function submitQuiz(
   answers: { question_id: string; choice_index: number | null; essay_text: string | null }[],
 ): Promise<{ error?: string }> {
   await requireRole("siswa");
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("submit_quiz", { p_attempt: attemptId, p_answers: answers });
-  if (error) return { error: error.code === "P0001" ? error.message : "Kuis belum terkirim. Periksa koneksi lalu coba lagi." };
+  try {
+    await db((tx) => tx.$queryRaw`select public.submit_quiz(${attemptId}::uuid, ${JSON.stringify(answers)}::jsonb)`);
+  } catch (e) {
+    const error = pgErrorOf(e);
+    return { error: error?.code === "P0001" ? error.message : "Kuis belum terkirim. Periksa koneksi lalu coba lagi." };
+  }
   await logActivity("kerjakan_kuis", quizId);
   redirect(`/siswa/kuis/${quizId}?selesai=1`);
 }

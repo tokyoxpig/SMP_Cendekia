@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { BackLink, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
@@ -37,13 +36,12 @@ type Profile = {
 export default async function UserDetailPage({ params }: PageProps<"/admin/pengguna/[id]">) {
   const viewer = await requireRole("admin");
   const { id } = await params;
-  const supabase = await createClient();
-
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, role, username, full_name, nomor_induk, gender, phone, is_active, deleted_at, is_super_admin")
-    .eq("id", id)
-    .maybeSingle();
+  const [data] = await db((tx) =>
+    tx.profiles.findMany({
+      where: { id },
+      select: { id: true, role: true, username: true, full_name: true, nomor_induk: true, gender: true, phone: true, is_active: true, deleted_at: true, is_super_admin: true },
+    }),
+  );
   if (!data || data.deleted_at) notFound();
   const user = data as Profile;
   const semester = await getActiveSemester();
@@ -173,8 +171,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
 
 // Nama dan WhatsApp wali (R-26). Disimpan terpisah dan tidak pernah dikirim ke siswa.
 async function GuardianCard({ studentId }: { studentId: string }) {
-  const supabase = await createClient();
-  const { data } = await supabase.from("student_guardians").select("nama_wali, wa_wali").eq("student_id", studentId).maybeSingle();
+  const [data] = await db((tx) => tx.student_guardians.findMany({ where: { student_id: studentId }, select: { nama_wali: true, wa_wali: true } }));
   return (
     <Sheet className="p-5">
       <SectionTitle>Data wali</SectionTitle>
@@ -194,7 +191,6 @@ async function GuardianCard({ studentId }: { studentId: string }) {
 }
 
 async function StudentClassCard({ studentId, semesterId }: { studentId: string; semesterId: string | null }) {
-  const supabase = await createClient();
   if (!semesterId) {
     return (
       <Sheet className="p-5">
@@ -203,15 +199,12 @@ async function StudentClassCard({ studentId, semesterId }: { studentId: string; 
       </Sheet>
     );
   }
-  const [{ data: classes }, { data: current }] = await Promise.all([
-    supabase.from("classes").select("id, nama").eq("semester_id", semesterId).is("deleted_at", null).order("nama"),
-    supabase
-      .from("class_students")
-      .select("class_id, classes!inner(semester_id)")
-      .eq("student_id", studentId)
-      .eq("classes.semester_id", semesterId)
-      .maybeSingle(),
-  ]);
+  const [classes, [current]] = await db((tx) =>
+    Promise.all([
+      tx.classes.findMany({ where: { semester_id: semesterId, deleted_at: null }, select: { id: true, nama: true }, orderBy: { nama: "asc" } }),
+      tx.class_students.findMany({ where: { student_id: studentId, classes: { semester_id: semesterId } }, select: { class_id: true }, take: 1 }),
+    ]),
+  );
   return (
     <Sheet className="p-5">
       <SectionTitle>Kelas semester ini</SectionTitle>
@@ -219,7 +212,7 @@ async function StudentClassCard({ studentId, semesterId }: { studentId: string; 
         <Field label="Kelas" htmlFor="class_id">
           <Select id="class_id" name="class_id" defaultValue={current?.class_id ?? ""}>
             <option value="">Belum ditentukan</option>
-            {(classes ?? []).map((c) => (
+            {classes.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.nama}
               </option>

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { ALL_SUBMISSION_TYPES, describeTypes } from "@/lib/submission-types";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getClassRoster, getCourse } from "@/lib/data/queries";
 import { BackLink, SectionTitle, Sheet, Stabilo } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
@@ -21,16 +20,15 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
   await requireRole("guru");
   const { taId, id } = await params;
   const sp = await searchParams;
-  const supabase = await createClient();
-  const { data } = await supabase.from("tasks").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
+  const [data] = await db((tx) => tx.tasks.findMany({ where: { id, ta_id: taId } }));
   if (!data) notFound();
-  const task = data as Task;
+  const task = data as unknown as Task;
   const course = await getCourse(taId);
-  const [roster, { data: subsData }] = await Promise.all([
+  const [roster, subsData] = await Promise.all([
     getClassRoster(course.class.id),
-    supabase.from("submissions").select("*").eq("task_id", id),
+    db((tx) => tx.submissions.findMany({ where: { task_id: id } })),
   ]);
-  const subs = new Map(((subsData ?? []) as Submission[]).map((s) => [s.student_id, s]));
+  const subs = new Map((subsData as unknown as Submission[]).map((s) => [s.student_id, s]));
   const now = new Date();
   const duePassed = new Date(task.due_at) < now;
 

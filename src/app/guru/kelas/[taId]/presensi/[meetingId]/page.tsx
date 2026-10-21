@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getClassRoster, getCourse } from "@/lib/data/queries";
 import { BackLink } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
@@ -15,18 +14,17 @@ export const metadata: Metadata = { title: "Isi presensi" };
 export default async function MeetingPage({ params }: PageProps<"/guru/kelas/[taId]/presensi/[meetingId]">) {
   await requireRole("guru");
   const { taId, meetingId } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("meetings").select("*").eq("id", meetingId).eq("ta_id", taId).maybeSingle();
+  const [data] = await db((tx) => tx.meetings.findMany({ where: { id: meetingId, ta_id: taId } }));
   if (!data) notFound();
   const meeting = data as Meeting;
   const course = await getCourse(taId);
-  const [roster, { data: att }] = await Promise.all([
+  const [roster, att] = await Promise.all([
     getClassRoster(course.class.id),
-    supabase.from("attendance").select("student_id, status, note").eq("meeting_id", meetingId),
+    db((tx) => tx.attendance.findMany({ where: { meeting_id: meetingId }, select: { student_id: true, status: true, note: true } })),
   ]);
   const initial: Record<string, AttendanceStatus> = {};
   const notes: Record<string, string> = {};
-  for (const r of (att ?? []) as { student_id: string; status: AttendanceStatus; note: string | null }[]) {
+  for (const r of att as { student_id: string; status: AttendanceStatus; note: string | null }[]) {
     initial[r.student_id] = r.status;
     if (r.note) notes[r.student_id] = r.note;
   }

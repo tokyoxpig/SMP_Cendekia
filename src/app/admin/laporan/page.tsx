@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { FilePdf, Student } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { Field, Select } from "@/components/ui/field";
@@ -25,9 +24,9 @@ export default async function AdminReportPage({ searchParams }: PageProps<"/admi
       </>
     );
   }
-  const supabase = await createClient();
-  const { data } = await supabase.from("classes").select("id, nama").eq("semester_id", semester.id).is("deleted_at", null).order("nama");
-  const classes = (data ?? []) as { id: string; nama: string }[];
+  const classes = await db((tx) =>
+    tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true }, orderBy: { nama: "asc" } }),
+  );
   const selected = classes.find((c) => c.id === sp.kelas);
 
   return (

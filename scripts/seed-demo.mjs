@@ -2,15 +2,10 @@
 // punya minggu, materi, tugas yang sudah dinilai, presensi, dan kuis.
 // Jalankan setelah `npm run seed`:  npm run seed:demo
 // Aman dijalankan ulang: data yang sudah ada dilewati.
-import { createClient } from "@supabase/supabase-js";
+import { connect } from "./lib/tabel.mjs";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const secret = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-if (!url || !secret) {
-  console.error("Isi NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SECRET_KEY di .env.local terlebih dahulu.");
-  process.exit(1);
-}
-const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = connect();
+await db.connect();
 
 async function must(promise, label) {
   const { data, error } = await promise;
@@ -40,16 +35,17 @@ const dateOnly = (offsetDays) => new Intl.DateTimeFormat("en-CA", { timeZone: "A
 // ---------------------------------------------------------------
 const semester = await must(db.from("semesters").select("id").eq("is_active", true).single(), "semester aktif");
 const kelas = await must(db.from("classes").select("id").eq("semester_id", semester.id).eq("nama", "VIII-A").single(), "kelas VIII-A");
-const roster = await must(
-  db.from("class_students").select("student:profiles!inner(id, username, full_name)").eq("class_id", kelas.id),
-  "siswa VIII-A",
+const { rows: roster } = await db.query(
+  "select p.id, p.username, p.full_name from public.class_students cs join public.profiles p on p.id = cs.student_id where cs.class_id = $1",
+  [kelas.id],
 );
 const students = roster
-  .map((r) => r.student)
   .sort((a, b) => (a.username === "rizki.maulana" ? -1 : b.username === "rizki.maulana" ? 1 : a.full_name.localeCompare(b.full_name)));
-const courses = await must(
-  db.from("teaching_assignments").select("id, teacher_id, subject:subjects!inner(kode, nama)").eq("class_id", kelas.id).is("deleted_at", null),
-  "mapel VIII-A",
+const { rows: courses } = await db.query(
+  `select ta.id, ta.teacher_id, json_build_object('kode', s.kode, 'nama', s.nama) as subject
+   from public.teaching_assignments ta join public.subjects s on s.id = ta.subject_id
+   where ta.class_id = $1 and ta.deleted_at is null`,
+  [kelas.id],
 );
 console.log(`Kelas VIII-A: ${students.length} siswa, ${courses.length} mapel`);
 
@@ -520,4 +516,5 @@ for (const course of courses) {
   console.log(`  - ${course.subject.nama}: 16 minggu, ${moved} item dipindah, ${old.length} bagian lama dihapus`);
 }
 
+await db.end();
 console.log("\nSelesai. Masuk sebagai rizki.maulana untuk melihat hasilnya.");

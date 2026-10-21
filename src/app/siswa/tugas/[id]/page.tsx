@@ -87,7 +87,7 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
             <UploadForm
               action={submitTask.bind(null, task.id)}
               bucket="tugas"
-              pathPrefix={`${task.id}/${viewer.id}`}
+              targetId={task.id}
               submitLabel={sub ? "Simpan perubahan" : "Kirim"}
               pendingLabel="Mengirim..."
               footer={
