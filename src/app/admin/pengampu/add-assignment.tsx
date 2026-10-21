@@ -116,7 +116,7 @@ export function AddAssignment({
                   </Select>
                 </Field>
               ) : (
-                <Field label="Tingkat" htmlFor="tingkat" hint="Kelas yang sudah punya pengampu untuk mapel ini dilewati.">
+                <Field label="Tingkat" htmlFor="tingkat" hint="Kelas yang sudah punya pengampu untuk mapel ini diganti gurunya.">
                   <Select id="tingkat" name="tingkat" required defaultValue={String(levels[0] ?? 7)}>
                     {levels.map((t) => (
                       <option key={t} value={t}>

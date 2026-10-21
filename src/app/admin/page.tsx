@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle, FileText, PencilSimple, PlusCircle, Trash, WarningCircle } from "@phosphor-icons/react/dist/ssr";
+import { CheckCircle, FileText, PencilSimple, PlusCircle, Trash } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { getAdminCharts, getAdminOverview, getRecentAudit } from "@/lib/data/admin";
 import { PageHeader, SectionTitle } from "@/components/ui/misc";
+import { DataWarnings } from "@/components/data-warnings";
 import { Block } from "@/components/emas/block";
 import { StatCard } from "@/components/emas/stat-card";
 import { CompositionDonut, LevelBars, StudentsPerYear } from "@/components/charts/admin-charts";
@@ -32,17 +33,7 @@ export default async function AdminHome() {
 
       <div className="grid gap-5">
         {warnings.length ? (
-          <section aria-label="Peringatan data" className="grid gap-2">
-            {warnings.map((w) => (
-              <div key={w.key} className="flex flex-wrap items-center gap-3 rounded-md border border-(--emas-kuning-tekan)/40 bg-(--emas-kuning-muda) px-4 py-3">
-                <WarningCircle aria-hidden className="size-5 shrink-0 text-merah" weight="bold" />
-                <p className="min-w-0 flex-1">{w.text}</p>
-                <Link href={w.href} className="text-sm font-semibold text-(--emas-tautan) hover:underline">
-                  {w.cta}
-                </Link>
-              </div>
-            ))}
-          </section>
+          <DataWarnings warnings={warnings} />
         ) : (
           <p className="flex items-center gap-2 rounded-md bg-sukses-muda px-4 py-3 text-sukses">
             <CheckCircle aria-hidden className="size-5 shrink-0" weight="bold" />

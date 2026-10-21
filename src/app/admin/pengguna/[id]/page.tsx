@@ -42,6 +42,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
       select: { id: true, role: true, username: true, full_name: true, nomor_induk: true, gender: true, phone: true, is_active: true, deleted_at: true, is_super_admin: true },
     }),
   );
+  // Akun di daftar Terhapus dikelola dari tab Terhapus (Pulihkan / Hapus permanen)
   if (!data || data.deleted_at) notFound();
   const user = data as Profile;
   const semester = await getActiveSemester();
@@ -83,8 +84,18 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
               <Input id="full_name" name="full_name" defaultValue={user.full_name} required maxLength={120} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={user.role === "siswa" ? "NIS/NISN" : user.role === "guru" ? "NIP/NIY" : "Nomor induk"} htmlFor="nomor_induk">
-                <Input id="nomor_induk" name="nomor_induk" defaultValue={user.nomor_induk ?? ""} maxLength={40} />
+              <Field
+                label={user.role === "siswa" ? "NISN" : user.role === "guru" ? "NIP/NIY" : "Nomor induk"}
+                htmlFor="nomor_induk"
+                hint={user.role === "siswa" ? "Boleh kosong. Hanya angka, tidak boleh sama dengan siswa lain." : undefined}
+              >
+                <Input
+                  id="nomor_induk"
+                  name="nomor_induk"
+                  defaultValue={user.nomor_induk ?? ""}
+                  maxLength={user.role === "siswa" ? 20 : 40}
+                  inputMode={user.role === "siswa" ? "numeric" : undefined}
+                />
               </Field>
               <Field label="Jenis kelamin" htmlFor="gender">
                 <Select id="gender" name="gender" defaultValue={user.gender ?? ""}>
@@ -158,7 +169,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
                   action={softDeleteUser.bind(null, user.id)}
                   submitLabel="Hapus pengguna"
                   submitVariant="polos"
-                  confirmText={`Hapus ${user.full_name} dari daftar? Riwayat nilai dan presensinya tetap tersimpan.`}
+                  confirmText={`Pindahkan ${user.full_name} ke daftar Terhapus? Akun tidak bisa masuk, riwayat nilai dan presensinya tetap tersimpan, dan akun bisa dipulihkan.`}
                 />
               </div>
             </Sheet>

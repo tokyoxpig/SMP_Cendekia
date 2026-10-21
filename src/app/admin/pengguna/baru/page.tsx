@@ -4,13 +4,12 @@ import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
 import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { PageHeader, Sheet } from "@/components/ui/misc";
-import { isRole } from "@/lib/roles";
 import { NewUserForm } from "./new-user-form";
 
 export const metadata: Metadata = { title: "Tambah pengguna" };
 
 export default async function NewUserPage({ searchParams }: PageProps<"/admin/pengguna/baru">) {
-  const viewer = await requireRole("admin");
+  await requireRole("admin");
   const params = await searchParams;
   const semester = await getActiveSemester();
   const classes = semester
@@ -31,8 +30,7 @@ export default async function NewUserPage({ searchParams }: PageProps<"/admin/pe
       <Sheet className="p-5 sm:p-6">
         <NewUserForm
           classes={classes ?? []}
-          defaultRole={typeof params.peran === "string" && isRole(params.peran) ? params.peran : "siswa"}
-          allowAdmin={viewer.isSuperAdmin}
+          defaultRole={params.peran === "guru" ? "guru" : "siswa"}
         />
       </Sheet>
     </>

@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { TopNav, type NavItem } from "@/components/shell/nav-links";
 import { AccountMenu } from "@/components/shell/account-menu";
+import { PasswordReminder } from "@/components/shell/password-reminder";
 import { Skeleton } from "@/components/ui/misc";
 import { getViewer, type Viewer } from "@/lib/auth/dal";
 import { getActiveSemester, getStudentClass } from "@/lib/data/queries";
@@ -78,6 +79,13 @@ async function Nav({ role }: { role: Role }) {
   return <TopNav role={role} onDark extra={viewer ? await extraNav(viewer) : []} />;
 }
 
+// Pengguna yang belum pernah mengganti kata sandi awal (US-15)
+async function Reminder({ role }: { role: Role }) {
+  await connection();
+  const viewer = await getViewer();
+  return viewer?.mustChangePassword ? <PasswordReminder href={`/${role}/akun`} /> : null;
+}
+
 // Tahun ajaran aktif di kaki halaman
 async function ActiveSemester() {
   // Tandai sebagai data saat permintaan; tanpa ini Next.js mengeluh soal Date.now() saat prerender
@@ -117,6 +125,9 @@ function EmasShell({ role, children }: { role: Role; children: ReactNode }) {
       </header>
 
       <main id="isi" className={`${CONTAINER} flex-1 pb-16 pt-5 lg:pt-6`}>
+        <Suspense fallback={null}>
+          <Reminder role={role} />
+        </Suspense>
         {children}
       </main>
 

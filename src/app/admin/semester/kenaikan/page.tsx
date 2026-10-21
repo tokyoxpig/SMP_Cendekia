@@ -7,7 +7,7 @@ import { ActionForm } from "@/components/ui/action-form";
 import { Field, Select } from "@/components/ui/field";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
-import { copySemesterSetup, promoteClass } from "@/app/admin/actions";
+import { copySemesterSetup, deactivateGraduates, promoteClass } from "@/app/admin/actions";
 
 export const metadata: Metadata = { title: "Salin semester dan kenaikan kelas" };
 
@@ -215,6 +215,24 @@ export default async function PromotionPage({ searchParams }: PageProps<"/admin/
                         </fieldset>
                       </ActionForm>
                     )}
+                    {c.tingkat === 9 && roster.length ? (
+                      <div className="mt-4 grid gap-2 border-t border-garis pt-4">
+                        <p className="text-sm text-tinta-2">
+                          Setelah kenaikan dengan pilihan Lulus, nonaktifkan akun siswa yang lulus sekaligus. Siswa yang tidak naik dan
+                          sudah punya kelas di semester aktif tidak ikut dinonaktifkan.
+                        </p>
+                        <ActionForm
+                          action={deactivateGraduates.bind(null, c.id)}
+                          submitLabel="Nonaktifkan siswa lulus"
+                          submitVariant="polos"
+                          submitSize="sm"
+                          className="grid justify-items-start gap-1"
+                          confirmTitle={`Nonaktifkan siswa lulus ${c.nama}?`}
+                          confirmText={`${pending} siswa yang belum punya kelas di ${label(active)} tidak bisa masuk lagi. Riwayat nilainya tetap tersimpan dan akun bisa diaktifkan kembali.`}
+                          confirmLabel="Nonaktifkan"
+                        />
+                      </div>
+                    ) : null}
                   </Sheet>
                 );
               })}

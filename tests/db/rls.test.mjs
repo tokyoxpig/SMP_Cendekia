@@ -463,5 +463,35 @@ await expect("Admin biasa tidak bisa mereset akun Admin lain", () => as("admin",
 await expect("Super Admin bisa mereset akun Admin", () => as("super", `select private.set_password('${ids.admin2}', '${HASH}') as t`), rows(1));
 await expect("hash bukan bcrypt ditolak", () => as("sA", `select private.set_password('${ids.sA}', 'polos123')`), err);
 
+// =============================================================================
+// Akun v1.3: NISN unik, hapus permanen (US-02, US-17)
+// =============================================================================
+await expect("NISN siswa disimpan utuh dengan nol di depan", () => as("admin", `update profiles set nomor_induk = '0012345678' where id = '${ids.sA}' returning nomor_induk`), (r) => r && r.rows[0].nomor_induk === "0012345678");
+await expect("NISN ganda ditolak", () => as("admin", `update profiles set nomor_induk = '0012345678' where id = '${ids.sB}'`), (r, e) => e?.code === "23505");
+await expect("NISN kosong boleh lebih dari satu", () => as("admin", `update profiles set nomor_induk = null where id in ('${ids.sB}', '${ids.nonaktif}') returning id`), rows(2));
+await expect("NIP guru tidak terkena aturan NISN", () => as("admin", `update profiles set nomor_induk = '0012345678' where id = '${ids.guru2}' returning id`), rows(1));
+const fresh = "00000000-0000-0000-0000-0000000000f9";
+await db.exec(`reset role; select set_config('app.user_id', '', false);
+  insert into public.profiles (id, role, username, full_name) values ('${fresh}', 'siswa', 'salah.input', 'Salah Input');`);
+await expect("hapus permanen akun yang belum dihapus sementara ditolak", () => as("admin", `select hard_delete_user('${fresh}')`), err);
+await expect("guru tidak bisa menghapus permanen", async () => {
+  await as("admin", `update profiles set deleted_at = now(), is_active = false where id = '${fresh}'`);
+  return as("guru1", `select hard_delete_user('${fresh}')`);
+}, err);
+await expect("akun dengan data akademik tidak bisa dihapus permanen", async () => {
+  await as("admin", `update profiles set deleted_at = now() where id = '${ids.sA}'`);
+  try {
+    return await as("admin", `select hard_delete_user('${ids.sA}')`);
+  } finally {
+    await as("admin", `update profiles set deleted_at = null where id = '${ids.sA}'`);
+  }
+}, (r, e) => /data akademik/.test(e?.message ?? ""));
+await expect("akun di Terhapus tanpa data akademik terhapus permanen dan tercatat", async () => {
+  await as("admin", `select hard_delete_user('${fresh}')`);
+  const left = await db.query(`select id from profiles where id = '${fresh}'`);
+  const log = await db.query(`select actor_id from audit_logs where table_name = 'profiles' and action = 'DELETE' and record_id = '${fresh}'`);
+  return { left: left.rows.length, log: log.rows[0]?.actor_id };
+}, (r) => r && r.left === 0 && r.log === ids.admin);
+
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

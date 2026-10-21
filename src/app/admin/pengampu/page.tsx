@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { CaretDown, ChalkboardTeacher } from "@phosphor-icons/react/dist/ssr";
 import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
+import { getAdminOverview } from "@/lib/data/admin";
+import { DataWarnings } from "@/components/data-warnings";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Select } from "@/components/ui/field";
@@ -48,6 +50,10 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
     ]),
   );
 
+  // Ruang mapel tanpa guru aktif dan kelas tanpa wali kelas (US-04)
+  const { warnings } = await getAdminOverview();
+  const assignmentWarnings = warnings.filter((w) => w.key === "pengampu" || w.key === "wali");
+
   const rows: Assignment[] = assignments.map(({ subjects: subject, ...a }) => ({ ...a, subject }));
   const teacherOptions = teachers;
   const teacherName = new Map(teacherOptions.map((t) => [t.id, t.full_name]));
@@ -63,6 +69,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
         title="Guru pengampu"
         description="Tentukan mata pelajaran apa saja yang diajarkan di setiap kelas dan siapa gurunya. Guru hanya melihat mata pelajaran dan kelas yang diampunya."
       />
+      <DataWarnings warnings={assignmentWarnings} className="mb-5 grid gap-2" />
       {classList.length === 0 ? (
         <EmptyState icon={<ChalkboardTeacher />} title="Belum ada kelas" action={<ButtonLink href="/admin/kelas">Atur kelas</ButtonLink>}>
           Buat kelas terlebih dahulu.

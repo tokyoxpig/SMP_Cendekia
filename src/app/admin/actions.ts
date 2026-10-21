@@ -8,6 +8,10 @@ import { toDbDate } from "@/lib/db/serialize";
 import { pgErrorOf } from "@/lib/db/errors";
 import { dbError, fail, ok, okWith, type ActionState } from "@/lib/action-state";
 import { USERNAME_PATTERN, normalizeUsername } from "@/lib/auth/username";
+import { getActiveSemester } from "@/lib/data/queries";
+import { decodeUtf8, parseCsv } from "@/lib/import/csv";
+import { buildPreview, checkHeader, type ImportKind, type ImportPreview } from "@/lib/import/rows";
+import { pickUsername, usernameBase } from "@/lib/import/username";
 import { generatePassword } from "@/lib/auth/password";
 import { hashPassword } from "@/lib/auth/hash";
 import { normalizeWa } from "@/lib/phone";
@@ -54,10 +58,22 @@ const userSchema = z.object({
   phone: z.string().max(30).nullable(),
 });
 
-type NewUser = z.infer<typeof userSchema>;
+type NewUser = z.infer<typeof userSchema> & {
+  classId?: string | null;
+  guardian?: { nama: string | null; wa: string | null } | null;
+};
 
-// Profil dan hash kata sandi dibuat dalam satu transaksi: bila salah satu gagal,
-// keduanya batal. Hash dibuat di luar transaksi agar transaksi tetap singkat.
+// NISN disimpan sebagai teks agar nol di depan tidak hilang (R-02)
+const NISN_PATTERN = /^\d{3,20}$/;
+const NISN_TAKEN = "NISN sudah terdaftar pada siswa lain.";
+
+function duplicateMessage(error: { message?: string } | null, username: string) {
+  return error?.message?.includes("profiles_nisn_key") ? NISN_TAKEN : `Username "${username}" sudah dipakai.`;
+}
+
+// Profil, hash kata sandi, kelas, dan data wali dibuat dalam satu transaksi:
+// bila salah satu gagal, semuanya batal. Hash dibuat di luar transaksi agar
+// transaksi tetap singkat.
 async function createAccount(input: NewUser): Promise<{ id: string } | { error: string }> {
   const hash = await hashPassword(input.password);
   try {
@@ -74,12 +90,16 @@ async function createAccount(input: NewUser): Promise<{ id: string } | { error: 
         select: { id: true },
       });
       await tx.$queryRaw`select private.set_password(${row.id}::uuid, ${hash})`;
+      if (input.classId) await tx.class_students.createMany({ data: [{ class_id: input.classId, student_id: row.id }] });
+      if (input.guardian && (input.guardian.nama || input.guardian.wa)) {
+        await tx.student_guardians.createMany({ data: [{ student_id: row.id, nama_wali: input.guardian.nama, wa_wali: input.guardian.wa }] });
+      }
       return row.id;
     });
     return { id };
   } catch (e) {
     const error = pgErrorOf(e);
-    if (error?.code === "23505") return { error: `Username "${input.username}" sudah dipakai.` };
+    if (error?.code === "23505") return { error: duplicateMessage(error, input.username) };
     if (error?.code === "P0001" && error.message) return { error: error.message };
     return { error: "Akun belum bisa dibuat. Coba lagi." };
   }
@@ -110,43 +130,61 @@ async function accountList(accounts: NewAccount[], judul: string, sumber: string
   return { accounts, gagal, catatan, pdf, pdfName: `daftar-akun-${stamp}.pdf` };
 }
 
-// Kata sandi awal dibuat acak oleh server dan hanya tampil sekali (R-03)
+// Username yang sudah dipakai (US-03): dipakai untuk memilih username otomatis
+async function takenUsernames(bases: string[]) {
+  if (!bases.length) return new Set<string>();
+  const rows = await db((tx) =>
+    tx.profiles.findMany({ where: { OR: bases.map((b) => ({ username: { startsWith: b } })) }, select: { username: true } }),
+  );
+  return new Set(rows.map((r) => r.username));
+}
+
+// Satu akun dari formulir (US-03). Username mengikuti aturan yang sama dengan
+// impor CSV; kata sandi awal dibuat acak oleh server dan hanya tampil sekali (R-03).
+// Akun Admin dibuat Super Admin lewat menu Akun Admin dengan username pilihan sendiri.
 export async function createUser(_prev: ActionState<AccountList>, formData: FormData): Promise<ActionState<AccountList>> {
-  const viewer = await requireRole("admin");
-  if (text(formData, "role") === "admin" && !viewer.isSuperAdmin) return fail(ONLY_SUPER);
+  await requireRole("admin");
+  const role = text(formData, "role");
+  if (role !== "siswa" && role !== "guru") return fail("Pilih peran Siswa atau Guru.");
+  const fullName = text(formData, "full_name").replace(/\s+/g, " ");
+  const nomor = optional(formData, "nomor_induk");
+  if (role === "siswa" && nomor && !NISN_PATTERN.test(nomor)) return fail("NISN hanya boleh berisi angka.", { nomor_induk: "Hanya angka." });
+
+  let guardian: NewUser["guardian"] = null;
+  if (role === "siswa") {
+    const wa = normalizeWa(text(formData, "wa_wali"));
+    if ("error" in wa) return fail(wa.error, { wa_wali: wa.error });
+    guardian = { nama: optional(formData, "nama_wali"), wa: wa.value };
+  }
+
+  const base = role === "siswa" && nomor ? nomor : usernameBase(fullName);
+  const username = pickUsername(base, await takenUsernames([base]));
+  if (role === "siswa" && nomor && username !== nomor) return fail(`Username ${nomor} sudah dipakai akun lain.`);
+
   const password = generatePassword();
   const parsed = userSchema.safeParse({
-    role: text(formData, "role"),
-    full_name: text(formData, "full_name"),
-    username: normalizeUsername(text(formData, "username")),
+    role,
+    full_name: fullName,
+    username,
     password,
-    nomor_induk: optional(formData, "nomor_induk"),
+    nomor_induk: nomor,
     gender: optional(formData, "gender"),
-    phone: optional(formData, "phone"),
+    phone: role === "guru" ? optional(formData, "phone") : null,
   });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Periksa kembali isian.");
 
-  const result = await createAccount(parsed.data);
-  if ("error" in result) return fail(result.error ?? "Akun belum bisa dibuat.");
+  const classId = role === "siswa" ? uuidOrNull(text(formData, "class_id")) : null;
+  const result = await createAccount({ ...parsed.data, classId, guardian });
+  if ("error" in result) return fail(result.error, result.error === NISN_TAKEN ? { nomor_induk: result.error } : undefined);
 
-  const catatan: string[] = [];
   let keterangan = ROLE_LABEL[parsed.data.role];
-  const classId = optional(formData, "class_id");
-  if (parsed.data.role === "siswa" && classId) {
-    try {
-      const kelas = await db(async (tx) => {
-        await tx.class_students.createMany({ data: [{ class_id: classId, student_id: result.id }] });
-        const [k] = await tx.classes.findMany({ where: { id: classId }, select: { nama: true } });
-        return k;
-      });
-      if (kelas) keterangan = `Kelas ${kelas.nama}`;
-    } catch {
-      catatan.push("Siswa belum masuk kelas. Atur kelasnya di halaman data pengguna.");
-    }
+  if (classId) {
+    const [kelas] = await db((tx) => tx.classes.findMany({ where: { id: classId }, select: { nama: true } }));
+    if (kelas) keterangan = `Kelas ${kelas.nama}`;
   }
   refresh();
-  const account = { id: result.id, nama: parsed.data.full_name, username: parsed.data.username, kataSandi: password, keterangan };
-  return okWith(`Akun "${parsed.data.username}" dibuat.`, await accountList([account], `Akun ${parsed.data.full_name}`, "formulir", [], catatan));
+  const account = { id: result.id, nama: parsed.data.full_name, username, kataSandi: password, keterangan };
+  return okWith(`Akun "${username}" dibuat.`, await accountList([account], `Akun ${parsed.data.full_name}`, "formulir"));
 }
 
 export async function updateProfile(userId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -156,19 +194,24 @@ export async function updateProfile(userId: string, _prev: ActionState, formData
   const fullName = text(formData, "full_name");
   if (!fullName) return fail("Nama wajib diisi.");
   const gender = optional(formData, "gender");
+  const nomor = optional(formData, "nomor_induk");
+  const [target] = await db((tx) => tx.profiles.findMany({ where: { id: userId }, select: { role: true } }));
+  if (target?.role === "siswa" && nomor && !NISN_PATTERN.test(nomor)) return fail("NISN hanya boleh berisi angka.", { nomor_induk: "Hanya angka." });
   try {
     await db((tx) =>
       tx.profiles.updateMany({
         where: { id: userId },
         data: {
           full_name: fullName,
-          nomor_induk: optional(formData, "nomor_induk"),
+          nomor_induk: nomor,
           gender: gender === "L" || gender === "P" ? gender : null,
           phone: optional(formData, "phone"),
         },
       }),
     );
   } catch (error) {
+    // R-02: NISN unik; NISN kosong tetap boleh
+    if (pgErrorOf(error)?.message?.includes("profiles_nisn_key")) return fail(NISN_TAKEN, { nomor_induk: NISN_TAKEN });
     return dbError(error, "Perubahan belum tersimpan.");
   }
   refresh();
@@ -190,7 +233,8 @@ export async function setUserActive(userId: string, active: boolean, _prev: Acti
   return ok(active ? "Akun diaktifkan kembali." : "Akun dinonaktifkan. Pengguna tidak bisa masuk lagi.");
 }
 
-// R-10: data tidak benar-benar dihapus, hanya ditandai agar riwayat tetap ada
+// Tiga tingkat penghapusan (US-17, R-07): nonaktif, hapus sementara (pindah ke
+// daftar Terhapus, bisa dipulihkan), dan hapus permanen untuk akun tanpa data akademik.
 export async function softDeleteUser(userId: string, _prev: ActionState): Promise<ActionState> {
   const viewer = await requireRole("admin");
   if (userId === viewer.id) return fail("Kamu tidak bisa menghapus akunmu sendiri.");
@@ -202,6 +246,38 @@ export async function softDeleteUser(userId: string, _prev: ActionState): Promis
     return dbError(error, "Pengguna belum bisa dihapus.");
   }
   redirect("/admin/pengguna?dihapus=1");
+}
+
+// Pulihkan dari daftar Terhapus: akun kembali aktif dengan data seperti semula
+export async function restoreUser(userId: string, _prev: ActionState): Promise<ActionState> {
+  const viewer = await requireRole("admin");
+  const denied = await guardAdminTarget(viewer, userId);
+  if (denied) return denied;
+  try {
+    const { count } = await db((tx) =>
+      tx.profiles.updateMany({ where: { id: userId, deleted_at: { not: null } }, data: { deleted_at: null, is_active: true } }),
+    );
+    if (!count) return fail("Akun tidak ditemukan di daftar Terhapus.");
+  } catch (error) {
+    if (pgErrorOf(error)?.message?.includes("profiles_nisn_key")) return fail("NISN akun ini sudah dipakai siswa lain. Ubah NISN siswa itu dulu.");
+    return dbError(error, "Akun belum bisa dipulihkan.");
+  }
+  refresh();
+  return ok("Akun dipulihkan dan bisa dipakai masuk lagi.");
+}
+
+// Hapus permanen: database menolak bila akun sudah punya data akademik
+export async function hardDeleteUser(userId: string, _prev: ActionState): Promise<ActionState> {
+  const viewer = await requireRole("admin");
+  const denied = await guardAdminTarget(viewer, userId);
+  if (denied) return denied;
+  try {
+    await db((tx) => tx.$executeRaw`select public.hard_delete_user(${userId}::uuid)`);
+  } catch (error) {
+    return dbError(error, "Akun belum bisa dihapus permanen.");
+  }
+  refresh();
+  return ok("Akun dihapus permanen.");
 }
 
 // Reset kata sandi guru/siswa oleh Admin (R-05): sandi acak, tampil sekali, tercatat di log.
@@ -309,87 +385,109 @@ export async function resetAdminPassword(userId: string, _prev: ActionState): Pr
   return ok(`Kata sandi baru untuk "${target.username}": ${password}. Catat sekarang; kata sandi ini tidak bisa dilihat lagi.`);
 }
 
-// Impor siswa dari CSV (Required Data #6).
-// Kolom: nama,username,nis,jenis_kelamin,kelas. Kata sandi awal selalu dibuat acak
-// dan hanya tercetak di PDF daftar akun (R-03).
-export async function importStudents(_prev: ActionState<AccountList>, formData: FormData): Promise<ActionState<AccountList>> {
-  await requireRole("admin");
+// Impor akun dari CSV (US-03, TR-15), dua langkah:
+//  1. Pratinjau: berkas diperiksa, tiap baris ditandai valid atau bermasalah
+//  2. Konfirmasi: berkas yang sama diperiksa ulang di server, lalu baris valid
+//     dibuat satu per satu. Baris yang gagal dilaporkan, baris lain tetap dibuat.
+// Kata sandi awal selalu dibuat acak dan hanya tercetak di PDF daftar akun (R-03).
+
+const MAX_CSV_BYTES = 1024 * 1024;
+
+type ImportSource = { kind: ImportKind; source: string };
+
+async function readImport(formData: FormData): Promise<ImportSource | { error: string }> {
+  const kind = text(formData, "kind");
+  if (kind !== "siswa" && kind !== "guru") return { error: "Pilih jenis impor: siswa atau guru." };
+  const pasted = text(formData, "source");
+  if (pasted) return { kind, source: pasted };
   const file = formData.get("file");
-  let raw = text(formData, "csv");
-  if (!raw && file instanceof File && file.size > 0) {
-    if (file.size > 1024 * 1024) return fail("Berkas CSV maksimal 1 MB.");
-    raw = await file.text();
+  if (!(file instanceof File) || file.size === 0) return { error: "Pilih berkas CSV terlebih dahulu." };
+  if (!/\.csv$/i.test(file.name)) return { error: "Hanya berkas .csv yang diterima. Di Excel pilih Simpan Sebagai > CSV UTF-8." };
+  if (file.size > MAX_CSV_BYTES) return { error: "Berkas CSV maksimal 1 MB." };
+  const source = decodeUtf8(new Uint8Array(await file.arrayBuffer()));
+  if (source === null) {
+    return { error: "Berkas bukan UTF-8. Di Excel pilih Simpan Sebagai > CSV UTF-8 (Comma delimited), lalu unggah lagi." };
   }
-  if (!raw) return fail("Pilih berkas CSV atau tempel isinya.");
+  return { kind, source };
+}
 
-  // Buang BOM dari Excel ("CSV UTF-8") dan baris petunjuk "sep=;" bila ada
-  const lines = raw
-    .replace(/^﻿/, "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !/^sep=.$/i.test(l));
-  const delimiter = (lines[0]?.match(/;/g)?.length ?? 0) > (lines[0]?.match(/,/g)?.length ?? 0) ? ";" : ",";
-  const header = lines[0].split(delimiter).map((h) => h.trim().toLowerCase());
-  const col = (name: string) => header.indexOf(name);
-  if (col("nama") < 0 || col("username") < 0) {
-    return fail('Baris pertama harus berisi judul kolom, minimal "nama" dan "username".');
-  }
+async function previewOf({ kind, source }: ImportSource): Promise<ImportPreview | { error: string }> {
+  const table = parseCsv(source);
+  const headerError = checkHeader(table, kind);
+  if (headerError) return { error: headerError };
 
-  const [semester] = await db((tx) => tx.semesters.findMany({ where: { is_active: true }, select: { id: true } }));
-  const classes = semester
-    ? await db((tx) => tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true } }))
-    : [];
-  const classByName = new Map(classes.map((c) => [c.nama.toUpperCase(), c.id]));
+  const semester = await getActiveSemester();
+  const nisns = kind === "siswa" ? table.rows.map((r) => r.cells[table.header.indexOf("nisn")]?.trim()).filter(Boolean) : [];
+  const [classes, nisnRows] = await db((tx) =>
+    Promise.all([
+      semester ? tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true } }) : [],
+      tx.profiles.findMany({ where: { role: "siswa", nomor_induk: { in: nisns } }, select: { nomor_induk: true, username: true } }),
+    ]),
+  );
+  // Username yang mungkin bentrok: NISN di berkas dan dasar nama tiap baris
+  const bases = new Set<string>(nisns);
+  const nameCol = table.header.indexOf("nama");
+  for (const r of table.rows) bases.add(usernameBase(r.cells[nameCol] ?? ""));
+  const usernames = await takenUsernames([...bases]);
 
-  const errors: string[] = [];
-  const notes: string[] = [];
+  return buildPreview(table, kind, {
+    classByName: new Map(classes.map((c) => [c.nama.toUpperCase(), c.id])),
+    nisnTaken: new Map(nisnRows.map((r) => [r.nomor_induk!, r.username])),
+    usernames,
+  });
+}
+
+export type ImportPreviewState = ImportPreview & { source: string };
+
+export async function previewImport(_prev: ActionState<ImportPreviewState>, formData: FormData): Promise<ActionState<ImportPreviewState>> {
+  await requireRole("admin");
+  const input = await readImport(formData);
+  if ("error" in input) return fail(input.error);
+  const preview = await previewOf(input);
+  if ("error" in preview) return fail(preview.error);
+  const message = preview.invalid
+    ? `${preview.valid} baris siap dibuat, ${preview.invalid} baris bermasalah. Baris bermasalah tidak ikut dibuat.`
+    : `Semua ${preview.valid} baris siap dibuat.`;
+  return okWith(message, { ...preview, source: input.source });
+}
+
+export async function confirmImport(_prev: ActionState<AccountList>, formData: FormData): Promise<ActionState<AccountList>> {
+  await requireRole("admin");
+  const input = await readImport(formData);
+  if ("error" in input) return fail(input.error);
+  const preview = await previewOf(input);
+  if ("error" in preview) return fail(preview.error);
+  const label = input.kind === "siswa" ? "siswa" : "guru";
+
+  const gagal = preview.rows.filter((r) => r.errors.length).map((r) => `Baris ${r.line}: ${r.errors.join("; ")}`);
   const accounts: NewAccount[] = [];
-  if (col("kata_sandi") >= 0) notes.push("Kolom kata_sandi diabaikan; kata sandi awal dibuat acak oleh sistem.");
-  for (const [index, line] of lines.slice(1).entries()) {
-    const cells = line.split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ""));
-    const get = (name: string) => (col(name) >= 0 ? cells[col(name)] ?? "" : "");
-    const rowNo = index + 2;
-    const gender = get("jenis_kelamin").toUpperCase();
-    const parsed = userSchema.safeParse({
-      role: "siswa" as Role,
-      full_name: get("nama"),
-      username: normalizeUsername(get("username")),
-      password: generatePassword(),
-      nomor_induk: get("nis") || null,
-      gender: gender === "L" || gender === "P" ? gender : null,
+  const classNames = new Map(preview.rows.filter((r) => r.classId).map((r) => [r.classId!, r.kelas!]));
+  for (const row of preview.rows) {
+    if (row.errors.length || !row.username) continue;
+    const password = generatePassword();
+    const result = await createAccount({
+      role: input.kind,
+      full_name: row.nama,
+      username: row.username,
+      password,
+      nomor_induk: row.nomor,
+      gender: row.gender,
       phone: null,
+      classId: row.classId,
+      guardian: input.kind === "siswa" ? { nama: row.namaWali, wa: row.waWali } : null,
     });
-    if (!parsed.success) {
-      errors.push(`Baris ${rowNo}: ${parsed.error.issues[0]?.message}`);
-      continue;
-    }
-    const result = await createAccount(parsed.data);
     if ("error" in result) {
-      errors.push(`Baris ${rowNo}: ${result.error}`);
+      gagal.push(`Baris ${row.line}: ${result.error}`);
       continue;
     }
-    let keterangan = "Tanpa kelas";
-    const className = get("kelas").toUpperCase();
-    if (className) {
-      const classId = classByName.get(className);
-      if (classId) {
-        try {
-          await db((tx) => tx.class_students.createMany({ data: [{ class_id: classId, student_id: result.id }] }));
-          keterangan = `Kelas ${className}`;
-        } catch {
-          notes.push(`Baris ${rowNo}: siswa dibuat, tetapi belum masuk kelas ${get("kelas")}.`);
-        }
-      } else notes.push(`Baris ${rowNo}: kelas "${get("kelas")}" tidak ditemukan, siswa dibuat tanpa kelas.`);
-    }
-    accounts.push({ id: result.id, nama: parsed.data.full_name, username: parsed.data.username, kataSandi: parsed.data.password, keterangan });
+    const keterangan = input.kind === "guru" ? "Guru" : row.classId ? `Kelas ${classNames.get(row.classId)}` : "Tanpa kelas";
+    accounts.push({ id: result.id, nama: row.nama, username: row.username, kataSandi: password, keterangan });
   }
 
   refresh();
-  const data = await accountList(accounts, `Impor CSV, ${accounts.length} siswa`, "impor CSV", errors, notes);
-  if (!accounts.length) {
-    return { error: errors.length ? "Tidak ada siswa yang berhasil dibuat." : "Berkas tidak berisi baris data.", data, at: Date.now() };
-  }
-  return okWith(`${accounts.length} siswa berhasil dibuat${errors.length ? `, ${errors.length} baris gagal` : ""}.`, data);
+  const data = await accountList(accounts, `Impor CSV, ${accounts.length} ${label}`, `impor CSV ${label}`, gagal, preview.notes);
+  if (!accounts.length) return { error: `Tidak ada ${label} yang berhasil dibuat.`, data, at: Date.now() };
+  return okWith(`${accounts.length} akun ${label} berhasil dibuat${gagal.length ? `, ${gagal.length} baris gagal` : ""}.`, data);
 }
 
 // -------------------------------------------------------------
@@ -565,35 +663,48 @@ export async function saveAssignment(assignmentId: string | null, _prev: ActionS
       return [classes, existing] as const;
     });
     if (!classes.length) return fail("Belum ada kelas di tingkat ini.");
+    // Satu ruang mapel satu guru: yang sudah punya pengampu diganti, bukan ditambah (US-04)
     const taken = new Set(existing.map((e) => e.class_id));
     const targets = classes.filter((c) => !taken.has(c.id));
-    if (targets.length) {
-      try {
-        await db((tx) =>
-          tx.teaching_assignments.createMany({ data: targets.map((c) => ({ class_id: c.id, subject_id: subjectId, teacher_id: teacherId })) }),
-        );
-      } catch (error) {
-        return dbError(error, "Pengampu belum bisa disimpan.");
-      }
+    try {
+      await db(async (tx) => {
+        if (targets.length) {
+          await tx.teaching_assignments.createMany({ data: targets.map((c) => ({ class_id: c.id, subject_id: subjectId, teacher_id: teacherId })) });
+        }
+        if (taken.size) {
+          await tx.teaching_assignments.updateMany({
+            where: { subject_id: subjectId, deleted_at: null, class_id: { in: [...taken] }, teacher_id: { not: teacherId } },
+            data: { teacher_id: teacherId },
+          });
+        }
+      });
+    } catch (error) {
+      return dbError(error, "Pengampu belum bisa disimpan.");
     }
     refresh();
-    const skipped = classes.length - targets.length;
-    if (!targets.length) return fail("Semua kelas di tingkat ini sudah punya pengampu untuk mata pelajaran tersebut.");
     return ok(
-      `Pengampu ditetapkan di ${targets.length} kelas.` + (skipped ? ` ${skipped} kelas dilewati karena sudah punya pengampu.` : ""),
+      `Pengampu ditetapkan di ${classes.length} kelas.` + (taken.size ? ` ${taken.size} kelas yang sudah punya pengampu kini diganti gurunya.` : ""),
     );
   }
 
   const classId = text(formData, "class_id");
   if (!classId) return fail("Pilih kelas.");
+  // Ruang mapel yang sudah punya guru: gurunya diganti dan pergantian tercatat di log (US-04)
+  let replaced = false;
   try {
-    await db((tx) => tx.teaching_assignments.createMany({ data: [{ class_id: classId, subject_id: subjectId, teacher_id: teacherId }] }));
+    replaced = await db(async (tx) => {
+      const { count } = await tx.teaching_assignments.updateMany({
+        where: { class_id: classId, subject_id: subjectId, deleted_at: null },
+        data: { teacher_id: teacherId },
+      });
+      if (!count) await tx.teaching_assignments.createMany({ data: [{ class_id: classId, subject_id: subjectId, teacher_id: teacherId }] });
+      return count > 0;
+    });
   } catch (error) {
-    if (pgErrorOf(error)?.code === "23505") return fail("Mata pelajaran ini sudah punya guru pengampu di kelas tersebut.");
     return dbError(error, "Pengampu belum bisa disimpan.");
   }
   refresh();
-  return ok("Guru pengampu ditetapkan.");
+  return ok(replaced ? "Guru pengampu diganti. Guru lama tidak lagi melihat kelas ini." : "Guru pengampu ditetapkan.");
 }
 
 // Salin semua mata pelajaran + pengampu satu kelas ke kelas lain yang setingkat.
@@ -697,6 +808,33 @@ export async function promoteClass(fromClassId: string, _prev: ActionState, form
       .filter(Boolean)
       .join(", ") + ".",
   );
+}
+
+// Siswa kelas akhir yang lulus (US-17): akun dinonaktifkan sekaligus. Siswa yang
+// sudah punya kelas di semester aktif (mis. tidak naik) tidak ikut dinonaktifkan.
+export async function deactivateGraduates(classId: string, _prev: ActionState): Promise<ActionState> {
+  await requireRole("admin");
+  const semester = await getActiveSemester();
+  if (!semester) return fail("Belum ada semester aktif.");
+  let count = 0;
+  try {
+    ({ count } = await db((tx) =>
+      tx.profiles.updateMany({
+        where: {
+          role: "siswa",
+          is_active: true,
+          deleted_at: null,
+          class_students: { some: { class_id: classId } },
+          NOT: { class_students: { some: { classes: { semester_id: semester.id } } } },
+        },
+        data: { is_active: false },
+      }),
+    ));
+  } catch (error) {
+    return dbError(error, "Akun siswa belum bisa dinonaktifkan.");
+  }
+  refresh();
+  return ok(count ? `${count} akun siswa lulus dinonaktifkan. Riwayat nilainya tetap tersimpan.` : "Tidak ada akun siswa lulus yang masih aktif.");
 }
 
 // -------------------------------------------------------------

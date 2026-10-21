@@ -17,6 +17,9 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   akun_admin: "kegiatan akun Admin",
   akun: "reset kata sandi pengguna",
   daftar_akun: "pembuatan PDF daftar akun",
+  // Dicatat fungsi login (T-05, R-08)
+  login: "login Admin",
+  penguncian: "penguncian login",
 };
 
 export const AUDIT_ACTION_LABEL: Record<string, string> = {

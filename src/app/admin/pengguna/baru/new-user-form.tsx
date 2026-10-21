@@ -10,12 +10,13 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Button, ButtonLink, buttonClass } from "@/components/ui/button";
 import { EditorLayout } from "@/components/editor-layout";
 import { AccountListResult } from "@/components/account-list-result";
-import { ROLES, ROLE_LABEL, type Role } from "@/lib/roles";
+import { ROLE_LABEL } from "@/lib/roles";
+
+type AccountRole = "siswa" | "guru";
 
 type Props = {
   classes: { id: string; nama: string }[];
-  defaultRole: Role;
-  allowAdmin: boolean;
+  defaultRole: AccountRole;
 };
 
 // Setiap "Tambah pengguna lain" memasang ulang formulir sehingga hasil sebelumnya
@@ -25,11 +26,12 @@ export function NewUserForm(props: Props) {
   return <UserForm key={round} {...props} onAgain={() => setRound((n) => n + 1)} />;
 }
 
-// allowAdmin: hanya Super Admin yang boleh membuat akun Admin (US-16)
-// Kata sandi awal dibuat acak oleh server dan hanya tampil sekali (R-03)
-function UserForm({ classes, defaultRole, allowAdmin, onAgain }: Props & { onAgain: () => void }) {
+// Username dibuat otomatis dengan aturan yang sama seperti impor CSV, kata sandi
+// awal dibuat acak oleh server dan hanya tampil sekali (US-03, R-03).
+// Akun Admin dibuat Super Admin lewat menu Akun Admin (US-16).
+function UserForm({ classes, defaultRole, onAgain }: Props & { onAgain: () => void }) {
   const { state, pending, onSubmit } = useFormAction(createUser);
-  const [role, setRole] = useState<Role>(defaultRole === "admin" && !allowAdmin ? "siswa" : defaultRole);
+  const [role, setRole] = useState<AccountRole>(defaultRole);
 
   if (state?.data) {
     const created = state.data.accounts[0];
@@ -49,12 +51,9 @@ function UserForm({ classes, defaultRole, allowAdmin, onAgain }: Props & { onAga
     );
   }
 
-  const nomorLabel = role === "siswa" ? "NIS/NISN" : role === "guru" ? "NIP/NIY" : null;
-
-  const roleInfo: Record<Role, string> = {
+  const roleInfo: Record<AccountRole, string> = {
     siswa: "Belajar di kelas: membuka materi, mengirim tugas, mengerjakan kuis.",
     guru: "Mengampu kelas-mapel: membuat isi kelas dan menilai.",
-    admin: "Mengelola pengguna, kelas, mapel, dan semester.",
   };
 
   return (
@@ -68,16 +67,16 @@ function UserForm({ classes, defaultRole, allowAdmin, onAgain }: Props & { onAga
               <Input id="full_name" name="full_name" required maxLength={120} autoComplete="off" className="min-h-12 font-display text-lg font-semibold" />
             </Field>
 
-            <Field label="Username" htmlFor="username" hint="Huruf kecil, angka, titik. Contoh: rizki.maulana">
-              <Input id="username" name="username" required pattern="[a-z0-9._]{3,32}" autoCapitalize="none" spellCheck={false} autoComplete="off" />
-            </Field>
-
             <div className="grid gap-5 sm:grid-cols-2">
-              {nomorLabel ? (
-                <Field label={nomorLabel} htmlFor="nomor_induk">
-                  <Input id="nomor_induk" name="nomor_induk" inputMode="numeric" maxLength={40} />
+              {role === "siswa" ? (
+                <Field label="NISN" htmlFor="nomor_induk" hint="Boleh kosong. Bila diisi, NISN menjadi username." error={state?.fieldErrors?.nomor_induk}>
+                  <Input id="nomor_induk" name="nomor_induk" inputMode="numeric" pattern="[0-9]{3,20}" maxLength={20} />
                 </Field>
-              ) : null}
+              ) : (
+                <Field label="NIP/NIY" htmlFor="nomor_induk" hint="Boleh kosong.">
+                  <Input id="nomor_induk" name="nomor_induk" maxLength={40} />
+                </Field>
+              )}
               <Field label="Jenis kelamin" htmlFor="gender">
                 <Select id="gender" name="gender" defaultValue="">
                   <option value="">Tidak diisi</option>
@@ -91,6 +90,22 @@ function UserForm({ classes, defaultRole, allowAdmin, onAgain }: Props & { onAga
                 </Field>
               ) : null}
             </div>
+
+            {role === "siswa" ? (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <Field label="Nama wali" htmlFor="nama_wali" hint="Boleh kosong.">
+                  <Input id="nama_wali" name="nama_wali" maxLength={120} autoComplete="off" />
+                </Field>
+                <Field label="Nomor WhatsApp wali" htmlFor="wa_wali" hint="Contoh: 081234567890." error={state?.fieldErrors?.wa_wali}>
+                  <Input id="wa_wali" name="wa_wali" type="tel" inputMode="tel" maxLength={20} />
+                </Field>
+              </div>
+            ) : null}
+
+            <p className="text-sm text-tinta-2">
+              Username dibuat otomatis: {role === "siswa" ? "NISN, atau nama depan.nama belakang bila NISN kosong" : "nama depan.nama belakang"},
+              ditambah angka bila sudah dipakai.
+            </p>
           </>
         }
         aside={
@@ -98,7 +113,7 @@ function UserForm({ classes, defaultRole, allowAdmin, onAgain }: Props & { onAga
             <fieldset className="grid gap-2">
               <legend className="mb-1 text-sm font-medium text-tinta">Peran</legend>
               {/* Siswa paling sering dibuat, jadi di urutan pertama */}
-              {(["siswa", "guru", "admin"] as const).filter((r) => ROLES.includes(r) && (r !== "admin" || allowAdmin)).map((r) => (
+              {(["siswa", "guru"] as const).map((r) => (
                 <label
                   key={r}
                   className="flex cursor-pointer items-start gap-3 rounded-md border border-garis-kuat bg-lembar px-3 py-2.5 transition-colors duration-150 hover:border-tinta-2 has-checked:border-(--emas-kuning-tekan) has-checked:bg-(--emas-kuning-muda)"

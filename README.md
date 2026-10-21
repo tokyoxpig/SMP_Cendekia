@@ -61,6 +61,7 @@ Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<na
 | `npm run build` | Build produksi |
 | `npm run lint` / `npm run typecheck` | Pemeriksaan kode |
 | `npm run test:db` | Menjalankan semua migrasi di Postgres lokal (PGlite) lalu menguji RLS dan aturan bisnis per peran. Tidak butuh Supabase. |
+| `npm run test:unit` | Menguji aturan tanpa database, misalnya pembacaan CSV impor, username otomatis, dan pratinjau baris. |
 | `npm run seed` | Mengisi data dummy |
 | `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
 | `npm run db:pull` / `db:generate` | Membaca skema dari database / membuat klien Prisma |
