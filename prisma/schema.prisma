@@ -1,0 +1,13 @@
+// Skema dibaca dari database (`npm run db:pull`), bukan ditulis tangan.
+// Alur perubahan skema: tulis migrasi SQL di prisma/migrations, jalankan
+// `npm run db:migrate`, lalu `npm run db:pull` dan `npm run db:generate`.
+// Jangan memakai `prisma migrate dev`: RLS, trigger, dan fungsi hanya ada di SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}

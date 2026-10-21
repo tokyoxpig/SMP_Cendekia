@@ -20,13 +20,18 @@ Tiga peran: **Admin Sekolah** (satu akun di antaranya Super Admin), **Guru** (bi
 ### 2. Isi variabel lingkungan
 ```bash
 cp .env.example .env.local
-# lalu isi NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY
+# lalu isi MIGRATION_DATABASE_URL, DATABASE_URL, SESSION_SECRET, dan kunci Supabase
 ```
 
 ### 3. Buat tabel, aturan akses, dan storage
-Pilih salah satu:
-- **SQL Editor** (paling mudah): jalankan `npm run db:bundle`, buka `supabase/.bundle.sql`, salin semua isinya ke **SQL Editor** di dashboard Supabase, lalu klik **Run**.
-- **Supabase CLI**: `npx supabase link --project-ref <ref>` lalu `npx supabase db push`.
+Skema dikelola Prisma Migrate dari berkas SQL di `prisma/migrations/` (TR-01):
+```bash
+npm run db:migrate   # memasang migrasi yang belum ada (prisma migrate deploy)
+npm run db:generate  # membuat klien Prisma
+```
+Database Supabase yang dulu dipasang lewat SQL Editor perlu di-*baseline* sekali: jalankan
+`node --env-file=.env.local scripts/db/cek-supabase.mjs` untuk melihat migrasi yang sudah ada, tandai
+dengan `npx prisma migrate resolve --applied <nama>`, lalu `npm run db:migrate`.
 
 ### 4. Isi data dummy dan jalankan
 ```bash
@@ -44,8 +49,9 @@ Semua akun dummy memakai kata sandi `cendekia2026`:
 | Guru | `hendra.saputra` (IPA, wali VIII-A, ustadz tahfiz VIII-A), `rahmi.fitria` (MTK, B. Arab, wali VIII-B), `fauzan.akbar` (B. Indonesia, PKN, ustadz tahfiz VIII-B) |
 | Siswa | `rizki.maulana`, `cut.aisyah`, ... (VIII-A), `syahrul.ramadhan`, ... (VIII-B) |
 
-### Memperbarui project Supabase yang sudah berjalan
-Jalankan berkas migrasi baru (`supabase/migrations/20261019*.sql`, lalu `20261020*.sql`) secara berurutan di **SQL Editor**, atau `npx supabase db push`, lalu `npm run seed` lagi. Seed aman dijalankan ulang dan menambahkan akun `superadmin`, data wali, ustadz tahfiz, contoh hafalan, dan catatan wali.
+### Memperbarui database yang sudah berjalan
+Jalankan `npm run db:migrate` lalu `npm run seed` lagi. Seed aman dijalankan ulang dan menambahkan akun `superadmin`, data wali, ustadz tahfiz, contoh hafalan, dan catatan wali.
+Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<nama>/migration.sql`, jalankan `npm run db:migrate`, lalu `npm run db:pull` dan `npm run db:generate`. Jangan memakai `prisma migrate dev`, karena RLS, trigger, dan fungsi hanya ada di SQL.
 
 ## Perintah
 
@@ -55,14 +61,15 @@ Jalankan berkas migrasi baru (`supabase/migrations/20261019*.sql`, lalu `2026102
 | `npm run build` | Build produksi |
 | `npm run lint` / `npm run typecheck` | Pemeriksaan kode |
 | `npm run test:db` | Menjalankan semua migrasi di Postgres lokal (PGlite) lalu menguji RLS dan aturan bisnis per peran. Tidak butuh Supabase. |
-| `npm run seed` | Mengisi data dummy ke Supabase |
-| `npm run db:bundle` | Menggabungkan migrasi menjadi satu berkas SQL |
+| `npm run seed` | Mengisi data dummy |
+| `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
+| `npm run db:pull` / `db:generate` | Membaca skema dari database / membuat klien Prisma |
 
 ## Struktur
 
 ```
-supabase/migrations/   skema, RLS, logika kuis/tugas, log audit, storage
-supabase/tests/        uji RLS per peran (bahan Black Box Testing)
+prisma/migrations/     skema, RLS, logika kuis/tugas, log audit, storage (SQL, Prisma Migrate)
+tests/db/              uji RLS per peran (bahan Black Box Testing)
 src/proxy.ts           cek sesi & peran sebelum halaman dirender (TR-02)
 src/lib/auth/dal.ts    requireRole(): dipanggil di setiap halaman dan aksi
 src/app/admin|guru|siswa/        halaman per peran

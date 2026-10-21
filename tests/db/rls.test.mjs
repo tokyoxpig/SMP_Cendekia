@@ -1,39 +1,21 @@
-// Menjalankan migrasi LMS di PGlite dengan tiruan skema auth/storage Supabase,
-// lalu menguji RLS & aturan bisnis per role.
+// Menjalankan semua migrasi Prisma di PGlite (Postgres di memori), lalu menguji
+// RLS dan aturan bisnis per peran. Skema auth/storage/role Supabase dibuat oleh
+// migrasi kompat (00), jadi jalur Postgres biasa (VPS) ikut teruji.
 import { PGlite } from "@electric-sql/pglite";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-const MIG = process.argv[2];
+const MIG = process.argv[2] ?? "prisma/migrations";
 const db = new PGlite();
 
-const stub = `
-create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
-create schema auth; create schema storage;
-grant usage on schema public, auth, storage to anon, authenticated, service_role;
-create table auth.users (id uuid primary key, email text);
-create function auth.uid() returns uuid language sql stable as $$
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-grant execute on function auth.uid() to anon, authenticated;
-create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
-alter table storage.objects enable row level security;
-grant all on storage.objects to authenticated;
-create function storage.foldername(name text) returns text[] language sql immutable as $$
-  select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
-grant execute on function storage.foldername(text) to authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-`;
-await db.exec(stub);
-
-for (const f of readdirSync(MIG).sort()) {
+for (const name of readdirSync(MIG).sort()) {
+  const file = join(MIG, name, "migration.sql");
+  if (!existsSync(file)) continue;
   try {
-    await db.exec(readFileSync(join(MIG, f), "utf8"));
-    console.log("OK  migrasi", f);
+    await db.exec(readFileSync(file, "utf8"));
+    console.log("OK  migrasi", name);
   } catch (e) {
-    console.log("ERR migrasi", f, e.message);
+    console.log("ERR migrasi", name, e.message);
     process.exit(1);
   }
 }
@@ -73,11 +55,20 @@ insert into public.quiz_questions (id, quiz_id, position, type, prompt, options,
 
 let pass = 0, fail = 0;
 async function as(who, sql, params) {
-  await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${ids[who] ?? ""}', false); set role authenticated;`);
+  await db.exec(`reset role; select set_config('app.user_id', '${ids[who] ?? ""}', false); set role authenticated;`);
   try {
     return await db.query(sql, params);
   } finally {
     await db.exec("reset role;");
+  }
+}
+// Sesi lama lewat JWT Supabase (masa transisi): app.user_id kosong, klaim diisi
+async function asJwt(who, sql, params) {
+  await db.exec(`reset role; select set_config('app.user_id', '', false), set_config('request.jwt.claim.sub', '${ids[who] ?? ""}', false); set role authenticated;`);
+  try {
+    return await db.query(sql, params);
+  } finally {
+    await db.exec("reset role; select set_config('request.jwt.claim.sub', '', false);");
   }
 }
 async function expect(name, fn, check) {
@@ -185,10 +176,10 @@ await expect("non-admin tidak bisa membaca audit", () => as("guru1", "select * f
 await expect("audit tidak bisa dihapus", () => as("admin", "delete from audit_logs"), noRowsAffected);
 
 // --- Storage ------------------------------------------------------------
-await expect("siswa A unggah ke folder miliknya", () => as("sA", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/laporan.pdf') returning id`), rows(1));
-await expect("siswa B tidak bisa unggah ke folder A", () => as("sB", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/x.pdf')`), err);
-await expect("siswa B tidak melihat berkas A", () => as("sB", "select * from storage.objects"), rows(0));
-await expect("guru1 melihat berkas tugas kelasnya", () => as("guru1", "select * from storage.objects where bucket_id = 'tugas'"), rows(1));
+await expect("siswa A unggah ke folder miliknya", () => asJwt("sA", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/laporan.pdf') returning id`), rows(1));
+await expect("siswa B tidak bisa unggah ke folder A", () => asJwt("sB", `insert into storage.objects (bucket_id, name) values ('tugas', '50000000-0000-0000-0000-000000000001/${ids.sA}/x.pdf')`), err);
+await expect("siswa B tidak melihat berkas A", () => asJwt("sB", "select * from storage.objects"), rows(0));
+await expect("guru1 melihat berkas tugas kelasnya", () => asJwt("guru1", "select * from storage.objects where bucket_id = 'tugas'"), rows(1));
 
 // --- Kuis: acak, tanpa pembahasan (R-21, TR-10) -------------------------------
 await db.exec(`
@@ -295,7 +286,7 @@ const KELAS_LAMA = "30000000-0000-0000-0000-000000000003";
 const SEM_LAMA = "10000000-0000-0000-0000-000000000002";
 // Data awal ditulis tanpa sesi pengguna (seperti skrip seed)
 await db.exec(`
-select set_config('request.jwt.claim.sub', '', false);
+select set_config('app.user_id', '', false);
 insert into auth.users (id) values ('${ids.super}'), ('${ids.admin2}'), ('${ids.guru3}'), ('${ids.s7a}'), ('${ids.s7b}'), ('${ids.baru}');
 insert into public.profiles (id, role, username, full_name, is_super_admin) values
  ('${ids.super}','admin','superadmin','Kepala Sekolah', true),
@@ -367,13 +358,13 @@ await expect("admin menugaskan ustadz (guru) ke VIII-A", () => as("admin", `inse
 await expect("log penugasan ustadz mencatat id kelas:ustadz", () => as("admin", "select record_id from audit_logs where table_name = 'tahfiz_assignments'"), (r) => r && r.rows.length === 1 && r.rows[0].record_id === `${KELAS_A}:${ids.guru1}`);
 await expect("akun siswa tidak bisa menjadi ustadz", () => as("admin", `insert into tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_A}','${ids.sA}')`), err);
 await expect("guru tidak bisa menugaskan ustadz", () => as("guru1", `insert into tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_B}','${ids.guru1}')`), err);
-const today = "(now() + interval '7 hours')::date";
+const today = "(now() at time zone 'Asia/Jakarta')::date";
 await expect("ustadz mencatat setoran (entri miliknya)", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today}, 'setoran', 1, 1, 7, 'Mumtaz') returning ustadz_id`), (r) => r && r.rows[0].ustadz_id === ids.guru1);
 await expect("ayat melebihi jumlah ayat surah ditolak", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today}, 'setoran', 1, 1, 9, 'Jayyid')`), (r, e) => !!e && /hanya memiliki 7 ayat/.test(e.message));
 await expect("tanggal besok ditolak", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today} + 1, 'murajaah', 114, 1, 6, 'Jayyid')`), err);
 await expect("siswa kelas lain ditolak", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sB}', ${today}, 'setoran', 114, 1, 6, 'Jayyid')`), err);
 await expect("guru yang tidak ditugaskan tidak bisa mencatat", () => as("guru3", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today}, 'setoran', 114, 1, 6, 'Jayyid')`), err);
-await db.exec(`select set_config('request.jwt.claim.sub', '', false); insert into public.tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_A}','${ids.guru3}');`);
+await db.exec(`select set_config('app.user_id', '', false); insert into public.tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_A}','${ids.guru3}');`);
 await expect("ustadz kedua melihat siswa kelasnya", () => as("guru3", `select full_name from profiles where id = '${ids.sA}'`), rows(1));
 await expect("ustadz lain tidak bisa mengubah entri milik ustadz pertama", () => as("guru3", "update hafalan set predikat = 'Maqbul'"), noRowsAffected);
 await expect("ustadz pemilik bisa mengubah entrinya", () => as("guru1", "update hafalan set predikat = 'Jayyid Jiddan' returning predikat"), rows(1));
@@ -381,6 +372,39 @@ await expect("wali kelas membaca hafalan (baca saja)", () => as("guru2", "select
 await expect("wali kelas tidak bisa mengubah hafalan", () => as("guru2", "update hafalan set predikat = 'Maqbul'"), noRowsAffected);
 await expect("siswa tidak punya akses hafalan", () => as("sA", "select * from hafalan"), rows(0));
 await expect("perubahan hafalan tercatat di log", () => as("admin", "select * from audit_logs where table_name = 'hafalan'"), (r) => r && r.rows.length >= 2);
+
+// =============================================================================
+// TR-04: identitas dari session variable, tanpa ketergantungan Supabase Auth
+// =============================================================================
+await expect("current_uid kosong = konteks sistem (NULL)", () => db.query("select set_config('app.user_id', '', false), public.current_uid() as u"), (r) => r && r.rows[0].u === null);
+await expect("current_uid membaca app.user_id", () => as("sA", "select public.current_uid() as u"), (r) => r && r.rows[0].u === ids.sA);
+await expect("app.user_id didahulukan dari klaim JWT", async () => {
+  await db.exec(`select set_config('request.jwt.claim.sub', '${ids.sB}', false)`);
+  try {
+    return await as("sA", "select public.current_uid() as u");
+  } finally {
+    await db.exec("select set_config('request.jwt.claim.sub', '', false)");
+  }
+}, (r) => r && r.rows[0].u === ids.sA);
+await expect("sesi JWT lama masih dikenali selama transisi", () => asJwt("sA", "select public.current_uid() as u"), (r) => r && r.rows[0].u === ids.sA);
+await expect("tidak ada lagi auth.uid() di policy, fungsi, dan default kolom public", () => db.query(`
+  select (select count(*) from pg_policies where schemaname = 'public' and concat(qual, with_check) like '%auth.uid()%')
+       + (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public' and p.prokind = 'f' and pg_get_functiondef(p.oid) like '%auth.uid()%')
+       + (select count(*) from information_schema.columns where table_schema = 'public' and column_default like '%auth.uid()%') as n`), (r) => r && Number(r.rows[0].n) === 0);
+await expect("profiles tidak lagi terikat ke auth.users", () => db.query(`select count(*) as n from pg_constraint where conrelid = 'public.profiles'::regclass and contype = 'f' and confrelid = 'auth.users'::regclass`), (r) => r && Number(r.rows[0].n) === 0);
+await expect("semua tabel public memakai RLS", () => db.query(`select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity`), rows(0));
+await expect("skema private tidak bisa dipakai pengguna", () => as("sA", "select has_schema_privilege('private', 'usage') as ok"), (r) => r && r.rows[0].ok === false);
+for (const tz of ["UTC", "Asia/Bangkok", "Etc/GMT+12"]) {
+  await expect(`tanggal hafalan WIB benar di zona server ${tz}`, async () => {
+    await db.exec(`set timezone = '${tz}'`);
+    try {
+      return await as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', (now() at time zone 'Asia/Jakarta')::date + 1, 'murajaah', 112, 1, 4, 'Jayyid')`);
+    } finally {
+      await db.exec("reset timezone");
+    }
+  }, (r, e) => !!e && /masa depan/.test(e.message));
+}
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);
