@@ -8,7 +8,7 @@ import type { Course, CourseSection, Person, Recap } from "@/lib/types";
 // jadi hasilnya sudah dibatasi RLS sesuai perannya.
 
 const COURSE_SELECT =
-  "id, bobot_tugas, teacher_id, class:classes!inner(id, nama, tingkat), subject:subjects!inner(id, kode, nama, color)";
+  "id, teacher_id,class:classes!inner(id, nama, tingkat), subject:subjects!inner(id, kode, nama, color)";
 
 function sortCourses(courses: Course[]) {
   return courses.sort(

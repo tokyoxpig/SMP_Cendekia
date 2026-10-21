@@ -116,11 +116,13 @@ await expect("siswa B tidak bisa mulai kuis kelas lain", () => as("sB", "select 
 await expect("submit kuis: PG benar otomatis 2/4 = 50, belum final karena esai", () => as("sA", "select submit_quiz($1, $2::jsonb) as r", [attempt, JSON.stringify([{ question_id: "70000000-0000-0000-0000-000000000001", choice_index: 1 }, { question_id: "70000000-0000-0000-0000-000000000002", essay_text: "Menyerap cahaya" }])]), (r) => r && Number(r.rows[0].r.total_score) === 50 && r.rows[0].r.is_final === false);
 await expect("start_quiz lagi mengembalikan attempt yang sama (sekali kerja)", () => as("sA", "select start_quiz('60000000-0000-0000-0000-000000000001') as id"), (r) => r && r.rows[0].id === attempt);
 await expect("save_answer setelah submit ditolak", () => as("sA", "select save_answer($1, '70000000-0000-0000-0000-000000000001', 0, null)", [attempt]), err);
+await expect("siswa A tidak bisa membaca jawaban per soal (benar/salah) setelah submit (R-21)", () => as("sA", "select * from quiz_answers"), rows(0));
 
 // --- Guru ------------------------------------------------------------
 await expect("guru2 tidak bisa menilai esai kelas guru1", () => as("guru2", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]), err);
 await expect("guru1 nilai esai melebihi poin ditolak", () => as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 5)", [attempt]), err);
 await expect("guru1 nilai esai -> final 100", async () => { await as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]); return as("sA", "select total_score, is_final from quiz_attempts"); }, (r) => r && Number(r.rows[0].total_score) === 100 && r.rows[0].is_final === true);
+await expect("log jawaban kuis hanya nilai esai dari guru (tanpa teks jawaban, TR-06)", () => as("admin", "select actor_id, new_data from audit_logs where table_name = 'quiz_answers'"), (r) => r && r.rows.length === 1 && r.rows[0].actor_id === ids.guru1 && Object.keys(r.rows[0].new_data).sort().join() === "attempt_id,question_id,score" && Number(r.rows[0].new_data.score) === 2);
 await expect("guru1 PG tanpa kunci ditolak (US-6)", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options) values ('60000000-0000-0000-0000-000000000001','pg','Soal?','["a","b"]')`), err);
 await expect("guru1 menilai tugas, file/tautan siswa tidak bisa diubah guru", () => as("guru1", `update submissions set score = 88, feedback = 'Bagus', link_url = 'https://hack.id' where student_id = '${ids.sA}' returning score, link_url, graded_at`), (r) => r && Number(r.rows[0].score) === 88 && r.rows[0].link_url === "https://drive.google.com/x" && r.rows[0].graded_at);
 await expect("siswa A tidak bisa mengganti jawaban setelah dinilai (R-04)", () => as("sA", `update submissions set link_url = 'https://baru.id' where student_id = '${ids.sA}'`), (r, e) => !!e || r.affectedRows === 0);
@@ -130,6 +132,11 @@ await expect("guru1 buat pertemuan + presensi", async () => {
   await as("guru1", `insert into meetings (id, ta_id, number, topic) values ('80000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001',1,'Sel')`);
   return as("guru1", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-000000000001','${ids.sA}','hadir') returning recorded_by`);
 }, (r) => r && r.rows[0].recorded_by === ids.guru1);
+await expect("log presensi hanya id dan status; ubah catatan saja tidak dicatat (R-28)", async () => {
+  await as("guru1", `update attendance set note = 'Datang terlambat karena sakit perut' where student_id = '${ids.sA}'`);
+  await as("guru1", `update attendance set status = 'sakit' where student_id = '${ids.sA}'`);
+  return as("admin", "select action, new_data from audit_logs where table_name = 'attendance' order by created_at, id");
+}, (r) => r && r.rows.length === 2 && r.rows.every((x) => Object.keys(x.new_data).sort().join() === "meeting_id,status,student_id") && r.rows[1].new_data.status === "sakit");
 await expect("guru2 tidak bisa mengisi presensi kelas guru1", () => as("guru2", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-000000000001','${ids.sA}','alpa')`), err);
 
 // --- Minggu (outline mapel) -------------------------------------------
@@ -170,7 +177,8 @@ await expect("guru tidak bisa mengelola mapel", () => as("guru1", "insert into s
 await expect("akun dengan peran ortu tidak bisa dibuat lagi", () => as("admin", `update profiles set role = 'ortu' where id = '${ids.sB}'`), (r, e) => !!e && /profiles_no_parent_role/.test(e.message));
 
 // --- Rekap & audit -------------------------------------------------------
-await expect("rekap siswa A hanya baris miliknya, nilai akhir 72 (tugas 44, kuis 100)", () => as("sA", "select student_id, nilai_tugas, nilai_kuis, nilai_akhir from v_rekap_nilai"), (r) => r && r.rows.length === 1 && Number(r.rows[0].nilai_akhir) === 72);
+await expect("rekap siswa A hanya baris miliknya, rata-rata 62.7 tanpa bobot (88 + 0 + 100) / 3 (R-24)", () => as("sA", "select student_id, nilai_tugas, nilai_kuis, rata_rata from v_rekap_nilai"), (r) => r && r.rows.length === 1 && Number(r.rows[0].nilai_tugas) === 44 && Number(r.rows[0].nilai_kuis) === 100 && Number(r.rows[0].rata_rata) === 62.7);
+await expect("bobot tugas sudah tidak ada (R-24)", () => as("admin", "select bobot_tugas from teaching_assignments"), err);
 await expect("rekap siswa B tidak berisi data A", () => as("sB", `select * from v_rekap_nilai where student_id = '${ids.sA}'`), rows(0));
 await expect("audit mencatat penilaian guru1", () => as("admin", `select * from audit_logs where table_name = 'submissions' and action = 'UPDATE' and actor_id = '${ids.guru1}'`), (r) => r && r.rows.length >= 1);
 await expect("non-admin tidak bisa membaca audit", () => as("guru1", "select * from audit_logs"), rows(0));
@@ -182,26 +190,30 @@ await expect("siswa B tidak bisa unggah ke folder A", () => as("sB", `insert int
 await expect("siswa B tidak melihat berkas A", () => as("sB", "select * from storage.objects"), rows(0));
 await expect("guru1 melihat berkas tugas kelasnya", () => as("guru1", "select * from storage.objects where bucket_id = 'tugas'"), rows(1));
 
-// --- Kuis: acak & pembahasan -----------------------------------------------
+// --- Kuis: acak, tanpa pembahasan (R-21, TR-10) -------------------------------
 await db.exec(`
-insert into public.quizzes (id, ta_id, title, duration_minutes, is_published, shuffle_questions, shuffle_options, review_mode, closes_at)
-values ('60000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Kuis acak', 20, true, true, true, 'setelah_tutup', now() + interval '1 day');
+insert into public.quizzes (id, ta_id, title, duration_minutes, is_published, shuffle_questions, shuffle_options, closes_at)
+values ('60000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Kuis acak', 20, true, true, true, now() + interval '1 day');
 insert into public.quiz_questions (quiz_id, position, type, prompt, options, correct_index, points)
 select '60000000-0000-0000-0000-000000000002', g, 'pg', 'Soal ' || g, '["a","b","c","d"]', 2, 1 from generate_series(1, 6) g;
 `);
 let attempt2;
-await expect("pembahasan tanpa closes_at ditolak (setelah_tutup)", () => as("guru1", "insert into quizzes (ta_id, title, duration_minutes, review_mode) values ('40000000-0000-0000-0000-000000000001','x', 10, 'setelah_tutup')"), err);
 await expect("siswa A mulai kuis acak", async () => { const r = await as("sA", "select start_quiz('60000000-0000-0000-0000-000000000002') as id"); attempt2 = r.rows[0].id; return r; }, rows(1));
 let paper1;
 await expect("lembar acak memuat option_order, tanpa kunci", async () => { const r = await as("sA", "select get_quiz_paper($1) as p", [attempt2]); paper1 = r.rows[0].p; return r; }, () => paper1.questions.every((q) => Array.isArray(q.option_order) && q.option_order.length === 4) && !JSON.stringify(paper1).includes("correct_index"));
 await expect("urutan acak stabil saat dimuat ulang", () => as("sA", "select get_quiz_paper($1) as p", [attempt2]), (r) => r && JSON.stringify(r.rows[0].p.questions) === JSON.stringify(paper1.questions));
-await expect("pembahasan belum tersedia sebelum dikirim", () => as("sA", "select get_quiz_review($1)", [attempt2]), err);
+await expect("autosave jawaban tidak dicatat di log (TR-06)", async () => {
+  await as("sA", "select save_answer($1, $2, 1, null)", [attempt2, paper1.questions[0].id]);
+  await as("sA", "select save_answer($1, $2, 2, null)", [attempt2, paper1.questions[0].id]);
+  return as("admin", "select * from audit_logs where table_name = 'quiz_answers' and actor_role = 'siswa'");
+}, rows(0));
 await expect("siswa A kirim kuis acak (indeks asli dinilai benar)", () => as("sA", "select submit_quiz($1, $2::jsonb) as r", [attempt2, JSON.stringify(paper1.questions.map((q) => ({ question_id: q.id, choice_index: 2 })))]), (r) => r && Number(r.rows[0].r.total_score) === 100);
-await expect("pembahasan terkunci sebelum kuis ditutup", () => as("sA", "select get_quiz_review($1)", [attempt2]), err);
+await expect("pembahasan kuis sudah dihapus", () => as("sA", "select get_quiz_review($1)", [attempt2]), err);
 await db.exec("update public.quizzes set closes_at = now() - interval '1 minute' where id = '60000000-0000-0000-0000-000000000002'");
-await expect("pembahasan tersedia setelah ditutup, berisi kunci", () => as("sA", "select get_quiz_review($1) as r", [attempt2]), (r) => r && r.rows[0].r.questions.length === 6 && r.rows[0].r.questions.every((q) => q.correct_index === 2 && q.choice_index === 2));
-await expect("siswa B tidak bisa membaca pembahasan A", () => as("sB", "select get_quiz_review($1)", [attempt2]), err);
-await expect("mode 'nilai' tidak membuka pembahasan", async () => { await db.exec("update public.quizzes set review_mode = 'nilai' where id = '60000000-0000-0000-0000-000000000002'"); return as("sA", "select get_quiz_review($1)", [attempt2]); }, err);
+await expect("setelah kuis ditutup siswa tetap tidak membaca jawaban per soal", () => as("sA", "select * from quiz_answers"), rows(0));
+await expect("siswa A tetap melihat nilai totalnya", () => as("sA", "select total_score from quiz_attempts where id = $1", [attempt2]), (r) => r && Number(r.rows[0].total_score) === 100);
+await expect("guru pengampu membaca jawaban per soal", () => as("guru1", "select * from quiz_answers where attempt_id = $1", [attempt2]), rows(6));
+await expect("setelan mode pembahasan sudah tidak ada", () => as("guru1", "select review_mode from quizzes"), err);
 
 // --- Salin konten antar kelas ----------------------------------------------
 await db.exec(`
@@ -229,6 +241,11 @@ await expect("guru1 salin kuis beserta soal", async () => {
   return as("guru1", "select q.is_published, (select count(*) from quiz_questions where quiz_id = q.id) as n from quizzes q where ta_id = '40000000-0000-0000-0000-000000000003'");
 }, (r) => r && r.rows.length === 1 && r.rows[0].is_published === false && Number(r.rows[0].n) === 2);
 await expect("siswa B tidak melihat salinan draf", () => as("sB", "select id from quizzes where ta_id = '40000000-0000-0000-0000-000000000003'"), rows(0));
+
+// --- Pilihan ganda 2 sampai 5 pilihan (R-20) -----------------------------------
+await db.exec("insert into public.quizzes (id, ta_id, title, duration_minutes) values ('60000000-0000-0000-0000-000000000005','40000000-0000-0000-0000-000000000001','Kuis draf', 10)");
+await expect("soal PG dengan 6 pilihan ditolak", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options, correct_index) values ('60000000-0000-0000-0000-000000000005','pg','Soal?','["a","b","c","d","e","f"]',0)`), err);
+await expect("soal PG dengan 5 pilihan diterima", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options, correct_index) values ('60000000-0000-0000-0000-000000000005','pg','Soal?','["a","b","c","d","e"]',4) returning id`), rows(1));
 
 // --- Kelas yang baru diakses -----------------------------------------------
 await expect("guru1 melihat kelas yang baru ia akses", async () => {
@@ -260,6 +277,110 @@ await expect("siswa B tidak bisa mencatat tugas kelas lain", async () => {
 await expect("siswa B tidak membaca log siswa A", () => as("sB", `select * from activity_log where user_id = '${ids.sA}'`), rows(0));
 await expect("log tidak bisa ditulis langsung", () => as("sA", "insert into activity_log (user_id, kind) values (auth.uid(), 'buka_nilai')"), err);
 await expect("jenis aktivitas asing ditolak", () => as("sA", "select log_activity('hapus_semua')"), err);
+
+// =============================================================================
+// PRD v1.3: Super Admin, wali kelas, data wali, kenaikan, tahfiz, event log
+// =============================================================================
+Object.assign(ids, {
+  super: "00000000-0000-0000-0000-0000000000e1",
+  admin2: "00000000-0000-0000-0000-0000000000e2",
+  guru3: "00000000-0000-0000-0000-0000000000a3",
+  s7a: "00000000-0000-0000-0000-0000000000c1",
+  s7b: "00000000-0000-0000-0000-0000000000c2",
+  baru: "00000000-0000-0000-0000-0000000000e3",
+});
+const KELAS_A = "30000000-0000-0000-0000-000000000001";
+const KELAS_B = "30000000-0000-0000-0000-000000000002";
+const KELAS_LAMA = "30000000-0000-0000-0000-000000000003";
+const SEM_LAMA = "10000000-0000-0000-0000-000000000002";
+// Data awal ditulis tanpa sesi pengguna (seperti skrip seed)
+await db.exec(`
+select set_config('request.jwt.claim.sub', '', false);
+insert into auth.users (id) values ('${ids.super}'), ('${ids.admin2}'), ('${ids.guru3}'), ('${ids.s7a}'), ('${ids.s7b}'), ('${ids.baru}');
+insert into public.profiles (id, role, username, full_name, is_super_admin) values
+ ('${ids.super}','admin','superadmin','Kepala Sekolah', true),
+ ('${ids.admin2}','admin','firdaus','Ustad Firdaus', false),
+ ('${ids.guru3}','guru','guru.tahfiz','Ustad Tahfiz', false),
+ ('${ids.s7a}','siswa','naik.kelas','Siswa Naik', false),
+ ('${ids.s7b}','siswa','tinggal.kelas','Siswa Tinggal', false);
+insert into public.class_students (class_id, student_id) values ('${KELAS_LAMA}','${ids.s7a}'), ('${KELAS_LAMA}','${ids.s7b}');
+update public.classes set wali_kelas_id = '${ids.guru2}' where id = '${KELAS_A}';
+`);
+
+// --- Super Admin (US-16, R-06) -------------------------------------------------
+await expect("Super Admin kedua ditolak (hanya satu)", () => db.query(`update public.profiles set is_super_admin = true where id = '${ids.admin2}'`), err);
+await expect("admin biasa tidak bisa mengubah akun Admin lain", () => as("admin", `update profiles set full_name = 'x' where id = '${ids.admin2}'`), noRowsAffected);
+await expect("admin biasa tidak bisa membuat akun ber-peran admin", () => as("admin", `insert into profiles (id, role, username, full_name) values ('${ids.baru}','admin','admin.baru','Admin Baru')`), err);
+await expect("admin biasa tetap bisa mengubah data siswa", () => as("admin", `update profiles set full_name = 'Cut Nyak Aisyah' where id = '${ids.sB}' returning id`), rows(1));
+await expect("Super Admin bisa menonaktifkan akun Admin", () => as("super", `update profiles set is_active = false where id = '${ids.admin2}' returning id`), rows(1));
+await expect("Super Admin bisa membuat akun Admin", () => as("super", `insert into profiles (id, role, username, full_name) values ('${ids.baru}','admin','admin.baru','Admin Baru') returning id`), rows(1));
+await expect("penanda Super Admin tidak bisa diubah dari aplikasi", () => as("super", `update profiles set is_super_admin = true where id = '${ids.baru}'`), err);
+
+// --- Event aplikasi di log (R-28) --------------------------------------------
+await expect("admin mencatat event laporan", async () => {
+  await as("admin", `select log_event('laporan', '${KELAS_A}', '{"cakupan":"semua"}'::jsonb)`);
+  return as("admin", "select * from audit_logs where action = 'EVENT' and table_name = 'laporan'");
+}, rows(1));
+await expect("siswa tidak bisa mencatat event", () => as("sA", "select log_event('laporan', null, null)"), err);
+await expect("jenis event asing ditolak", () => as("admin", "select log_event('hapus_log', null, null)"), err);
+await expect("admin mencatat reset kata sandi dan PDF daftar akun (R-03, R-05)", async () => {
+  await as("admin", `select log_event('akun', '${ids.sA}', '{"aksi":"reset kata sandi","username":"rizki"}'::jsonb)`);
+  await as("admin", `select log_event('daftar_akun', null, '{"jumlah":3,"sumber":"impor"}'::jsonb)`);
+  return as("admin", "select * from audit_logs where action = 'EVENT' and table_name in ('akun', 'daftar_akun')");
+}, rows(2));
+await expect("guru tidak bisa mencatat kegiatan akun", () => as("guru1", "select log_event('akun', null, null)"), err);
+await expect("rincian event yang memuat kata sandi ditolak", () => as("admin", `select log_event('akun', null, '{"kata_sandi":"rahasia"}'::jsonb)`), err);
+
+// --- Wali kelas lintas mapel (US-20, R-10) -----------------------------------
+await expect("wali VIII-A membaca pengumpulan IPA milik guru lain", () => as("guru2", `select * from submissions where student_id = '${ids.sA}'`), (r) => r && r.rows.length >= 1);
+await expect("wali VIII-A membaca presensi kelasnya", () => as("guru2", `select * from attendance where student_id = '${ids.sA}'`), rows(1));
+await expect("wali VIII-A membaca rekap kelasnya", () => as("guru2", `select * from v_rekap_nilai where class_id = '${KELAS_A}'`), (r) => r && r.rows.length >= 1);
+await expect("wali tidak bisa mengubah nilai mapel yang tidak diampu", () => as("guru2", `update submissions set score = 1 where student_id = '${ids.sA}'`), (r, e) => !!e || r.affectedRows === 0);
+await expect("wali tidak bisa mengubah presensi mapel yang tidak diampu", () => as("guru2", `update attendance set status = 'alpa' where student_id = '${ids.sA}'`), (r, e) => !!e || r.affectedRows === 0);
+await expect("guru bukan wali tidak membaca pengumpulan kelas itu", () => as("guru3", "select * from submissions"), rows(0));
+
+// --- Catatan wali dan data wali siswa (R-25, R-26, TR-13) --------------------
+await expect("wali menulis catatan siswa kelasnya", () => as("guru2", `insert into catatan_wali (class_id, student_id, catatan) values ('${KELAS_A}','${ids.sA}','Rajin bertanya') returning updated_by`), (r) => r && r.rows[0].updated_by === ids.guru2);
+await expect("guru bukan wali tidak bisa menulis catatan", () => as("guru1", `insert into catatan_wali (class_id, student_id, catatan) values ('${KELAS_A}','${ids.sA}','x')`), err);
+await expect("wali tidak bisa menulis catatan siswa kelas lain", () => as("guru2", `insert into catatan_wali (class_id, student_id, catatan) values ('${KELAS_A}','${ids.sB}','x')`), err);
+await expect("siswa tidak membaca catatan wali", () => as("sA", "select * from catatan_wali"), rows(0));
+await expect("admin menyimpan data wali siswa", () => as("admin", `insert into student_guardians (student_id, nama_wali, wa_wali) values ('${ids.sA}','Bapak Maulana','6281234567890') returning student_id`), rows(1));
+await expect("nomor WA tidak berformat 62 ditolak", () => as("admin", `insert into student_guardians (student_id, wa_wali) values ('${ids.sB}','0812345')`), err);
+await expect("siswa tidak bisa membaca nomor WA wali", () => as("sA", "select * from student_guardians"), rows(0));
+await expect("wali kelas membaca nomor WA wali siswanya", () => as("guru2", "select * from student_guardians"), rows(1));
+await expect("guru bukan wali tidak membaca nomor WA wali", () => as("guru3", "select * from student_guardians"), rows(0));
+await expect("wali kelas tidak bisa mengubah data wali", () => as("guru2", "update student_guardians set wa_wali = '628111111111'"), noRowsAffected);
+
+// --- Salin semester dan kenaikan kelas (US-18) -------------------------------
+await expect("guru tidak bisa menjalankan kenaikan kelas", () => as("guru1", `select promote_class('${KELAS_LAMA}', '${KELAS_B}')`), err);
+await expect("kelas asal dari semester aktif ditolak", () => as("admin", `select promote_class('${KELAS_A}', '${KELAS_B}')`), err);
+await expect("kenaikan: 1 naik ke VIII-B, 1 tinggal di VIII-A", () => as("admin", `select promote_class('${KELAS_LAMA}', '${KELAS_B}', '${KELAS_A}', array['${ids.s7b}']::uuid[]) as r`), (r) => r && r.rows[0].r.naik === 1 && r.rows[0].r.tinggal === 1);
+await expect("kenaikan kedua kali melewati siswa yang sudah punya kelas", () => as("admin", `select promote_class('${KELAS_LAMA}', '${KELAS_B}') as r`), (r) => r && r.rows[0].r.dilewati === 2 && r.rows[0].r.naik === 0);
+await expect("data kelas lama tetap tersimpan", () => as("admin", `select * from class_students where class_id = '${KELAS_LAMA}'`), rows(2));
+await expect("salin semester: kelas VII-A + pengampunya masuk semester aktif", () => as("admin", `select copy_semester_setup('${SEM_LAMA}', false) as r`), (r) => r && r.rows[0].r.kelas === 1 && r.rows[0].r.pengampu === 1);
+await expect("salin semester kedua kali tidak menggandakan", () => as("admin", `select copy_semester_setup('${SEM_LAMA}', false) as r`), (r) => r && r.rows[0].r.kelas === 0 && r.rows[0].r.pengampu === 0);
+await expect("guru tidak bisa menyalin semester", () => as("guru1", `select copy_semester_setup('${SEM_LAMA}', false)`), err);
+
+// --- Tahfiz (US-21, US-22, R-27) ---------------------------------------------
+await expect("114 surah, total 6236 ayat", () => as("sA", "select count(*)::int as n, sum(jumlah_ayat)::int as t from surah"), (r) => r && r.rows[0].n === 114 && r.rows[0].t === 6236);
+await expect("admin menugaskan ustadz (guru) ke VIII-A", () => as("admin", `insert into tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_A}','${ids.guru1}') returning class_id`), rows(1));
+await expect("log penugasan ustadz mencatat id kelas:ustadz", () => as("admin", "select record_id from audit_logs where table_name = 'tahfiz_assignments'"), (r) => r && r.rows.length === 1 && r.rows[0].record_id === `${KELAS_A}:${ids.guru1}`);
+await expect("akun siswa tidak bisa menjadi ustadz", () => as("admin", `insert into tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_A}','${ids.sA}')`), err);
+await expect("guru tidak bisa menugaskan ustadz", () => as("guru1", `insert into tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_B}','${ids.guru1}')`), err);
+const today = "(now() + interval '7 hours')::date";
+await expect("ustadz mencatat setoran (entri miliknya)", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today}, 'setoran', 1, 1, 7, 'Mumtaz') returning ustadz_id`), (r) => r && r.rows[0].ustadz_id === ids.guru1);
+await expect("ayat melebihi jumlah ayat surah ditolak", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today}, 'setoran', 1, 1, 9, 'Jayyid')`), (r, e) => !!e && /hanya memiliki 7 ayat/.test(e.message));
+await expect("tanggal besok ditolak", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today} + 1, 'murajaah', 114, 1, 6, 'Jayyid')`), err);
+await expect("siswa kelas lain ditolak", () => as("guru1", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sB}', ${today}, 'setoran', 114, 1, 6, 'Jayyid')`), err);
+await expect("guru yang tidak ditugaskan tidak bisa mencatat", () => as("guru3", `insert into hafalan (class_id, student_id, tanggal, jenis, surah, ayat_mulai, ayat_selesai, predikat) values ('${KELAS_A}','${ids.sA}', ${today}, 'setoran', 114, 1, 6, 'Jayyid')`), err);
+await db.exec(`select set_config('request.jwt.claim.sub', '', false); insert into public.tahfiz_assignments (class_id, ustadz_id) values ('${KELAS_A}','${ids.guru3}');`);
+await expect("ustadz kedua melihat siswa kelasnya", () => as("guru3", `select full_name from profiles where id = '${ids.sA}'`), rows(1));
+await expect("ustadz lain tidak bisa mengubah entri milik ustadz pertama", () => as("guru3", "update hafalan set predikat = 'Maqbul'"), noRowsAffected);
+await expect("ustadz pemilik bisa mengubah entrinya", () => as("guru1", "update hafalan set predikat = 'Jayyid Jiddan' returning predikat"), rows(1));
+await expect("wali kelas membaca hafalan (baca saja)", () => as("guru2", "select * from hafalan"), rows(1));
+await expect("wali kelas tidak bisa mengubah hafalan", () => as("guru2", "update hafalan set predikat = 'Maqbul'"), noRowsAffected);
+await expect("siswa tidak punya akses hafalan", () => as("sA", "select * from hafalan"), rows(0));
+await expect("perubahan hafalan tercatat di log", () => as("admin", "select * from audit_logs where table_name = 'hafalan'"), (r) => r && r.rows.length >= 2);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

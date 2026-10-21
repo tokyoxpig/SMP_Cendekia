@@ -10,6 +10,8 @@ export type Viewer = {
   role: Role;
   fullName: string;
   username: string;
+  // Super Admin = akun admin dengan penanda khusus, tetap di area /admin (R-06)
+  isSuperAdmin: boolean;
 };
 
 // Data Access Layer: satu-satunya tempat membaca siapa pengguna yang login.
@@ -22,7 +24,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, role, full_name, username, is_active, deleted_at")
+    .select("id, role, full_name, username, is_active, deleted_at, is_super_admin")
     .eq("id", userId)
     .maybeSingle();
 
@@ -34,6 +36,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     role: profile.role,
     fullName: profile.full_name,
     username: profile.username,
+    isSuperAdmin: profile.role === "admin" && profile.is_super_admin === true,
   };
 });
 
@@ -46,5 +49,12 @@ export async function requireRole(...roles: Role[]): Promise<Viewer> {
   const viewer = await getViewer();
   if (!viewer) redirect("/keluar");
   if (!roles.includes(viewer.role)) redirect(homeFor(viewer.role));
+  return viewer;
+}
+
+// Pengelolaan akun Admin hanya untuk Super Admin (US-16)
+export async function requireSuperAdmin(): Promise<Viewer> {
+  const viewer = await requireRole("admin");
+  if (!viewer.isSuperAdmin) redirect("/admin");
   return viewer;
 }

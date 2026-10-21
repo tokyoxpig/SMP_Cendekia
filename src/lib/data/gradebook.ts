@@ -5,7 +5,7 @@ import type { TrendSeries, WeekPoint } from "@/lib/data/student";
 
 export type GradebookColumn = { id: string; kind: "tugas" | "kuis"; title: string; when: string | null };
 
-// Buku nilai satu kelas-mapel: siswa x (tugas, kuis) + rekap berbobot
+// Buku nilai satu kelas-mapel: siswa x (tugas, kuis) + rekap rata-rata tanpa bobot (R-24)
 export async function getGradebook(taId: string) {
   const course = await getCourse(taId);
   const supabase = await createClient();
@@ -63,7 +63,7 @@ const avgOf = (xs: (number | null | undefined)[]) => {
   return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
 };
 
-export type StudentMetrics = { tugas: number | null; kuis: number | null; akhir: number | null; hadir: number | null; tepat: number | null };
+export type StudentMetrics = { tugas: number | null; kuis: number | null; rata: number | null; hadir: number | null; tepat: number | null };
 export type StudentSeries = { id: string; name: string; items: (number | null)[]; metrics: StudentMetrics };
 
 const WEEK = 7 * 24 * 3600_000;
@@ -109,7 +109,7 @@ export async function getClassAnalytics(taId: string) {
       metrics: {
         tugas: row.recap?.nilai_tugas === null || row.recap?.nilai_tugas === undefined ? null : Number(row.recap.nilai_tugas),
         kuis: row.recap?.nilai_kuis === null || row.recap?.nilai_kuis === undefined ? null : Number(row.recap.nilai_kuis),
-        akhir: row.recap?.nilai_akhir === null || row.recap?.nilai_akhir === undefined ? null : Number(row.recap.nilai_akhir),
+        rata: row.recap?.rata_rata === null || row.recap?.rata_rata === undefined ? null : Number(row.recap.rata_rata),
         hadir: mine.length ? Math.round((mine.filter((a) => a.status === "hadir").length / mine.length) * 100) : null,
         tepat: dueTasks.length ? Math.round((onTime / dueTasks.length) * 100) : null,
       },
@@ -123,7 +123,7 @@ export async function getClassAnalytics(taId: string) {
     metrics: {
       tugas: avgOf(students.map((s) => s.metrics.tugas)),
       kuis: avgOf(students.map((s) => s.metrics.kuis)),
-      akhir: avgOf(students.map((s) => s.metrics.akhir)),
+      rata: avgOf(students.map((s) => s.metrics.rata)),
       hadir: avgOf(students.map((s) => s.metrics.hadir)),
       tepat: avgOf(students.map((s) => s.metrics.tepat)),
     },

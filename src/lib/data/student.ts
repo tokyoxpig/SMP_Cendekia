@@ -90,16 +90,6 @@ export const getStudentQuizzes = cache(async (studentId: string): Promise<QuizIt
   });
 });
 
-// Pembahasan kuis untuk siswa yang sudah mengerjakan (diatur guru lewat review_mode).
-// "terbuka" = bisa dilihat sekarang, "nanti" = terbuka setelah kuis ditutup, null = tidak ada.
-export function quizReviewState(quiz: Pick<Quiz, "review_mode" | "closes_at">): "terbuka" | "nanti" | null {
-  if (quiz.review_mode === "langsung") return "terbuka";
-  if (quiz.review_mode === "setelah_tutup" && quiz.closes_at) {
-    return new Date(quiz.closes_at).getTime() <= Date.now() ? "terbuka" : "nanti";
-  }
-  return null;
-}
-
 // Kemajuan per mapel: tugas yang sudah dikumpulkan + kuis yang sudah dikerjakan
 export function courseProgress(taId: string, tasks: TaskItem[], quizzes: QuizItem[]) {
   const t = tasks.filter((x) => x.ta_id === taId);
@@ -137,10 +127,10 @@ export async function getStudentGrades(studentId: string) {
 }
 
 // Data grafik halaman Nilai: rata-rata tugas & kuis per minggu semester,
-// dan nilai akhir per mapel. Aturan sama dengan rekap: yang terlewat dihitung 0.
+// dan rata-rata per mapel. Aturan sama dengan rekap: yang terlewat dihitung 0.
 export type WeekPoint = { week: number; tugas: number | null; kuis: number | null; tugasN: number; kuisN: number };
 export type TrendSeries = { key: string; label: string; weeks: WeekPoint[] };
-export type SubjectScore = { name: string; kode: string; final: number | null; tugas: number | null; kuis: number | null };
+export type SubjectScore = { name: string; kode: string; rata: number | null; tugas: number | null; kuis: number | null };
 
 const WEEK = 7 * 24 * 3600_000;
 
@@ -197,7 +187,7 @@ export async function getGradeCharts(studentId: string) {
   const subjects: SubjectScore[] = perCourse.map(({ course, recap }) => ({
     name: course.subject.nama,
     kode: course.subject.kode,
-    final: recap?.nilai_akhir === null || recap?.nilai_akhir === undefined ? null : Number(recap.nilai_akhir),
+    rata: recap?.rata_rata === null || recap?.rata_rata === undefined ? null : Number(recap.rata_rata),
     tugas: recap?.nilai_tugas === null || recap?.nilai_tugas === undefined ? null : Number(recap.nilai_tugas),
     kuis: recap?.nilai_kuis === null || recap?.nilai_kuis === undefined ? null : Number(recap.nilai_kuis),
   }));

@@ -12,17 +12,11 @@ import { deleteQuestion, deleteQuiz, setQuizPublished, addQuestion } from "@/app
 import { formatScore } from "@/lib/format";
 import { QuestionForm } from "../question-form";
 import { QuizSettings } from "../quiz-settings";
-import type { Quiz, QuizQuestion, QuizReviewMode } from "@/lib/types";
+import type { Quiz, QuizQuestion } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Susun kuis" };
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
-
-const REVIEW_LABEL: Record<QuizReviewMode, string> = {
-  nilai: "Siswa hanya melihat nilai",
-  setelah_tutup: "Pembahasan dibuka setelah kuis ditutup",
-  langsung: "Pembahasan langsung setelah dikirim",
-};
 
 export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]">) {
   await requireRole("guru");
@@ -59,7 +53,8 @@ export default async function QuizBuilderPage({ params }: PageProps<"/guru/kelas
             {[
               quiz.shuffle_questions ? "Soal diacak" : null,
               quiz.shuffle_options ? "Pilihan diacak" : null,
-              REVIEW_LABEL[quiz.review_mode],
+              // R-21: siswa tidak pernah melihat kunci jawaban
+              "Siswa hanya melihat nilai",
             ]
               .filter(Boolean)
               .join(" · ")}

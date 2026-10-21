@@ -1,8 +1,10 @@
-// Bentuk hasil standar semua Server Action yang dipakai bersama useActionState
-export type ActionState = {
+// Bentuk hasil standar semua Server Action yang dipakai bersama useActionState.
+// T = data tambahan untuk tampilan (mis. daftar akun baru), bawaan tidak ada.
+export type ActionState<T = never> = {
   error?: string;
   success?: string;
   fieldErrors?: Record<string, string>;
+  data?: T;
   // stempel waktu agar pesan sukses yang sama tetap dianggap baru
   at?: number;
 } | null;
@@ -13,6 +15,10 @@ export function fail(error: string, fieldErrors?: Record<string, string>): Actio
 
 export function ok(success: string): ActionState {
   return { success, at: Date.now() };
+}
+
+export function okWith<T>(success: string, data: T): ActionState<T> {
+  return { success, data, at: Date.now() };
 }
 
 // Pesan galat dari database (RAISE EXCEPTION) sudah berbahasa Indonesia.

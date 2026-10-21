@@ -7,7 +7,7 @@ import { Select } from "@/components/ui/field";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { AUDIT_ACTION_LABEL, AUDIT_TABLE_LABEL } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/format";
-import { ROLE_LABEL, type Role } from "@/lib/roles";
+import { isRole, ROLE_LABEL } from "@/lib/roles";
 
 export const metadata: Metadata = { title: "Log perubahan" };
 
@@ -22,11 +22,14 @@ type Log = {
   old_data: Record<string, unknown> | null;
   new_data: Record<string, unknown> | null;
   actor_id: string | null;
-  actor_role: Role | null;
+  // Bisa berisi nilai lama di luar peran aplikasi (mis. ortu)
+  actor_role: string | null;
   created_at: string;
 };
 
 function changedFields(log: Log) {
+  // Event aplikasi: tampilkan rinciannya apa adanya
+  if (log.action === "EVENT") return Object.keys(log.new_data ?? {});
   if (log.action !== "UPDATE" || !log.old_data || !log.new_data) return [];
   return Object.keys(log.new_data).filter(
     (k) => !HIDDEN_KEYS.has(k) && JSON.stringify(log.old_data?.[k]) !== JSON.stringify(log.new_data?.[k]),
@@ -111,14 +114,15 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/l
                 <div className="min-w-0">
                   <p>
                     <span className="font-medium">{log.actor_id ? (actorName.get(log.actor_id) ?? "Pengguna") : "Sistem"}</span>
-                    {log.actor_role ? <span className="text-tinta-2"> ({ROLE_LABEL[log.actor_role]})</span> : null}{" "}
+                    {isRole(log.actor_role) ? <span className="text-tinta-2"> ({ROLE_LABEL[log.actor_role]})</span> : null}{" "}
                     {AUDIT_ACTION_LABEL[log.action] ?? log.action} {AUDIT_TABLE_LABEL[log.table_name] ?? log.table_name}
                   </p>
                   {fields.length > 0 ? (
                     <ul className="mt-1 grid gap-0.5 text-sm text-tinta-2">
                       {fields.slice(0, 4).map((f) => (
                         <li key={f} className="break-words">
-                          <span className="font-mono">{f}</span>: {show(log.old_data?.[f])} menjadi {show(log.new_data?.[f])}
+                          <span className="font-mono">{f}</span>:{" "}
+                          {log.action === "EVENT" ? show(log.new_data?.[f]) : `${show(log.old_data?.[f])} menjadi ${show(log.new_data?.[f])}`}
                         </li>
                       ))}
                     </ul>

@@ -4,6 +4,7 @@ import { CaretRight, MagnifyingGlass, UsersThree } from "@phosphor-icons/react/d
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSemester } from "@/lib/data/queries";
+import { getStudentGaps } from "@/lib/data/admin";
 import { EmptyState, PageHeader, Sheet } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -21,6 +22,12 @@ const FILTERS = [
   { value: "admin", label: "Admin" },
 ];
 
+// Saringan dari peringatan data di beranda Admin
+const PERLU: Record<string, string> = {
+  kelas: "Siswa yang belum masuk kelas di semester aktif",
+  wa: "Siswa yang belum punya nomor WhatsApp wali",
+};
+
 type Row = {
   id: string;
   role: string;
@@ -33,26 +40,33 @@ type Row = {
 export default async function UsersPage({ searchParams }: PageProps<"/admin/pengguna">) {
   await requireRole("admin");
   const params = await searchParams;
-  const peran = typeof params.peran === "string" && isRole(params.peran) ? params.peran : "";
+  const perlu = typeof params.perlu === "string" && params.perlu in PERLU ? params.perlu : "";
+  const peran = perlu ? "siswa" : typeof params.peran === "string" && isRole(params.peran) ? params.peran : "";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
 
   const supabase = await createClient();
+  const semester = await getActiveSemester();
   let query = supabase
     .from("profiles")
     .select("id, role, username, full_name, nomor_induk, is_active")
     .is("deleted_at", null)
     .order("full_name")
-    .limit(300);
+    .limit(perlu ? 1000 : 300);
   if (peran) query = query.eq("role", peran);
+  if (perlu) query = query.eq("is_active", true);
   if (q) {
     const safe = q.replace(/[%,()]/g, " ");
     query = query.or(`full_name.ilike.%${safe}%,username.ilike.%${safe}%,nomor_induk.ilike.%${safe}%`);
   }
   const { data } = await query;
-  const users = (data ?? []) as Row[];
+  let users = (data ?? []) as Row[];
+  if (perlu) {
+    const gaps = await getStudentGaps(semester?.id ?? null);
+    const need = perlu === "kelas" ? gaps.withoutClass : gaps.withoutWa;
+    users = users.filter((u) => need.has(u.id));
+  }
 
   // Kelas siswa pada semester aktif
-  const semester = await getActiveSemester();
   const studentIds = users.filter((u) => u.role === "siswa").map((u) => u.id);
   const classOf = new Map<string, string>();
   if (semester && studentIds.length) {
@@ -91,6 +105,17 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
 
       {params.dihapus ? <FormMessage className="mb-4" state={{ success: "Pengguna dihapus. Riwayat datanya tetap tersimpan." }} /> : null}
 
+      {perlu ? (
+        <p className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-(--emas-kuning-muda) px-4 py-3 text-sm">
+          <span className="font-semibold text-tinta">
+            {PERLU[perlu]} ({users.length})
+          </span>
+          <Link href="/admin/pengguna?peran=siswa" className="font-semibold text-(--emas-tautan) hover:underline">
+            Tampilkan semua siswa
+          </Link>
+        </p>
+      ) : null}
+
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <nav aria-label="Saring menurut peran" className="flex flex-wrap gap-1.5">
           {FILTERS.map((f) => (
@@ -111,6 +136,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
         </nav>
         <form role="search" className="relative ml-auto w-full sm:w-72">
           {peran ? <input type="hidden" name="peran" value={peran} /> : null}
+          {perlu ? <input type="hidden" name="perlu" value={perlu} /> : null}
           <label htmlFor="cari" className="sr-only">
             Cari nama, username, atau nomor induk
           </label>
@@ -122,10 +148,14 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
       {users.length === 0 ? (
         <EmptyState
           icon={<UsersThree />}
-          title={q ? "Tidak ada yang cocok" : "Belum ada pengguna"}
-          action={q ? undefined : <ButtonLink href="/admin/pengguna/baru">Tambah pengguna</ButtonLink>}
+          title={perlu ? "Tidak ada yang perlu dilengkapi" : q ? "Tidak ada yang cocok" : "Belum ada pengguna"}
+          action={q || perlu ? undefined : <ButtonLink href="/admin/pengguna/baru">Tambah pengguna</ButtonLink>}
         >
-          {q ? `Tidak ada pengguna dengan kata "${q}".` : "Mulai dengan menambahkan guru dan siswa, atau impor dari CSV."}
+          {perlu
+            ? "Semua siswa aktif sudah lengkap untuk saringan ini."
+            : q
+              ? `Tidak ada pengguna dengan kata "${q}".`
+              : "Mulai dengan menambahkan guru dan siswa, atau impor dari CSV."}
         </EmptyState>
       ) : (
         <Sheet className="divide-y divide-garis overflow-hidden">

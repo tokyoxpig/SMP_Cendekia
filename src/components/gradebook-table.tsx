@@ -4,7 +4,7 @@ import { buttonClass } from "@/components/ui/button";
 import { formatScore } from "@/lib/format";
 import type { getGradebook } from "@/lib/data/gradebook";
 
-// Buku nilai satu kelas-mapel: siswa x tugas/kuis, lalu rata-rata tugas, kuis, dan nilai akhir
+// Buku nilai satu kelas-mapel: siswa x tugas/kuis, lalu rata-rata tugas, kuis, dan rata-rata semuanya
 type Book = Awaited<ReturnType<typeof getGradebook>>;
 
 export function GradebookTable({ taId, course, columns, rows }: { taId: string } & Book) {
@@ -12,8 +12,8 @@ export function GradebookTable({ taId, course, columns, rows }: { taId: string }
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-[65ch] text-sm text-tinta-2">
-          Nilai akhir = {course.bobot_tugas}% rata-rata tugas + {100 - course.bobot_tugas}% rata-rata kuis. Tugas yang lewat tenggat
-          tanpa pengumpulan dan kuis yang sudah ditutup tanpa dikerjakan dihitung 0.
+          Rata-rata = rata-rata biasa semua tugas dan kuis yang sudah dinilai, tanpa bobot. Tugas yang lewat tenggat tanpa
+          pengumpulan dan kuis yang sudah ditutup tanpa dikerjakan dihitung 0. Rekap ini indikatif, bukan nilai rapor.
         </p>
         {/* Unduhan biasa (bukan navigasi), jadi memakai <a> */}
         <a href={`/guru/kelas/${taId}/nilai/unduh`} className={buttonClass("kedua", "sm")} download>
@@ -42,7 +42,7 @@ export function GradebookTable({ taId, course, columns, rows }: { taId: string }
                 ))}
                 <th scope="col" className="px-3 py-2.5 text-right font-medium text-tinta-2">Tugas</th>
                 <th scope="col" className="px-3 py-2.5 text-right font-medium text-tinta-2">Kuis</th>
-                <th scope="col" className="px-4 py-2.5 text-right font-medium">Akhir</th>
+                <th scope="col" className="px-4 py-2.5 text-right font-medium">Rata-rata</th>
               </tr>
             </thead>
             <tbody className="angka divide-y divide-garis">
@@ -72,7 +72,7 @@ export function GradebookTable({ taId, course, columns, rows }: { taId: string }
                   ))}
                   <td className="px-3 py-2.5 text-right text-tinta-2">{formatScore(row.recap?.nilai_tugas)}</td>
                   <td className="px-3 py-2.5 text-right text-tinta-2">{formatScore(row.recap?.nilai_kuis)}</td>
-                  <td className="px-4 py-2.5 text-right font-display font-bold">{formatScore(row.recap?.nilai_akhir)}</td>
+                  <td className="px-4 py-2.5 text-right font-display font-bold">{formatScore(row.recap?.rata_rata)}</td>
                 </tr>
               ))}
             </tbody>

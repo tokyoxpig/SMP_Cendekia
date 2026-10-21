@@ -9,7 +9,8 @@ import { dbError, fail, ok, type ActionState } from "@/lib/action-state";
 import { readAttachment, type Attachment } from "@/lib/attachment";
 import { fromWibInputValue } from "@/lib/format";
 import { isSubmissionType } from "@/lib/submission-types";
-import type { AttendanceStatus, QuizReviewMode } from "@/lib/types";
+import { JENIS_HAFALAN, PREDIKAT } from "@/lib/tahfiz";
+import { PG_MAX_OPTIONS, type AttendanceStatus } from "@/lib/types";
 
 // Aksi guru. RLS memastikan guru hanya bisa mengubah kelas-mapel yang diampunya
 // (fungsi teaches()), jadi pemeriksaan di sini fokus pada validasi isian.
@@ -300,9 +301,6 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
   if (!title) return fail("Judul kuis wajib diisi.");
   if (!Number.isInteger(duration) || duration < 1 || duration > 240) return fail("Durasi 1 sampai 240 menit.");
   if (opensAt && closesAt && closesAt <= opensAt) return fail("Waktu tutup harus setelah waktu buka.");
-  const reviewRaw = text(formData, "review_mode");
-  const reviewMode: QuizReviewMode = reviewRaw === "setelah_tutup" || reviewRaw === "langsung" ? reviewRaw : "nilai";
-  if (reviewMode === "setelah_tutup" && !closesAt) return fail("Isi waktu tutup agar pembahasan bisa dibuka setelah kuis ditutup.");
 
   const values = {
     title,
@@ -313,7 +311,6 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
     section_id: sectionOf(formData),
     shuffle_questions: formData.get("shuffle_questions") === "1",
     shuffle_options: formData.get("shuffle_options") === "1",
-    review_mode: reviewMode,
   };
   const supabase = await createClient();
   if (quizId) {
@@ -346,7 +343,9 @@ export async function addQuestion(quizId: string, _prev: ActionState, formData: 
   let options: string[] | null = null;
   let correct: number | null = null;
   if (type === "pg") {
-    const raw = [0, 1, 2, 3, 4, 5].map((i) => ({ i, value: text(formData, `option_${i}`) }));
+    // R-20: 2 sampai 5 pilihan
+    if (text(formData, `option_${PG_MAX_OPTIONS}`)) return fail("Soal pilihan ganda paling banyak 5 pilihan jawaban.");
+    const raw = Array.from({ length: PG_MAX_OPTIONS }, (_, i) => ({ i, value: text(formData, `option_${i}`) }));
     const filled = raw.filter((o) => o.value);
     if (filled.length < 2) return fail("Soal pilihan ganda butuh minimal 2 pilihan jawaban.");
     const correctRaw = text(formData, "correct");
@@ -476,4 +475,87 @@ export async function deleteMeeting(taId: string, meetingId: string, _prev: Acti
   const { error } = await supabase.from("meetings").delete().eq("id", meetingId);
   if (error) return dbError(error, "Pertemuan belum bisa dihapus.");
   redirect(`/guru/kelas/${taId}/presensi`);
+}
+
+// -------------------------------------------------------------
+// Catatan wali kelas untuk ringkasan laporan (US-23, R-25).
+// RLS: hanya wali kelas itu, dan hanya untuk siswa di kelasnya.
+// -------------------------------------------------------------
+export async function saveWaliNotes(classId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const notes: { student_id: string; catatan: string }[] = [];
+  const cleared: string[] = [];
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("catatan_") || typeof value !== "string") continue;
+    const studentId = key.slice("catatan_".length);
+    const catatan = value.trim().slice(0, 2000);
+    if (catatan) notes.push({ student_id: studentId, catatan });
+    else cleared.push(studentId);
+  }
+  const supabase = await createClient();
+  if (notes.length) {
+    const { error } = await supabase
+      .from("catatan_wali")
+      .upsert(notes.map((n) => ({ ...n, class_id: classId })), { onConflict: "class_id,student_id" });
+    if (error) return dbError(error, "Catatan belum tersimpan.");
+  }
+  if (cleared.length) {
+    const { error } = await supabase.from("catatan_wali").delete().eq("class_id", classId).in("student_id", cleared);
+    if (error) return dbError(error, "Catatan belum tersimpan.");
+  }
+  refresh();
+  return ok("Catatan wali kelas tersimpan.");
+}
+
+// -------------------------------------------------------------
+// Hafalan tahfiz (US-22, R-27). Aturan ayat, tanggal, dan kepemilikan
+// entri dijaga trigger dan RLS di database.
+// -------------------------------------------------------------
+export async function saveHafalan(classId: string, entryId: string | null, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const studentId = text(formData, "student_id");
+  const tanggal = text(formData, "tanggal");
+  const jenis = text(formData, "jenis");
+  const surah = Number(text(formData, "surah"));
+  const ayatMulai = Number(text(formData, "ayat_mulai"));
+  const ayatSelesai = Number(text(formData, "ayat_selesai") || text(formData, "ayat_mulai"));
+  const predikat = text(formData, "predikat");
+  if (!entryId && !studentId) return fail("Pilih siswa.", { student_id: "Pilih siswa." });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) return fail("Isi tanggal setoran.", { tanggal: "Isi tanggal setoran." });
+  if (!(jenis in JENIS_HAFALAN)) return fail("Pilih jenis: setoran baru atau murajaah.");
+  if (!Number.isInteger(surah) || surah < 1 || surah > 114) return fail("Pilih surah.", { surah: "Pilih surah." });
+  if (!Number.isInteger(ayatMulai) || ayatMulai < 1) return fail("Ayat awal minimal 1.", { ayat_mulai: "Minimal 1." });
+  if (!Number.isInteger(ayatSelesai) || ayatSelesai < ayatMulai) return fail("Ayat akhir tidak boleh lebih kecil dari ayat awal.", { ayat_selesai: "Tidak boleh lebih kecil dari ayat awal." });
+  if (!(PREDIKAT as readonly string[]).includes(predikat)) return fail("Pilih predikat.", { predikat: "Pilih predikat." });
+
+  const values = {
+    tanggal,
+    jenis,
+    surah,
+    ayat_mulai: ayatMulai,
+    ayat_selesai: ayatSelesai,
+    predikat,
+    catatan: text(formData, "catatan").slice(0, 500) || null,
+  };
+  const supabase = await createClient();
+  if (entryId) {
+    const { data, error } = await supabase.from("hafalan").update(values).eq("id", entryId).eq("class_id", classId).select("id");
+    if (error) return dbError(error, "Catatan hafalan belum tersimpan.");
+    if (!data?.length) return fail("Hanya ustadz yang mencatat yang bisa mengubah entri ini.");
+    redirect(`/guru/tahfiz/${classId}?tersimpan=1`);
+  }
+  const { error } = await supabase.from("hafalan").insert({ ...values, class_id: classId, student_id: studentId });
+  if (error) return dbError(error, "Catatan hafalan belum tersimpan.");
+  refresh();
+  return ok("Setoran tercatat.");
+}
+
+export async function deleteHafalan(classId: string, entryId: string, _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("hafalan").delete().eq("id", entryId).eq("class_id", classId).select("id");
+  if (error) return dbError(error, "Catatan belum bisa dihapus.");
+  if (!data?.length) return fail("Hanya ustadz yang mencatat yang bisa menghapus entri ini.");
+  refresh();
+  return ok("Catatan dihapus.");
 }

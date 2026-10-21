@@ -5,7 +5,7 @@ import { PageTitle } from "@/components/emas/page-title";
 import { notFound } from "next/navigation";
 import { Timer } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
-import { getStudentQuizzes, quizReviewState } from "@/lib/data/student";
+import { getStudentQuizzes } from "@/lib/data/student";
 import { Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
@@ -22,7 +22,6 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
   const sp = await searchParams;
   const quiz = (await getStudentQuizzes(viewer.id)).find((q) => q.id === id);
   if (!quiz) notFound();
-  const review = quizReviewState(quiz);
 
   return (
     <div className="grid gap-6">
@@ -95,21 +94,7 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
 
         {quiz.status === "menunggu-nilai" ? (
           <p className="border-t border-garis pt-4 text-tinta-2">
-            Sudah dikerjakan. Nilai akhir muncul setelah guru menilai jawaban esai.
-          </p>
-        ) : null}
-
-        {(quiz.status === "selesai" || quiz.status === "menunggu-nilai") && review === "terbuka" ? (
-          <div className="border-t border-garis pt-4">
-            <ButtonLink href={`/siswa/kuis/${quiz.id}/pembahasan`} variant="kedua">
-              Lihat pembahasan
-            </ButtonLink>
-          </div>
-        ) : null}
-
-        {(quiz.status === "selesai" || quiz.status === "menunggu-nilai") && review === "nanti" ? (
-          <p className="border-t border-garis pt-4 text-sm text-tinta-2">
-            Pembahasan bisa dilihat setelah kuis ditutup, {formatDateTime(quiz.closes_at!)}.
+            Sudah dikerjakan. Nilai kuis muncul setelah guru menilai jawaban esai.
           </p>
         ) : null}
 

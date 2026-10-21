@@ -8,8 +8,9 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { cn } from "@/lib/cn";
+import { PG_MAX_OPTIONS } from "@/lib/types";
 
-const LETTERS = ["A", "B", "C", "D", "E", "F"];
+const LETTERS = ["A", "B", "C", "D", "E"];
 
 export function QuestionForm({ action }: { action: (prev: ActionState, formData: FormData) => Promise<ActionState> }) {
   const [type, setType] = useState<"pg" | "esai">("pg");
@@ -54,7 +55,7 @@ export function QuestionForm({ action }: { action: (prev: ActionState, formData:
       {type === "pg" ? (
         <fieldset className="grid gap-2">
           <legend className="mb-1.5 text-sm font-medium">Pilihan jawaban dan kunci</legend>
-          <p className="mb-1 text-sm text-tinta-2">Tandai satu pilihan yang benar. Soal tanpa kunci tidak bisa disimpan.</p>
+          <p className="mb-1 text-sm text-tinta-2">2 sampai 5 pilihan. Tandai satu pilihan yang benar; soal tanpa kunci tidak bisa disimpan.</p>
           {Array.from({ length: optionCount }, (_, i) => (
             <div key={i} className="flex items-center gap-2">
               <label className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-kontrol border border-garis-kuat px-2 has-[:checked]:border-sukses has-[:checked]:bg-sukses-muda has-[:checked]:text-sukses">
@@ -64,10 +65,10 @@ export function QuestionForm({ action }: { action: (prev: ActionState, formData:
               <Input name={`option_${i}`} aria-label={`Pilihan ${LETTERS[i]}`} required={i < 2} />
             </div>
           ))}
-          {optionCount < 6 ? (
+          {optionCount < PG_MAX_OPTIONS ? (
             <button
               type="button"
-              onClick={() => setOptionCount((n) => Math.min(6, n + 1))}
+              onClick={() => setOptionCount((n) => Math.min(PG_MAX_OPTIONS, n + 1))}
               className="inline-flex min-h-10 w-fit cursor-pointer items-center gap-1.5 text-sm font-medium text-biru hover:underline"
             >
               <Plus aria-hidden className="size-4" /> Tambah pilihan

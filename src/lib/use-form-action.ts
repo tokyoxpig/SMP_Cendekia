@@ -7,8 +7,8 @@ import type { ActionState } from "@/lib/action-state";
 // termasuk saat aksi gagal, sehingga isian pengguna hilang bersama pesan galat.
 // Hook ini mengirim formulir lewat onSubmit agar isian tetap ada; pengosongan
 // dilakukan sendiri hanya bila memang diinginkan (mis. setelah berhasil).
-export function useFormAction(action: (prev: ActionState, formData: FormData) => Promise<ActionState>) {
-  const [state, dispatch, pending] = useActionState<ActionState, FormData>(action, null);
+export function useFormAction<T = never>(action: (prev: ActionState<T>, formData: FormData) => Promise<ActionState<T>>) {
+  const [state, dispatch, pending] = useActionState<ActionState<T>, FormData>(action, null);
 
   const submit = (formData: FormData) => startTransition(() => dispatch(formData));
 

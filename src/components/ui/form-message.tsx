@@ -2,7 +2,7 @@ import { CheckCircle, WarningCircle } from "@phosphor-icons/react/dist/ssr";
 import { cn } from "@/lib/cn";
 import type { ActionState } from "@/lib/action-state";
 
-export function FormMessage({ state, className }: { state: ActionState; className?: string }) {
+export function FormMessage({ state, className }: { state: ActionState<unknown>; className?: string }) {
   if (!state?.error && !state?.success) return null;
   const isError = Boolean(state.error);
   return (

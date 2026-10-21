@@ -7,7 +7,7 @@ import { DataTable, fmt, Swatch, Tooltip, useWidth } from "@/components/charts/g
 // Grafik halaman Nilai guru: membandingkan kelas-kelas yang diampu.
 // SVG murni seperti grafik lain; tiap grafik punya tooltip dan tabel angka.
 
-export type ClassMetrics = { tugas: number | null; kuis: number | null; akhir: number | null; hadir: number | null; tepat: number | null };
+export type ClassMetrics = { tugas: number | null; kuis: number | null; rata: number | null; hadir: number | null; tepat: number | null };
 export type ClassSeries = { id: string; name: string; weekly: (number | null)[]; metrics: ClassMetrics };
 
 // Warna seri kelas: biru & emas logo, lalu warna pembatas mapel yang kontras
@@ -24,7 +24,7 @@ export const classColor = (i: number) => PALETTE[i % PALETTE.length];
 const AXES: { key: keyof ClassMetrics; label: string }[] = [
   { key: "tugas", label: "Nilai tugas" },
   { key: "kuis", label: "Nilai kuis" },
-  { key: "akhir", label: "Nilai akhir" },
+  { key: "rata", label: "Rata-rata" },
   { key: "hadir", label: "Kehadiran" },
   { key: "tepat", label: "Tepat waktu" },
 ];
@@ -36,7 +36,7 @@ function useToggle() {
   return { hidden, toggle };
 }
 
-function Legend({ series, hidden, toggle, kkm }: { series: (ClassSeries & { color: string })[]; hidden: string[]; toggle: (id: string) => void; kkm?: number }) {
+function Legend({ series, hidden, toggle }: { series: (ClassSeries & { color: string })[]; hidden: string[]; toggle: (id: string) => void }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-tinta">
       {series.map((s) => {
@@ -60,11 +60,6 @@ function Legend({ series, hidden, toggle, kkm }: { series: (ClassSeries & { colo
           </button>
         );
       })}
-      {kkm ? (
-        <span className="ml-2 inline-flex items-center gap-2 text-tinta-2">
-          <span aria-hidden className="inline-block w-4 border-t border-dashed border-tinta-2" /> KKM {kkm}
-        </span>
-      ) : null}
     </div>
   );
 }
@@ -72,7 +67,7 @@ function Legend({ series, hidden, toggle, kkm }: { series: (ClassSeries & { colo
 // ---------------------------------------------------------------------------
 // 1. Garis: rata-rata nilai tiap kelas per minggu semester
 // ---------------------------------------------------------------------------
-export function ClassTrend({ weeks, classes, kkm }: { weeks: number[]; classes: ClassSeries[]; kkm: number }) {
+export function ClassTrend({ weeks, classes }: { weeks: number[]; classes: ClassSeries[] }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const { hidden, toggle } = useToggle();
@@ -98,7 +93,7 @@ export function ClassTrend({ weeks, classes, kkm }: { weeks: number[]; classes: 
 
   return (
     <div>
-      <Legend series={all} hidden={hidden} toggle={toggle} kkm={kkm} />
+      <Legend series={all} hidden={hidden} toggle={toggle} />
       <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
         {width > 0 ? (
           <svg width={width} height={H} role="img" aria-label="Grafik garis rata-rata nilai tiap kelas per minggu">
@@ -110,7 +105,6 @@ export function ClassTrend({ weeks, classes, kkm }: { weeks: number[]; classes: 
                 </text>
               </g>
             ))}
-            <line x1={m.left} x2={m.left + w} y1={y(kkm)} y2={y(kkm)} stroke="var(--tinta-2)" strokeDasharray="4 4" />
             {weeks.map((wk, i) =>
               i % step === 0 || i === n - 1 ? (
                 <text key={wk} x={x(i)} y={m.top + h + 18} textAnchor="middle" className="angka fill-tinta-2 text-[11px]">
@@ -174,54 +168,88 @@ export function ClassTrend({ weeks, classes, kkm }: { weeks: number[]; classes: 
 }
 
 // ---------------------------------------------------------------------------
-// 2. Donat: siswa yang sudah / belum mencapai KKM
+// 2. Batang tegak: sebaran rata-rata siswa per rentang nilai (tanpa KKM)
 // ---------------------------------------------------------------------------
-const R = 40;
-const C = 2 * Math.PI * R;
+const BIRU = "var(--grafik-tugas, #1f4fa8)";
 
-export function PassDonut({ passed, failed, pending, kkm }: { passed: number; failed: number; pending: number; kkm: number }) {
-  const parts = [
-    { key: "lulus", label: `Tuntas (≥ ${kkm})`, count: passed, color: "var(--sukses)" },
-    { key: "belum", label: "Belum tuntas", count: failed, color: "var(--merah)" },
-    { key: "kosong", label: "Belum ada nilai", count: pending, color: "var(--garis-kuat)" },
-  ];
-  const total = passed + failed + pending;
-  if (!total) return <p className="text-sm text-tinta-2">Belum ada siswa di kelas ini.</p>;
-  const pct = (n: number) => Math.round((n / total) * 100);
-  const shown = parts.filter((p) => p.count > 0);
-  // Titik awal tiap irisan = jumlah panjang irisan sebelumnya
-  const starts = shown.map((_, i) => shown.slice(0, i).reduce((sum, p) => sum + (p.count / total) * C, 0));
+// Rentang urut dari rendah ke tinggi; batas bawah ikut, batas atas tidak (69,9 masuk 60–69)
+const SCORE_BINS = [
+  { label: "< 60", min: 0, max: 60 },
+  { label: "60–69", min: 60, max: 70 },
+  { label: "70–79", min: 70, max: 80 },
+  { label: "80–89", min: 80, max: 90 },
+  { label: "90–100", min: 90, max: Infinity },
+];
+
+export function ScoreDistribution({ values }: { values: (number | null)[] }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const scored = values.filter((v): v is number => v !== null);
+  const bars = SCORE_BINS.map((b) => ({ label: b.label, value: scored.filter((v) => v >= b.min && v < b.max).length }));
+  const H = 280;
+  const m = { top: 24, right: 16, bottom: 48, left: 48 };
+  const w = Math.max(width - m.left - m.right, 10);
+  const h = H - m.top - m.bottom;
+  // Sumbu Y: bilangan bulat siswa, minimal 0-4 agar kelas kecil tidak tampak penuh
+  const top = Math.max(4, Math.ceil(Math.max(...bars.map((b) => b.value)) / 4) * 4);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(top * f));
+  const slot = w / bars.length;
+  const bw = Math.min(slot - 2, 72);
+  const y = (v: number) => m.top + h - (v / top) * h;
+
+  if (!scored.length) return <p className="text-sm text-tinta-2">Belum ada siswa yang punya nilai.</p>;
 
   return (
-    <div className="flex h-full flex-wrap items-center justify-center gap-x-12 gap-y-6 py-2">
-      <figure className="relative size-56 shrink-0">
-        <svg viewBox="0 0 100 100" className="size-full -rotate-90" role="img" aria-label={`${pct(passed)} persen siswa tuntas KKM`}>
-          <circle cx="50" cy="50" r={R} fill="none" stroke="var(--lembar-2)" strokeWidth="16" />
-          {shown.map((p, i) => {
-            const len = (p.count / total) * C;
-            const dash = shown.length === 1 ? len : Math.max(len - 1.6, 0.5);
-            return (
-              <circle key={p.key} cx="50" cy="50" r={R} fill="none" stroke={p.color} strokeWidth="16" strokeDasharray={`${dash} ${C - dash}`} strokeDashoffset={-starts[i]} className="transition-opacity duration-150 hover:opacity-80">
-                <title>{`${p.label}: ${p.count} siswa (${pct(p.count)}%)`}</title>
-              </circle>
-            );
-          })}
-        </svg>
-        <figcaption className="absolute inset-0 grid place-content-center text-center leading-tight">
-          <span className="angka font-display text-3xl font-extrabold text-tinta">{pct(passed)}%</span>
-          <span className="text-xs text-tinta-2">tuntas</span>
-        </figcaption>
-      </figure>
-      <ul className="grid w-fit grid-cols-[auto_auto_auto_auto] items-center gap-x-3 gap-y-2 text-sm">
-        {parts.map((p) => (
-          <li key={p.key} className="contents">
-            <span aria-hidden className="size-3 rounded-[3px]" style={{ background: p.color }} />
-            <span className="text-tinta">{p.label}</span>
-            <span className="angka text-right font-semibold text-tinta">{p.count}</span>
-            <span className="angka text-right text-tinta-2">{pct(p.count)}%</span>
-          </li>
-        ))}
-      </ul>
+    <div>
+      <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
+        {width > 0 ? (
+          <svg width={width} height={H} role="img" aria-label="Grafik batang jumlah siswa per rentang rata-rata nilai">
+            {ticks.map((v) => (
+              <g key={v}>
+                <line x1={m.left} x2={m.left + w} y1={y(v)} y2={y(v)} stroke="var(--garis)" />
+                <text x={m.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="angka fill-tinta-2 text-[11px]">
+                  {v}
+                </text>
+              </g>
+            ))}
+            {bars.map((b, i) => {
+              const cx = m.left + slot * i + slot / 2;
+              const bh = Math.max(m.top + h - y(b.value), 0);
+              return (
+                <g key={b.label} onMouseEnter={() => setHover(i)}>
+                  <rect x={m.left + slot * i} y={m.top} width={slot} height={h} fill="transparent" />
+                  {bh > 0 ? (
+                    // Ujung atas membulat 4px, alas tetap rata di garis nol
+                    <path
+                      d={`M${cx - bw / 2},${m.top + h} V${y(b.value) + Math.min(4, bh)} Q${cx - bw / 2},${y(b.value)} ${cx - bw / 2 + Math.min(4, bh)},${y(b.value)} H${cx + bw / 2 - Math.min(4, bh)} Q${cx + bw / 2},${y(b.value)} ${cx + bw / 2},${y(b.value) + Math.min(4, bh)} V${m.top + h} Z`}
+                      fill={BIRU}
+                      fillOpacity={hover === null || hover === i ? 1 : 0.55}
+                    />
+                  ) : null}
+                  <text x={cx} y={y(b.value) - 8} textAnchor="middle" className="angka fill-tinta text-[13px] font-bold">
+                    {b.value}
+                  </text>
+                  <text x={cx} y={m.top + h + 20} textAnchor="middle" className="angka fill-tinta-2 text-[12px]">
+                    {b.label}
+                  </text>
+                </g>
+              );
+            })}
+            <text x={m.left + w / 2} y={H - 4} textAnchor="middle" className="fill-tinta text-[12px] font-semibold">
+              Rata-rata nilai
+            </text>
+          </svg>
+        ) : (
+          <div style={{ height: H }} />
+        )}
+        {hover !== null && width > 0 ? (
+          <Tooltip x={m.left + slot * hover + slot / 2} y={y(bars[hover].value)}>
+            <p className="font-semibold">Rata-rata {bars[hover].label}</p>
+            <p className="angka">{bars[hover].value} siswa</p>
+          </Tooltip>
+        ) : null}
+      </div>
+      <DataTable caption="Jumlah siswa per rentang rata-rata" head={["Rentang", "Siswa"]} rows={bars.map((b) => [b.label, b.value])} />
     </div>
   );
 }

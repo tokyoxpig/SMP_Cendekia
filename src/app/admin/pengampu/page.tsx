@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { CaretDown, ChalkboardTeacher, Scales } from "@phosphor-icons/react/dist/ssr";
+import { CaretDown, ChalkboardTeacher } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
 import { createClient } from "@/lib/supabase/server";
 import { getActiveSemester } from "@/lib/data/queries";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
 import { ButtonLink, buttonClass } from "@/components/ui/button";
 import { subjectStyle } from "@/components/subject";
 import { deleteAssignment, duplicateAssignments, saveAssignment } from "@/app/admin/actions";
@@ -19,7 +19,6 @@ type Assignment = {
   id: string;
   class_id: string;
   teacher_id: string;
-  bobot_tugas: number;
   subject: { id: string; nama: string; color: string };
 };
 
@@ -45,7 +44,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
     supabase.from("profiles").select("id, full_name").eq("role", "guru").eq("is_active", true).is("deleted_at", null).order("full_name"),
     supabase
       .from("teaching_assignments")
-      .select("id, class_id, teacher_id, bobot_tugas, subject:subjects!inner(id, nama, color), classes!inner(semester_id)")
+      .select("id, class_id, teacher_id, subject:subjects!inner(id, nama, color), classes!inner(semester_id)")
       .eq("classes.semester_id", semester.id)
       .is("deleted_at", null),
   ]);
@@ -132,15 +131,9 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                           <span aria-hidden className="size-2.5 rounded-full bg-(--warna-mapel)" />
                                           {a.subject.nama}
                                         </span>
-                                        <span className={teacherName.has(a.teacher_id) ? "text-[0.8125rem] font-semibold text-tinta" : "text-[0.8125rem] font-semibold text-merah"}>
-                                          Pengampu: {teacherName.get(a.teacher_id) ?? "guru nonaktif"}
-                                        </span>
-                                        <span className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3">
-                                          <span aria-hidden className="grid size-8 place-items-center rounded-md border border-garis text-tinta-2">
-                                            <Scales className="size-[18px]" />
-                                          </span>
-                                          <span className="angka text-sm font-medium text-tinta">
-                                            Tugas {a.bobot_tugas}% · Kuis {100 - a.bobot_tugas}%
+                                        <span className="flex items-center justify-between gap-3">
+                                          <span className={teacherName.has(a.teacher_id) ? "text-[0.8125rem] font-semibold text-tinta" : "text-[0.8125rem] font-semibold text-merah"}>
+                                            Pengampu: {teacherName.get(a.teacher_id) ?? "guru nonaktif"}
                                           </span>
                                           <span className={buttonClass("kedua", "sm", "text-[0.75rem] uppercase tracking-wide")}>
                                             <span className="group-open/mapel:hidden">Ubah</span>
@@ -150,7 +143,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                       </summary>
                                       <div className="mb-4 rounded-md border border-garis bg-lembar-2 px-4 py-4">
                                         <ActionForm action={saveAssignment.bind(null, a.id)} submitLabel="Simpan" submitSize="sm">
-                                          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_150px]">
+                                          <div className="grid gap-4">
                                             <Field label="Guru pengampu" htmlFor={`teacher-${a.id}`}>
                                               <Select id={`teacher-${a.id}`} name="teacher_id" defaultValue={a.teacher_id}>
                                                 {teacherOptions.map((t) => (
@@ -159,9 +152,6 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                                   </option>
                                                 ))}
                                               </Select>
-                                            </Field>
-                                            <Field label="Bobot tugas (%)" htmlFor={`bobot-${a.id}`} hint="Sisanya bobot kuis.">
-                                              <Input id={`bobot-${a.id}`} name="bobot_tugas" type="number" min={0} max={100} defaultValue={a.bobot_tugas} />
                                             </Field>
                                           </div>
                                         </ActionForm>

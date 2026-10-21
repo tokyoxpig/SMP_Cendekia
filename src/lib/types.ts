@@ -21,7 +21,6 @@ export type ClassInfo = { id: string; nama: string; tingkat: number };
 
 export type Course = {
   id: string;
-  bobot_tugas: number;
   teacher_id: string;
   class: ClassInfo;
   subject: Subject;
@@ -87,12 +86,11 @@ export type Quiz = {
   section_id: string | null;
   shuffle_questions: boolean;
   shuffle_options: boolean;
-  review_mode: QuizReviewMode;
   created_at: string;
 };
 
-// Yang dilihat siswa setelah mengerjakan kuis
-export type QuizReviewMode = "nilai" | "setelah_tutup" | "langsung";
+// R-20: soal pilihan ganda berisi 2 sampai 5 pilihan
+export const PG_MAX_OPTIONS = 5;
 
 // Satu minggu/topik dalam outline kelas-mapel
 export type CourseSection = {
@@ -140,10 +138,10 @@ export type Meeting = { id: string; ta_id: string; number: number; meeting_date:
 export type Recap = {
   ta_id: string;
   student_id: string;
-  bobot_tugas: number;
   nilai_tugas: number | null;
   nilai_kuis: number | null;
-  nilai_akhir: number | null;
+  // Rata-rata biasa semua tugas dan kuis, tanpa bobot (R-24)
+  rata_rata: number | null;
   tugas_total: number;
   tugas_dikumpulkan: number;
   tugas_dinilai: number;

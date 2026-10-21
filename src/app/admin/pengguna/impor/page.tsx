@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/dal";
 import { BackLink, PageHeader, Sheet } from "@/components/ui/misc";
-import { ActionForm } from "@/components/ui/action-form";
-import { Field, Textarea } from "@/components/ui/field";
-import { importStudents } from "@/app/admin/actions";
 import { DownloadSimple, FileCsv } from "@phosphor-icons/react/dist/ssr";
 import { buttonClass } from "@/components/ui/button";
+import { ImportForm } from "./import-form";
 
 export const metadata: Metadata = { title: "Impor siswa" };
 
-const EXAMPLE = `nama,username,nis,jenis_kelamin,kelas,kata_sandi
-Rizki Maulana,rizki.maulana,0091234561,L,VIII-A,pena4821
-Cut Nyak Aisyah,cut.aisyah,0091234562,P,VIII-A,buku7310`;
+const EXAMPLE = `nama,username,nis,jenis_kelamin,kelas
+Rizki Maulana,rizki.maulana,0091234561,L,VIII-A
+Cut Nyak Aisyah,cut.aisyah,0091234562,P,VIII-A`;
 
 export default async function ImportPage() {
   await requireRole("admin");
@@ -24,20 +22,7 @@ export default async function ImportPage() {
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <Sheet className="p-5 sm:p-6">
-          <ActionForm action={importStudents} submitLabel="Impor siswa" pendingLabel="Membuat akun...">
-            <Field label="Berkas CSV" htmlFor="file" hint="Maksimal 1 MB. Pemisah koma atau titik koma.">
-              <input
-                id="file"
-                name="file"
-                type="file"
-                accept=".csv,text/csv"
-                className="block w-full text-sm text-tinta-2 file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-kontrol file:border file:border-garis-kuat file:bg-lembar file:px-4 file:text-tinta hover:file:bg-lembar-2"
-              />
-            </Field>
-            <Field label="Atau tempel isinya di sini" htmlFor="csv">
-              <Textarea id="csv" name="csv" rows={7} className="font-mono text-sm" placeholder={EXAMPLE} spellCheck={false} />
-            </Field>
-          </ActionForm>
+          <ImportForm example={EXAMPLE} />
         </Sheet>
         <div className="grid content-start gap-3 text-sm">
           <div className="grid gap-3 rounded-md border border-garis bg-lembar p-4">
@@ -69,9 +54,11 @@ export default async function ImportPage() {
             <dd className="text-tinta-2">L atau P.</dd>
             <dt className="font-mono font-medium">kelas</dt>
             <dd className="text-tinta-2">Nama kelas di semester aktif, misalnya VIII-A.</dd>
-            <dt className="font-mono font-medium">kata_sandi</dt>
-            <dd className="text-tinta-2">Bila kosong, dibuat otomatis: cendekia + 4 digit terakhir NIS.</dd>
           </dl>
+          <p className="text-tinta-2">
+            Kata sandi awal dibuat acak oleh sistem dan hanya tercetak di PDF daftar akun yang diunduh setelah impor. Kata sandi
+            tidak disimpan, jadi unduh PDF sebelum meninggalkan halaman.
+          </p>
           <pre className="mt-2 overflow-x-auto rounded-kontrol border border-garis bg-lembar p-3 text-[0.8125rem] leading-relaxed">{EXAMPLE}</pre>
         </div>
       </div>

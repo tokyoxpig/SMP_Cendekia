@@ -6,6 +6,7 @@ import { EmptyState, PageHeader, SectionTitle, Sheet } from "@/components/ui/mis
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input, Select } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
+import { ButtonLink } from "@/components/ui/button";
 import { activateSemester, createSemester } from "@/app/admin/actions";
 import { formatDate } from "@/lib/format";
 
@@ -36,6 +37,13 @@ export default async function SemesterPage() {
       <PageHeader
         title="Semester"
         description="Hanya satu semester yang aktif. Guru dan siswa hanya melihat kelas, materi, dan tugas di semester aktif."
+        actions={
+          semesters.length > 1 ? (
+            <ButtonLink href="/admin/semester/kenaikan" variant="kedua">
+              Salin semester dan kenaikan kelas
+            </ButtonLink>
+          ) : null
+        }
       />
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <section>

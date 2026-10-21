@@ -1,6 +1,6 @@
 # LMS Cendekia
 
-Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Capstone (PRD v1.1).
+Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Capstone (PRD v1.1, ditambah user story baru dari PRD v1.3; lihat [Fitur PRD v1.3](#fitur-prd-v13)). Penyesuaian fitur lama ke v1.3 dicatat terpisah di dokumen Laporan Penyesuaian v1.3.
 
 | Lapisan | Teknologi |
 |---|---|
@@ -8,7 +8,7 @@ Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Caps
 | Backend/Server | Next.js 16: Server Actions, Route Handlers, Proxy |
 | Database | PostgreSQL di Supabase, Row Level Security, Storage |
 
-Tiga peran: **Admin Sekolah**, **Guru**, dan **Siswa**. Orang tua memantau anak lewat akun siswa.
+Tiga peran: **Admin Sekolah** (satu akun di antaranya Super Admin), **Guru** (bisa menjadi wali kelas dan ustadz tahfiz), dan **Siswa**. Orang tua tidak punya akun; mereka menerima ringkasan laporan PDF dari wali kelas atau Admin.
 
 ## Menjalankan pertama kali
 
@@ -39,9 +39,13 @@ Semua akun dummy memakai kata sandi `cendekia2026`:
 
 | Peran | Username |
 |---|---|
+| Super Admin | `superadmin` |
 | Admin | `admin` |
-| Guru | `hendra.saputra` (IPA), `rahmi.fitria` (MTK, B. Arab), `fauzan.akbar` (B. Indonesia, PKN) |
+| Guru | `hendra.saputra` (IPA, wali VIII-A, ustadz tahfiz VIII-A), `rahmi.fitria` (MTK, B. Arab, wali VIII-B), `fauzan.akbar` (B. Indonesia, PKN, ustadz tahfiz VIII-B) |
 | Siswa | `rizki.maulana`, `cut.aisyah`, ... (VIII-A), `syahrul.ramadhan`, ... (VIII-B) |
+
+### Memperbarui project Supabase yang sudah berjalan
+Jalankan berkas migrasi baru (`supabase/migrations/20261019*.sql`, lalu `20261020*.sql`) secara berurutan di **SQL Editor**, atau `npx supabase db push`, lalu `npm run seed` lagi. Seed aman dijalankan ulang dan menambahkan akun `superadmin`, data wali, ustadz tahfiz, contoh hafalan, dan catatan wali.
 
 ## Perintah
 
@@ -74,10 +78,27 @@ scripts/               seed data dummy, olah logo, gabung SQL
 4. **Trigger**: nilai tidak bisa diubah siswa, jawaban terkunci setelah dinilai (R-04), tenggat dijaga (R-02).
 5. **Log audit**: setiap perubahan data master, nilai, dan presensi tercatat (TR-04).
 
+## Fitur PRD v1.3
+| User story | Di mana | Catatan |
+|---|---|---|
+| US-16 Super Admin mengelola akun Admin | Admin > **Akun Admin** (hanya Super Admin) | Super Admin = akun admin dengan penanda `is_super_admin`, tetap di area `/admin`. Kata sandi Admin dibuat acak dan tampil sekali; reset tercatat di log. Admin biasa tidak bisa membuat, mengubah, atau mereset akun Admin. |
+| US-18 Kenaikan kelas dan salin penugasan | Admin > Semester > **Salin semester dan kenaikan kelas** | Salin kelas, wali kelas, dan pengampu (opsional anggota kelas) ke semester aktif; kenaikan per kelas dengan pengecualian siswa yang tidak naik. Data semester lama tidak berubah. |
+| US-20 Wali kelas melihat rekap lintas mapel | Guru > **Perwalian** (muncul bila wali kelas) | Rata-rata tugas dan kuis, presensi, dan hafalan semua mapel di kelasnya. Baca saja (dijaga RLS). |
+| US-21 Admin menugaskan ustadz tahfiz | Admin > **Tahfiz** | Satu kelas boleh lebih dari satu ustadz (akun guru). |
+| US-22 Ustadz mencatat hafalan | Guru > **Tahfiz** (muncul bila ditugaskan) | Daftar 114 surah; ayat melebihi jumlah ayat surah dan tanggal masa depan ditolak database. Ustadz hanya mengubah entrinya sendiri; siswa tidak punya akses. Predikat Mumtaz, Jayyid Jiddan, Jayyid, Maqbul adalah usulan tim (R-27). |
+| US-23 Ringkasan laporan PDF | Admin > **Laporan**, Guru > Perwalian > **Laporan** | Satu siswa = PDF, satu kelas = ZIP berisi satu PDF per siswa. Seksi: presensi, tugas dan kuis, hafalan, catatan wali kelas. Dibuat di server dengan `pdf-lib`; pembuatan laporan tercatat di log. |
+| US-24 WhatsApp wali | Halaman laporan | Tombol `wa.me` membuka percakapan; PDF dilampirkan manual. Nama dan nomor WA wali diisi Admin di halaman detail siswa, tidak pernah terbaca siswa. |
+
+Menandai Super Admin di project Supabase yang sudah ada (hanya bisa lewat SQL, bukan dari aplikasi):
+
+```sql
+update public.profiles set is_super_admin = true where username = 'nama.akun.admin';
+```
+
 ## Aturan bisnis yang perlu dikonfirmasi saat UAT
 - **R-02** tugas terlambat: bisa diatur guru per tugas (diterima berlabel "Terlambat" atau ditolak).
 - **R-05** kuis: durasi diatur guru, sekali kerja, otomatis terkirim saat waktu habis.
-- **Rekap nilai**: tugas lewat tenggat tanpa pengumpulan dan kuis tertutup tanpa dikerjakan dihitung 0. Bobot tugas/kuis diatur admin per kelas-mapel (bawaan 50/50).
+- **Rekap nilai (R-24)**: rata-rata biasa semua tugas dan kuis, tanpa bobot, tanpa nilai akhir, dan tanpa KKM. Tugas lewat tenggat tanpa pengumpulan dan kuis tertutup tanpa dikerjakan dihitung 0. Rekap bersifat indikatif, bukan nilai rapor.
 
 ## Desain
 Konsep "Buku Tulis" dengan warna dari logo sekolah: biru navy `#04296D` sebagai aksen utama, kuning sebagai stabilo penanda tenggat < 48 jam, dan merah seperti margin buku untuk status bermasalah. Font: Plus Jakarta Sans (judul) dan Lexend (isi, dirancang untuk keterbacaan). Mendukung mode gelap mengikuti pengaturan perangkat.

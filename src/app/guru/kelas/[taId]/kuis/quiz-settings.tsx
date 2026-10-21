@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ActionForm } from "@/components/ui/action-form";
-import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionField } from "@/components/section-field";
 import { EditorLayout } from "@/components/editor-layout";
@@ -58,15 +58,6 @@ export function QuizSettings({
       <Checkbox name="shuffle_options" value="1" defaultChecked={quiz?.shuffle_options} label="Acak urutan pilihan jawaban" />
     </fieldset>
   );
-  const review = (
-    <Field label="Setelah mengerjakan, siswa melihat" htmlFor="review_mode" hint="Pembahasan berisi jawaban siswa, kunci, dan skor tiap soal.">
-      <Select id="review_mode" name="review_mode" defaultValue={quiz?.review_mode ?? "nilai"}>
-        <option value="nilai">Hanya nilai</option>
-        <option value="setelah_tutup">Nilai + pembahasan setelah ditutup</option>
-        <option value="langsung">Nilai + pembahasan langsung</option>
-      </Select>
-    </Field>
-  );
   const section = <SectionField sections={sections} defaultValue={quiz?.section_id ?? defaultSection} />;
 
   const body: ReactNode = wide ? (
@@ -82,7 +73,6 @@ export function QuizSettings({
         <>
           {section}
           {order}
-          {review}
         </>
       }
     />
@@ -93,7 +83,6 @@ export function QuizSettings({
       {section}
       {timing}
       {order}
-      {review}
     </>
   );
 

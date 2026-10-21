@@ -110,6 +110,23 @@ export function todayWib(now = new Date()) {
   return wibDay(now);
 }
 
+// Minggu berjalan di WIB, Senin sampai Minggu, sebagai "YYYY-MM-DD"
+export function weekRangeWib(now = new Date()) {
+  const today = new Date(`${wibDay(now)}T00:00:00Z`);
+  const fromMonday = (today.getUTCDay() + 6) % 7;
+  const start = new Date(today.getTime() - fromMonday * DAY);
+  const end = new Date(start.getTime() + 6 * DAY);
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+
+// Batas awal/akhir hari WIB dalam ISO UTC, untuk menyaring kolom timestamptz
+export function wibDayStart(day: string) {
+  return new Date(`${day}T00:00:00${WIB_OFFSET}`).toISOString();
+}
+export function wibDayEnd(day: string) {
+  return new Date(`${day}T23:59:59.999${WIB_OFFSET}`).toISOString();
+}
+
 // "baru saja", "15 menit lalu", "2 jam lalu", "kemarin", "3 hari lalu", lalu tanggal
 export function formatRelative(value: string | Date, now = new Date()) {
   const date = new Date(value);

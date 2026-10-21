@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import { getHomeroomRecap, requireWaliClass } from "@/lib/data/homeroom";
+import { Sheet } from "@/components/ui/misc";
+import { formatScore } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Perwalian: nilai" };
+
+// US-20: rata-rata tugas dan kuis tiap mapel di kelas yang diwalikan. Baca saja.
+// Tanpa bobot dan tanpa nilai akhir (R-24). Nilai yang disembunyikan guru tetap
+// terlihat oleh wali kelas (R-18).
+export default async function HomeroomGradesPage({ params }: PageProps<"/guru/wali/[classId]/nilai">) {
+  const { classId } = await params;
+  await requireWaliClass(classId);
+  const { students, subjects, grades } = await getHomeroomRecap(classId);
+
+  if (!students.length || !subjects.length) {
+    return <p className="text-tinta-2">{students.length ? "Belum ada mata pelajaran di kelas ini." : "Belum ada siswa di kelas ini."}</p>;
+  }
+
+  return (
+    <div className="grid gap-3">
+      <p className="max-w-[75ch] text-sm text-tinta-2">
+        T = rata-rata tugas, K = rata-rata kuis, dihitung dari item yang sudah dinilai. Tugas lewat tenggat tanpa pengumpulan dan kuis
+        tutup tanpa dikerjakan dihitung 0. Rekap ini indikatif, bukan nilai rapor. Anda hanya bisa membaca; nilai diubah oleh guru pengampu.
+      </p>
+      <Sheet className="overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-left">
+          <caption className="sr-only">Rekap nilai semua mata pelajaran</caption>
+          <thead className="text-sm">
+            <tr className="border-b border-garis">
+              <th scope="col" rowSpan={2} className="sticky left-0 z-10 bg-lembar px-4 py-2.5 align-bottom font-medium text-tinta-2">
+                Nama
+              </th>
+              {subjects.map((s) => (
+                <th key={s.taId} scope="colgroup" colSpan={2} className="border-l border-garis px-3 pt-2.5 text-center font-semibold" title={s.teacherName}>
+                  {s.subject.kode}
+                  <span className="block text-[0.75rem] font-normal text-tinta-2">{s.teacherName}</span>
+                </th>
+              ))}
+            </tr>
+            <tr className="border-b border-garis text-[0.75rem] text-tinta-2">
+              {subjects.flatMap((s) => [
+                <th key={`${s.taId}-t`} scope="col" className="border-l border-garis px-3 py-1.5 text-center font-medium">T</th>,
+                <th key={`${s.taId}-k`} scope="col" className="px-3 py-1.5 text-center font-medium">K</th>,
+              ])}
+            </tr>
+          </thead>
+          <tbody className="angka divide-y divide-garis">
+            {students.map((st) => (
+              <tr key={st.id}>
+                <th scope="row" className="sticky left-0 z-10 max-w-52 truncate bg-lembar px-4 py-2.5 text-left font-normal">
+                  {st.full_name}
+                </th>
+                {subjects.flatMap((s) => {
+                  const g = grades.get(`${st.id}:${s.taId}`);
+                  return [
+                    <td key={`${s.taId}-t`} className="border-l border-garis px-3 py-2.5 text-center">{formatScore(g?.nilai_tugas)}</td>,
+                    <td key={`${s.taId}-k`} className="px-3 py-2.5 text-center">{formatScore(g?.nilai_kuis)}</td>,
+                  ];
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Sheet>
+    </div>
+  );
+}

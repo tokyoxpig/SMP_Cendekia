@@ -15,7 +15,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/guru/kelas/
   const { course, columns, rows } = await getGradebook(taId);
   if (course.teacher_id !== viewer.id) return new Response("Tidak diizinkan", { status: 403 });
 
-  const header = ["Nama", "NIS", ...columns.map((c) => `${c.kind === "tugas" ? "Tugas" : "Kuis"}: ${c.title}`), "Rata tugas", "Rata kuis", "Nilai akhir"];
+  const header = ["Nama", "NIS", ...columns.map((c) => `${c.kind === "tugas" ? "Tugas" : "Kuis"}: ${c.title}`), "Rata tugas", "Rata kuis", "Rata-rata"];
   const lines = [header.map(csvCell).join(";")];
   for (const row of rows) {
     lines.push(
@@ -25,7 +25,7 @@ export async function GET(_request: NextRequest, ctx: RouteContext<"/guru/kelas/
         ...row.cells.map((c) => (c.value === null ? "" : String(c.value).replace(".", ","))),
         row.recap?.nilai_tugas ?? "",
         row.recap?.nilai_kuis ?? "",
-        row.recap?.nilai_akhir ?? "",
+        row.recap?.rata_rata ?? "",
       ]
         .map((v) => (typeof v === "number" ? String(v).replace(".", ",") : v))
         .map(csvCell)

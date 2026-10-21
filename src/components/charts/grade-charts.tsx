@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/field";
 
 export type WeekPoint = { week: number; tugas: number | null; kuis: number | null; tugasN: number; kuisN: number };
 export type TrendSeries = { key: string; label: string; weeks: WeekPoint[] };
-export type SubjectScore = { name: string; kode: string; final: number | null; tugas: number | null; kuis: number | null };
+export type SubjectScore = { name: string; kode: string; rata: number | null; tugas: number | null; kuis: number | null };
 
 // Warna cadangan = nilai mode terang di globals.css, dipakai bila token belum termuat
 const TUGAS = "var(--grafik-tugas, #1f4fa8)";
@@ -88,7 +88,7 @@ export function DataTable({ caption, head, rows }: { caption: string; head: stri
 // ---------------------------------------------------------------------------
 // 1. Garis: rata-rata tugas & kuis per minggu
 // ---------------------------------------------------------------------------
-export function ScoreTrend({ trends, kkm, filterLabel = "Mata pelajaran" }: { trends: TrendSeries[]; kkm: number; filterLabel?: string }) {
+export function ScoreTrend({ trends, filterLabel = "Mata pelajaran" }: { trends: TrendSeries[]; filterLabel?: string }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const [selected, setSelected] = useState(trends[0]?.key ?? "semua");
@@ -180,22 +180,18 @@ export function ScoreTrend({ trends, kkm, filterLabel = "Mata pelajaran" }: { tr
             </button>
           );
         })}
-        <span className="ml-2 inline-flex items-center gap-2 text-tinta-2">
-          <span aria-hidden className="inline-block w-4 border-t border-dashed border-tinta-2" /> KKM {kkm}
-        </span>
       </div>
       <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
         {width > 0 ? (
           <svg width={width} height={H} role="img" aria-label="Grafik garis rata-rata nilai tugas dan kuis per minggu">
             {[0, 25, 50, 75, 100].map((v) => (
               <g key={v}>
-                <line x1={m.left} x2={m.left + w} y1={y(v)} y2={y(v)} stroke="var(--garis)" strokeDasharray={v === kkm ? "4 4" : undefined} />
+                <line x1={m.left} x2={m.left + w} y1={y(v)} y2={y(v)} stroke="var(--garis)" />
                 <text x={m.left - 8} y={y(v)} dy="0.32em" textAnchor="end" className="fill-tinta-2 text-[11px]">
                   {v}
                 </text>
               </g>
             ))}
-            <line x1={m.left} x2={m.left + w} y1={y(kkm)} y2={y(kkm)} stroke="var(--tinta-2)" strokeDasharray="4 4" />
             {weeks.map((p, i) =>
               i % labelStep === 0 || i === n - 1 ? (
                 <text key={p.week} x={x(i)} y={m.top + h + 18} textAnchor="middle" className="angka fill-tinta-2 text-[11px]">
@@ -274,7 +270,7 @@ export function ScoreTrend({ trends, kkm, filterLabel = "Mata pelajaran" }: { tr
 }
 
 // ---------------------------------------------------------------------------
-// 2. Radar: nilai akhir per mata pelajaran (kekuatan siswa)
+// 2. Radar: rata-rata per mata pelajaran (kekuatan siswa)
 // ---------------------------------------------------------------------------
 export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -290,7 +286,7 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
   const angle = (i: number) => -Math.PI / 2 + (i / n) * Math.PI * 2;
   const pt = (i: number, v: number) => [cx + Math.cos(angle(i)) * (v / 100) * r, cy + Math.sin(angle(i)) * (v / 100) * r] as const;
   const ring = (v: number) => subjects.map((_, i) => pt(i, v).join(",")).join(" ");
-  const shape = subjects.map((s, i) => pt(i, s.final ?? 0).join(",")).join(" ");
+  const shape = subjects.map((s, i) => pt(i, s.rata ?? 0).join(",")).join(" ");
 
   if (n < 3) return <p className="text-sm text-tinta-2">Grafik radar butuh minimal 3 mata pelajaran.</p>;
 
@@ -298,12 +294,12 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
     <div>
       <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-tinta">
         <span className="inline-flex items-center gap-2">
-          <Swatch color={TUGAS} /> Nilai akhir
+          <Swatch color={TUGAS} /> Rata-rata
         </span>
       </div>
       <div ref={ref} className="relative" onMouseLeave={() => setHover(null)}>
         {width > 0 ? (
-          <svg width={width} height={size} role="img" aria-label="Grafik radar nilai akhir per mata pelajaran">
+          <svg width={width} height={size} role="img" aria-label="Grafik radar rata-rata per mata pelajaran">
             {[25, 50, 75, 100].map((v) => (
               <polygon key={v} points={ring(v)} fill="none" stroke="var(--garis)" />
             ))}
@@ -333,8 +329,8 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
             })}
             <polygon points={shape} fill={TUGAS} fillOpacity={0.14} stroke={TUGAS} strokeWidth={2} strokeLinejoin="round" />
             {subjects.map((s, i) => {
-              const [px, py] = pt(i, s.final ?? 0);
-              // Angka kecil nilai akhir, digeser ke arah luar dari titiknya
+              const [px, py] = pt(i, s.rata ?? 0);
+              // Angka kecil rata-rata, digeser ke arah luar dari titiknya
               const tx = px + Math.cos(angle(i)) * 15;
               const ty = py + Math.sin(angle(i)) * 15;
               return (
@@ -351,7 +347,7 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
                     strokeWidth={3}
                     className="angka fill-tinta text-[11px] font-semibold"
                   >
-                    {fmt(s.final)}
+                    {fmt(s.rata)}
                   </text>
                 </g>
               );
@@ -361,11 +357,11 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
           <div style={{ height: compact ? 400 : 320 }} />
         )}
         {hover !== null && width > 0 ? (
-          <Tooltip x={pt(hover, subjects[hover].final ?? 0)[0]} y={pt(hover, subjects[hover].final ?? 0)[1]}>
+          <Tooltip x={pt(hover, subjects[hover].rata ?? 0)[0]} y={pt(hover, subjects[hover].rata ?? 0)[1]}>
             <p className="mb-1 font-semibold">{subjects[hover].name}</p>
             <p className="flex justify-between gap-4">
-              <span>Nilai akhir</span>
-              <span className="angka font-semibold">{fmt(subjects[hover].final)}</span>
+              <span>Rata-rata</span>
+              <span className="angka font-semibold">{fmt(subjects[hover].rata)}</span>
             </p>
             <p className="flex justify-between gap-4 text-tinta-2">
               <span>Tugas · Kuis</span>
@@ -377,70 +373,50 @@ export function SubjectRadar({ subjects }: { subjects: SubjectScore[] }) {
         ) : null}
       </div>
       <DataTable
-        caption="Nilai akhir per mata pelajaran"
-        head={["Mata pelajaran", "Nilai akhir", "Tugas", "Kuis"]}
-        rows={subjects.map((s) => [compact ? `${s.kode} · ${s.name}` : s.name, fmt(s.final), fmt(s.tugas), fmt(s.kuis)])}
+        caption="Rata-rata per mata pelajaran"
+        head={["Mata pelajaran", "Rata-rata", "Tugas", "Kuis"]}
+        rows={subjects.map((s) => [compact ? `${s.kode} · ${s.name}` : s.name, fmt(s.rata), fmt(s.tugas), fmt(s.kuis)])}
       />
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// 3. Batang mendatar: nilai akhir per mapel dengan garis KKM
+// 3. Batang mendatar: rata-rata per mapel (tanpa KKM; rekap indikatif, R-24)
 // ---------------------------------------------------------------------------
-export function KkmBars({ subjects, kkm }: { subjects: SubjectScore[]; kkm: number }) {
+export function ScoreBars({ subjects }: { subjects: SubjectScore[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  const below = subjects.filter((s) => s.final !== null && s.final < kkm).length;
   // Batang merenggang mengisi tinggi panel; makin banyak mapel, makin rapat (jarak atas = bawah)
   return (
     <div className="flex h-full min-h-72 flex-col">
       <div className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-tinta">
         <span className="inline-flex items-center gap-2">
-          <Swatch color={TUGAS} /> Tuntas (≥ {kkm})
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Swatch color="var(--merah)" /> Di bawah KKM
+          <Swatch color={TUGAS} /> Rata-rata
         </span>
       </div>
-      <div className="relative flex flex-1 flex-col">
-        {/* Garis KKM vertikal di atas semua batang (kolom nama 10.5rem, angka 3rem) */}
-        <div aria-hidden className="pointer-events-none absolute inset-y-0 left-[10.5rem] right-12">
-          <div className="absolute inset-y-0 border-l-2 border-dashed border-tinta-2" style={{ left: `${kkm}%` }}>
-            <span className="absolute -top-0.5 left-1.5 whitespace-nowrap text-[11px] font-semibold text-tinta-2">KKM {kkm}</span>
-          </div>
-        </div>
-        <ul className="flex flex-1 flex-col justify-around pt-5">
-          {subjects.map((s, i) => {
-            const low = s.final !== null && s.final < kkm;
-            return (
-              <li
-                key={s.kode}
-                className={cn(
-                  "grid max-h-16 min-h-8 flex-1 grid-cols-[10.5rem_minmax(0,1fr)_3rem] items-center gap-0 rounded-kontrol py-1",
-                  hover === i && "bg-lembar-2",
-                )}
-                onMouseEnter={() => setHover(i)}
-                onMouseLeave={() => setHover(null)}
-                title={`${s.name}: ${fmt(s.final)}${low ? " (di bawah KKM)" : ""}`}
-              >
-                <span className="truncate pr-3 text-sm text-tinta">{s.name}</span>
-                <span className="relative h-[70%] max-h-9 min-h-5 rounded-r bg-lembar-2">
-                  {s.final !== null ? (
-                    <span
-                      className="absolute inset-y-0 left-0 rounded-r"
-                      style={{ width: `${Math.max(Math.min(s.final, 100), 1)}%`, background: low ? "var(--merah)" : TUGAS }}
-                    />
-                  ) : null}
-                </span>
-                <span className={cn("angka pl-2 text-right text-sm font-semibold", low ? "text-merah" : "text-tinta")}>{fmt(s.final)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-      <p className="mt-3 text-sm text-tinta-2">
-        {below ? `${below} mata pelajaran masih di bawah KKM ${kkm}.` : `Semua mata pelajaran sudah mencapai KKM ${kkm}.`}
-      </p>
+      <ul className="flex flex-1 flex-col justify-around">
+        {subjects.map((s, i) => (
+          <li
+            key={s.kode}
+            className={cn(
+              "grid max-h-16 min-h-8 flex-1 grid-cols-[10.5rem_minmax(0,1fr)_3rem] items-center gap-0 rounded-kontrol py-1",
+              hover === i && "bg-lembar-2",
+            )}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            title={`${s.name}: ${fmt(s.rata)}`}
+          >
+            <span className="truncate pr-3 text-sm text-tinta">{s.name}</span>
+            <span className="relative h-[70%] max-h-9 min-h-5 rounded-r bg-lembar-2">
+              {s.rata !== null ? (
+                <span className="absolute inset-y-0 left-0 rounded-r" style={{ width: `${Math.max(Math.min(s.rata, 100), 1)}%`, background: TUGAS }} />
+              ) : null}
+            </span>
+            <span className="angka pl-2 text-right text-sm font-semibold text-tinta">{fmt(s.rata)}</span>
+          </li>
+        ))}
+      </ul>
+      <DataTable caption="Rata-rata per mata pelajaran" head={["Mata pelajaran", "Rata-rata"]} rows={subjects.map((s) => [s.name, fmt(s.rata)])} />
     </div>
   );
 }

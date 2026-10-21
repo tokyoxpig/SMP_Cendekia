@@ -11,7 +11,7 @@ import { NewUserForm } from "./new-user-form";
 export const metadata: Metadata = { title: "Tambah pengguna" };
 
 export default async function NewUserPage({ searchParams }: PageProps<"/admin/pengguna/baru">) {
-  await requireRole("admin");
+  const viewer = await requireRole("admin");
   const params = await searchParams;
   const semester = await getActiveSemester();
   const supabase = await createClient();
@@ -28,12 +28,13 @@ export default async function NewUserPage({ searchParams }: PageProps<"/admin/pe
           </Link>
         }
         title="Tambah pengguna"
-        description="Pengguna masuk dengan username dan kata sandi awal ini. Minta mereka mengganti kata sandi setelah masuk pertama kali."
+        description="Kata sandi awal dibuat acak oleh sistem dan hanya tampil sekali setelah akun dibuat, beserta PDF daftar akunnya."
       />
       <Sheet className="p-5 sm:p-6">
         <NewUserForm
           classes={classes ?? []}
           defaultRole={typeof params.peran === "string" && isRole(params.peran) ? params.peran : "siswa"}
+          allowAdmin={viewer.isSuperAdmin}
         />
       </Sheet>
     </>

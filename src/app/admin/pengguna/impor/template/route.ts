@@ -16,9 +16,9 @@ export async function GET() {
   const kelas2 = classes?.[1]?.nama ?? kelas1;
 
   const rows = [
-    ["nama", "username", "nis", "jenis_kelamin", "kelas", "kata_sandi"],
-    ["Ahmad Fauzi", "ahmad.fauzi", "0091234561", "L", kelas1, ""],
-    ["Siti Rahmah", "siti.rahmah", "0091234562", "P", kelas2, "bintang4821"],
+    ["nama", "username", "nis", "jenis_kelamin", "kelas"],
+    ["Ahmad Fauzi", "ahmad.fauzi", "0091234561", "L", kelas1],
+    ["Siti Rahmah", "siti.rahmah", "0091234562", "P", kelas2],
   ];
   const csv = "\uFEFF" + rows.map((r) => r.join(";")).join("\r\n") + "\r\n";
 

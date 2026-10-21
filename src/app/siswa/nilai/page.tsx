@@ -5,8 +5,7 @@ import { getGradeCharts } from "@/lib/data/student";
 import { PageHeader, SectionTitle } from "@/components/ui/misc";
 import { Panel } from "@/components/ui/panel";
 import { GradesView } from "@/components/student/grades-view";
-import { KkmBars, ScoreTrend, SubjectRadar } from "@/components/charts/grade-charts";
-import { KKM } from "@/lib/grades";
+import { ScoreBars, ScoreTrend, SubjectRadar } from "@/components/charts/grade-charts";
 
 export const metadata: Metadata = { title: "Nilai" };
 
@@ -14,7 +13,7 @@ export default async function StudentGradesPage() {
   const viewer = await requireRole("siswa");
   await logActivity("buka_nilai");
   const { trends, subjects } = await getGradeCharts(viewer.id);
-  const scored = subjects.filter((s) => s.final !== null);
+  const scored = subjects.filter((s) => s.rata !== null);
 
   return (
     <>
@@ -23,20 +22,20 @@ export default async function StudentGradesPage() {
       {trends.length || scored.length ? (
         <div className="mb-8 grid grid-cols-1 gap-6">
           <Panel title="Perkembangan nilai" description="Rata-rata nilai tugas dan kuis setiap minggu semester. Pilih mata pelajaran untuk melihat perkembangannya.">
-            {trends.length ? <ScoreTrend trends={trends} kkm={KKM} /> : <p className="text-sm text-tinta-2">Belum ada nilai.</p>}
+            {trends.length ? <ScoreTrend trends={trends} /> : <p className="text-sm text-tinta-2">Belum ada nilai.</p>}
           </Panel>
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Panel fill title="Kekuatan siswa" description="Makin jauh titik dari tengah, makin tinggi nilai akhirnya.">
+            <Panel fill title="Kekuatan siswa" description="Makin jauh titik dari tengah, makin tinggi rata-ratanya.">
               <SubjectRadar subjects={scored} />
             </Panel>
-            <Panel fill title="Ketuntasan KKM" description={`Nilai akhir tiap mata pelajaran dibanding KKM ${KKM}.`}>
-              <KkmBars subjects={scored} kkm={KKM} />
+            <Panel fill title="Rata-rata per mata pelajaran" description="Rata-rata semua tugas dan kuis tiap mata pelajaran, tanpa bobot. Rekap indikatif, bukan nilai rapor.">
+              <ScoreBars subjects={scored} />
             </Panel>
           </div>
         </div>
       ) : null}
 
-      <SectionTitle>Nilai akhir per mata pelajaran</SectionTitle>
+      <SectionTitle>Nilai per mata pelajaran</SectionTitle>
       <GradesView studentId={viewer.id} linkItems />
     </>
   );
