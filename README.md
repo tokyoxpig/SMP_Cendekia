@@ -65,6 +65,12 @@ Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<na
 | `npm run seed` | Mengisi data dummy |
 | `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
 | `npm run db:pull` / `db:generate` | Membaca skema dari database / membuat klien Prisma |
+| `npm run super-admin -- buat ...` / `reset` | Membuat Super Admin pertama / memulihkan kata sandinya dari server |
+| `npm run backup` / `npm run restore` | Cadangan database dan berkas / pemulihan dari cadangan |
+| `npm run salin-storage` / `npm run salin-data` | Menyalin berkas dan data dari pilot Supabase ke server baru |
+
+Menjalankan di VPS dengan Docker Compose, cadangan terjadwal, dan pindah dari Supabase:
+lihat [docs/SERAH-TERIMA.md](docs/SERAH-TERIMA.md). Daftar cek tampilan HP: [docs/CEK-HP.md](docs/CEK-HP.md).
 
 ## Struktur
 
@@ -76,7 +82,9 @@ src/lib/auth/dal.ts    requireRole(): dipanggil di setiap halaman dan aksi
 src/app/admin|guru|siswa/        halaman per peran
 src/app/*/actions.ts   Server Actions (semua perubahan data)
 src/components/        komponen UI bersama
-scripts/               seed data dummy, olah logo, gabung SQL
+scripts/               seed, Super Admin, cadangan/pemulihan, salin data & berkas ke VPS
+docker/, Dockerfile, docker-compose.yml   menjalankan di VPS (T-09)
+docs/                  serah terima, cek tampilan HP, ERD
 ```
 
 ## Keamanan berlapis

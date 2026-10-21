@@ -16,7 +16,10 @@ function createPrisma() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL belum diisi di .env.local");
   return new PrismaClient({
-    adapter: new PrismaPg({ connectionString, max: 10 }),
+    // Zona waktu sesi selalu UTC: hasil $queryRaw bertipe timestamptz dibaca tanpa
+    // offset, jadi server Postgres yang memakai WIB (mis. VPS) akan bergeser 7 jam.
+    // Tampilan tetap WIB karena diformat di aplikasi (T-07).
+    adapter: new PrismaPg({ connectionString, max: 10, options: "-c TimeZone=UTC" }),
     // Impor CSV dan laporan ZIP bisa lebih lama dari bawaan 5 detik
     transactionOptions: { maxWait: 10_000, timeout: 15_000 },
   });

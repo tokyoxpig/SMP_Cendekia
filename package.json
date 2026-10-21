@@ -16,7 +16,12 @@
     "db:pull": "prisma db pull",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",
-    "test:unit": "tsx --test tests/unit/*.test.mts"
+    "test:unit": "tsx --test tests/unit/*.test.mts",
+    "super-admin": "node --env-file-if-exists=.env.local scripts/super-admin.mjs",
+    "backup": "node --env-file-if-exists=.env.local scripts/backup.mjs",
+    "restore": "node --env-file-if-exists=.env.local scripts/restore.mjs",
+    "salin-storage": "node --env-file-if-exists=.env.local scripts/salin-storage.mjs",
+    "salin-data": "node --env-file-if-exists=.env.local scripts/salin-data.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

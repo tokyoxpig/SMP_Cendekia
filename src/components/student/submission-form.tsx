@@ -61,10 +61,17 @@ export function SubmissionForm({
   };
 
   const { state, pending, onSubmit } = useFormAction(async (prev, formData) => {
+    // Berkas yang dipilih sebelum halaman selesai dimuat (HP lambat) tidak sempat
+    // masuk daftar lewat onChange, jadi diambil juga langsung dari input
+    const fromInput = formData.getAll("file").filter((f): f is File => f instanceof File && f.size > 0);
     formData.delete("file");
+    const files = [...picked, ...fromInput];
+    const bad = fromInput.map(check).find(Boolean);
+    if (bad) return fail(bad);
+    if (kept.length + files.length > maxFiles) return fail(`Tugas ini menerima paling banyak ${maxFiles} berkas.`);
     for (const f of kept) formData.append("keep", f.path);
-    for (const [i, original] of picked.entries()) {
-      setStage(`Mengunggah berkas ${i + 1} dari ${picked.length}...`);
+    for (const [i, original] of files.entries()) {
+      setStage(`Mengunggah berkas ${i + 1} dari ${files.length}...`);
       // Foto dari HP diperkecil dulu di browser (TR-14)
       const ready = await compressImage(original);
       if (ready.size > maxFileMb * 1024 * 1024) {

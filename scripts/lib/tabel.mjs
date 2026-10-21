@@ -5,6 +5,10 @@
 // jadi trigger memperlakukannya sebagai konteks sistem.
 import pg from "pg";
 
+// Kolom date dibaca sebagai teks "YYYY-MM-DD" (seperti supabase-js), bukan Date
+// yang bergantung zona waktu komputer
+pg.types.setTypeParser(pg.types.builtins.DATE, (v) => v);
+
 export function connect() {
   const url = process.env.MIGRATION_DATABASE_URL;
   if (!url) {

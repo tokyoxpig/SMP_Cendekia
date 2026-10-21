@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withSystem, withUser } from "@/lib/db";
-import { fail, ok, type ActionState } from "@/lib/action-state";
+import { fail, ok, okWith, type ActionState } from "@/lib/action-state";
 import { homeFor, isRole, type Role } from "@/lib/roles";
 import { normalizeUsername } from "@/lib/auth/username";
 import { getViewer } from "@/lib/auth/dal";
@@ -24,7 +24,11 @@ const WRONG = "Username atau kata sandi salah";
 
 // Login (US-01, R-08): pesan gagal selalu sama, 5 kali gagal per username dan IP
 // membuat login ditunda 10 menit, login Admin dicatat di log.
-export async function signIn(_prev: ActionState, formData: FormData): Promise<ActionState> {
+// Berhasil: mengembalikan alamat beranda; browser pindah dengan permintaan baru
+// yang sudah membawa cookie sesi. redirect() langsung dari sini membuat build
+// produksi merender beranda dalam respons yang sama, sebelum cookie baru terbaca,
+// sehingga pengguna terlempar kembali ke halaman masuk.
+export async function signIn(_prev: ActionState<string>, formData: FormData): Promise<ActionState<string>> {
   const username = normalizeUsername(String(formData.get("username") ?? ""));
   const password = String(formData.get("password") ?? "");
   if (!username || !password) return fail("Isi username dan kata sandi terlebih dahulu.");
@@ -46,7 +50,7 @@ export async function signIn(_prev: ActionState, formData: FormData): Promise<Ac
   const role: Role = row.role;
   const token = await signSession({ id: row.user_id, role, isSuperAdmin: row.is_super_admin });
   (await cookies()).set(SESSION_COOKIE, token, sessionCookieOptions());
-  redirect(homeFor(role));
+  return okWith("Berhasil masuk.", homeFor(role));
 }
 
 export async function signOut() {
