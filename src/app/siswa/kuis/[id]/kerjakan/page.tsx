@@ -17,9 +17,9 @@ type Paper = {
 };
 
 export default async function TakeQuizPage({ params }: PageProps<"/siswa/kuis/[id]/kerjakan">) {
-  const viewer = await requireRole("siswa");
+  await requireRole("siswa");
   const { id } = await params;
-  const [attempt] = await db((tx) => tx.quiz_attempts.findMany({ where: { quiz_id: id, student_id: viewer.id }, select: { id: true } }));
+  const [attempt] = await db((tx) => tx.$queryRaw<{ id: string }[]>`select id from public.v_percobaan_siswa where quiz_id = ${id}::uuid`);
   if (!attempt) redirect(`/siswa/kuis/${id}`);
 
   // Lembar soal dari RPC: tanpa kunci jawaban, dan otomatis ditutup bila waktu habis

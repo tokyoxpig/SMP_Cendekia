@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/auth/dal";
 import { getActiveSemester, getCourses, getRecapForStudent, getStudentClass } from "@/lib/data/queries";
+import { finalizeExpiredAttempts } from "@/lib/data/quiz";
 import { awaitingRevision, type AttendanceStatus, type Course, type Quiz, type Submission, type Task } from "@/lib/types";
 
 // Data halaman Siswa. RLS memastikan siswa hanya mendapat datanya sendiri.
@@ -68,16 +69,18 @@ export type QuizItem = Quiz & {
 export const getStudentQuizzes = cache(async (studentId: string): Promise<QuizItem[]> => {
   const courses = await getStudentCourses(studentId);
   if (!courses.length) return [];
+  // Percobaan yang waktunya habis difinalkan dulu walau halaman kuis sudah ditutup (US-09)
+  await finalizeExpiredAttempts();
   const { quizzes, attempts } = await db(async (tx) => {
     const quizzes = await tx.quizzes.findMany({
       where: { ta_id: { in: courses.map((c) => c.id) }, is_published: true },
       orderBy: { created_at: "desc" },
     });
+    // Lewat view: nilai kuis yang disembunyikan guru sudah dikosongkan database
     const attempts = quizzes.length
-      ? await tx.quiz_attempts.findMany({
-          where: { student_id: studentId, quiz_id: { in: quizzes.map((q) => q.id) } },
-          select: { quiz_id: true, submitted_at: true, deadline_at: true, total_score: true, is_final: true },
-        })
+      ? await tx.$queryRaw<{ quiz_id: string; submitted_at: string | null; deadline_at: string; total_score: number | null; is_final: boolean }[]>`
+          select quiz_id, submitted_at, deadline_at, total_score, is_final from public.v_percobaan_siswa
+          where quiz_id = any(${quizzes.map((q) => q.id)}::uuid[])`
       : [];
     return { quizzes, attempts };
   });
@@ -123,14 +126,14 @@ export async function getStudentGrades(studentId: string) {
     // Ikut ditampilkan: yang terlewat tanpa dikumpulkan/dikerjakan, karena rekap menghitungnya 0
     // Tugas bernilai tersembunyi tidak ikut, sama seperti rekap dari database (R-18)
     tasks: tasks.filter((t) => t.ta_id === c.id && (t.status === "dinilai" || (t.status === "terlewat" && t.nilai_tampil))),
-    quizzes: quizzes.filter((q) => q.ta_id === c.id && (q.status === "selesai" || q.status === "ditutup")),
+    quizzes: quizzes.filter((q) => q.ta_id === c.id && q.nilai_tampil && (q.status === "selesai" || q.status === "ditutup")),
   }));
   const recent = [
     ...tasks
       .filter((t) => t.status === "dinilai")
       .map((t) => ({ kind: "tugas" as const, id: t.id, title: t.title, course: t.course, score: t.submission?.score ?? null, at: t.submission?.graded_at ?? t.due_at })),
     ...quizzes
-      .filter((q) => q.status === "selesai")
+      .filter((q) => q.status === "selesai" && q.nilai_tampil)
       .map((q) => ({ kind: "kuis" as const, id: q.id, title: q.title, course: q.course, score: q.score, at: q.closes_at ?? q.created_at })),
   ].sort((a, b) => b.at.localeCompare(a.at));
   return { perCourse, recent };

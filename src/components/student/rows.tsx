@@ -39,9 +39,11 @@ export function TaskDetail({ task, now }: { task: TaskItem; now: Date }) {
 export function quizSummary(quiz: QuizItem) {
   switch (quiz.status) {
     case "selesai":
-      return { chip: <StatusChip tone="sukses">Nilai {formatScore(quiz.score)}</StatusChip>, detail: "Sudah dikerjakan" };
+      return quiz.nilai_tampil
+        ? { chip: <StatusChip tone="sukses">Nilai {formatScore(quiz.score)}</StatusChip>, detail: "Sudah dikerjakan" }
+        : { chip: <StatusChip>Sudah dikerjakan</StatusChip>, detail: "Nilai belum ditampilkan guru" };
     case "menunggu-nilai":
-      return { chip: <StatusChip>Menunggu nilai esai</StatusChip>, detail: "Sudah dikerjakan" };
+      return { chip: <StatusChip>Menunggu penilaian</StatusChip>, detail: "Sudah dikerjakan" };
     case "berlangsung":
       return { chip: <StatusChip tone="stabilo">Sedang dikerjakan</StatusChip>, detail: `${quiz.duration_minutes} menit` };
     case "dijadwalkan":

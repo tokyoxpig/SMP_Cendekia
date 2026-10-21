@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ActionForm } from "@/components/ui/action-form";
-import { Checkbox, Field, Input, Textarea } from "@/components/ui/field";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ButtonLink } from "@/components/ui/button";
 import { SectionField } from "@/components/section-field";
 import { EditorLayout } from "@/components/editor-layout";
@@ -10,13 +10,15 @@ import { cn } from "@/lib/cn";
 import type { Quiz } from "@/lib/types";
 
 // Pengaturan kuis. Kuis baru: tata letak editor (lebar). Di halaman susun soal:
-// satu kolom di panel samping (sempit).
+// satu kolom di panel samping (sempit). locked: sudah ada siswa yang mulai, jadi
+// durasi dan jadwal tidak bisa diubah lagi (US-08).
 export function QuizSettings({
   taId,
   quiz,
   sections,
   defaultSection,
-}: { taId: string; quiz?: Quiz; sections: { id: string; title: string }[]; defaultSection?: string | null }) {
+  locked = false,
+}: { taId: string; quiz?: Quiz; sections: { id: string; title: string }[]; defaultSection?: string | null; locked?: boolean }) {
   const wide = !quiz;
 
   const title = (
@@ -40,23 +42,29 @@ export function QuizSettings({
   const timing = (
     <fieldset className={cn("grid gap-4", wide && "sm:grid-cols-3")}>
       <legend className="sr-only">Waktu</legend>
-      <Field label="Durasi (menit)" htmlFor="duration_minutes" hint="Selesai otomatis saat waktu habis.">
-        <Input id="duration_minutes" name="duration_minutes" type="number" min={1} max={240} defaultValue={quiz?.duration_minutes ?? 30} required />
+      <Field label="Durasi (menit)" htmlFor="duration_minutes" hint="Selesai otomatis oleh server saat waktu habis.">
+        <Input id="duration_minutes" name="duration_minutes" type="number" min={1} max={240} defaultValue={quiz?.duration_minutes ?? 30} required readOnly={locked} />
       </Field>
-      <Field label="Dibuka (WIB)" htmlFor="opens_at" hint="Kosongkan bila langsung dibuka.">
-        <Input id="opens_at" name="opens_at" type="datetime-local" defaultValue={toWibInputValue(quiz?.opens_at)} />
+      <Field label="Dibuka (WIB)" htmlFor="opens_at">
+        <Input id="opens_at" name="opens_at" type="datetime-local" defaultValue={toWibInputValue(quiz?.opens_at)} required readOnly={locked} />
       </Field>
-      <Field label="Ditutup (WIB)" htmlFor="closes_at" hint="Kosongkan bila tanpa batas.">
-        <Input id="closes_at" name="closes_at" type="datetime-local" defaultValue={toWibInputValue(quiz?.closes_at)} />
+      <Field label="Ditutup (WIB)" htmlFor="closes_at" hint="Siswa yang mulai mendekati jadwal tutup mendapat waktu lebih singkat.">
+        <Input id="closes_at" name="closes_at" type="datetime-local" defaultValue={toWibInputValue(quiz?.closes_at)} required readOnly={locked} />
       </Field>
     </fieldset>
   );
+  // Urutan soal dan pilihan selalu diacak per siswa (R-19), jadi hanya keterangan
   const order = (
-    <fieldset className="grid gap-0.5">
-      <legend className="mb-1 text-sm font-medium text-tinta">Urutan</legend>
-      <Checkbox name="shuffle_questions" value="1" defaultChecked={quiz?.shuffle_questions} label="Acak urutan soal untuk tiap siswa" />
-      <Checkbox name="shuffle_options" value="1" defaultChecked={quiz?.shuffle_options} label="Acak urutan pilihan jawaban" />
-    </fieldset>
+    <div className="grid gap-3">
+      <Field label="Nilai kuis" htmlFor="nilai_tampil" hint="Bisa diubah kapan saja.">
+        <Select id="nilai_tampil" name="nilai_tampil" defaultValue={quiz?.nilai_tampil === false ? "0" : "1"}>
+          <option value="1">Tampilkan ke siswa setelah selesai</option>
+          <option value="0">Sembunyikan dari siswa</option>
+        </Select>
+      </Field>
+      <p className="text-[0.8125rem] text-tinta-2">Urutan soal dan pilihan jawaban selalu diacak untuk tiap siswa.</p>
+      {locked ? <p className="text-[0.8125rem] text-tinta-2">Durasi dan jadwal terkunci karena sudah ada siswa yang mengerjakan.</p> : null}
+    </div>
   );
   const section = <SectionField sections={sections} defaultValue={quiz?.section_id ?? defaultSection} />;
 

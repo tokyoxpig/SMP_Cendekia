@@ -2,11 +2,14 @@ import "server-only";
 import { db } from "@/lib/auth/dal";
 import { getActiveSemester, getClassRoster, getCourse, getRecapForCourse } from "@/lib/data/queries";
 import type { TrendSeries, WeekPoint } from "@/lib/data/student";
+import { finalizeExpiredAttempts } from "@/lib/data/quiz";
 
 export type GradebookColumn = { id: string; kind: "tugas" | "kuis"; title: string; when: string | null };
 
 // Buku nilai satu kelas-mapel: siswa x (tugas, kuis) + rekap rata-rata tanpa bobot (R-24)
 export async function getGradebook(taId: string) {
+  // Kuis yang waktunya habis difinalkan dulu agar nilainya ikut terhitung
+  await finalizeExpiredAttempts();
   const course = await getCourse(taId);
   const [roster, recap] = await Promise.all([getClassRoster(course.class.id), getRecapForCourse(taId)]);
   const { tasks, quizzes, subs, attempts, exempt } = await db(async (tx) => {

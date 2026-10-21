@@ -48,10 +48,13 @@ insert into public.tasks (id, ta_id, title, due_at, allow_late) values
  ('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Laporan fotosintesis', now() + interval '1 day', true),
  ('50000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Tugas lewat', now() - interval '1 day', false);
 update public.tasks set nilai_tampil = true;
-insert into public.quizzes (id, ta_id, title, duration_minutes, is_published) values ('60000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Kuis sel', 20, true);
-insert into public.quiz_questions (id, quiz_id, position, type, prompt, options, correct_index, points) values
- ('70000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001',1,'pg','Organel fotosintesis?','["Mitokondria","Kloroplas","Ribosom"]',1,2),
- ('70000000-0000-0000-0000-000000000002','60000000-0000-0000-0000-000000000001',2,'esai','Jelaskan fungsi klorofil',null,null,2);
+insert into public.quizzes (id, ta_id, title, duration_minutes, is_published, opens_at, closes_at) values ('60000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Kuis sel', 20, true, now() - interval '1 hour', now() + interval '1 day');
+begin;
+insert into public.quiz_questions (id, quiz_id, position, type, prompt, options, points) values
+ ('70000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001',1,'pg','Organel fotosintesis?','["Mitokondria","Kloroplas","Ribosom"]',2),
+ ('70000000-0000-0000-0000-000000000002','60000000-0000-0000-0000-000000000001',2,'esai','Jelaskan fungsi klorofil',null,2);
+insert into public.quiz_answer_keys values ('70000000-0000-0000-0000-000000000001', 1);
+commit;
 `);
 
 let pass = 0, fail = 0;
@@ -60,7 +63,19 @@ async function as(who, sql, params) {
   try {
     return await db.query(sql, params);
   } finally {
-    await db.exec("reset role;");
+    await db.exec("reset role; select set_config('app.user_id', '', false);");
+  }
+}
+// Beberapa perintah dalam satu transaksi sebagai pengguna (mis. soal + kuncinya)
+async function asTx(who, sql) {
+  await db.exec(`reset role; select set_config('app.user_id', '${ids[who] ?? ""}', false); set role authenticated;`);
+  try {
+    return await db.exec(`begin; ${sql}; commit;`);
+  } catch (e) {
+    await db.exec("rollback;").catch(() => {});
+    throw e;
+  } finally {
+    await db.exec("reset role; select set_config('app.user_id', '', false);");
   }
 }
 // Sesi lama lewat JWT Supabase (masa transisi): app.user_id kosong, klaim diisi
@@ -116,7 +131,7 @@ await expect("siswa A tidak bisa membaca jawaban per soal (benar/salah) setelah 
 // --- Guru ------------------------------------------------------------
 await expect("guru2 tidak bisa menilai esai kelas guru1", () => as("guru2", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]), err);
 await expect("guru1 nilai esai melebihi poin ditolak", () => as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 5)", [attempt]), err);
-await expect("guru1 nilai esai -> final 100", async () => { await as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]); return as("sA", "select total_score, is_final from quiz_attempts"); }, (r) => r && Number(r.rows[0].total_score) === 100 && r.rows[0].is_final === true);
+await expect("guru1 nilai esai -> final 100", async () => { await as("guru1", "select grade_essay($1, '70000000-0000-0000-0000-000000000002', 2)", [attempt]); return as("sA", "select total_score, is_final from v_percobaan_siswa"); }, (r) => r && Number(r.rows[0].total_score) === 100 && r.rows[0].is_final === true);
 await expect("log jawaban kuis hanya nilai esai dari guru (tanpa teks jawaban, TR-06)", () => as("admin", "select actor_id, new_data from audit_logs where table_name = 'quiz_answers'"), (r) => r && r.rows.length === 1 && r.rows[0].actor_id === ids.guru1 && Object.keys(r.rows[0].new_data).sort().join() === "attempt_id,question_id,score" && Number(r.rows[0].new_data.score) === 2);
 await expect("guru1 PG tanpa kunci ditolak (US-6)", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options) values ('60000000-0000-0000-0000-000000000001','pg','Soal?','["a","b"]')`), err);
 await expect("guru1 menilai tugas, file/tautan siswa tidak bisa diubah guru", () => as("guru1", `update submissions set score = 88, feedback = 'Bagus', link_url = 'https://hack.id' where student_id = '${ids.sA}' returning score, link_url, graded_at`), (r) => r && Number(r.rows[0].score) === 88 && r.rows[0].link_url === "https://drive.google.com/x" && r.rows[0].graded_at);
@@ -188,10 +203,13 @@ await expect("guru1 melihat berkas tugas kelasnya", () => asJwt("guru1", "select
 
 // --- Kuis: acak, tanpa pembahasan (R-21, TR-10) -------------------------------
 await db.exec(`
-insert into public.quizzes (id, ta_id, title, duration_minutes, is_published, shuffle_questions, shuffle_options, closes_at)
-values ('60000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Kuis acak', 20, true, true, true, now() + interval '1 day');
-insert into public.quiz_questions (quiz_id, position, type, prompt, options, correct_index, points)
-select '60000000-0000-0000-0000-000000000002', g, 'pg', 'Soal ' || g, '["a","b","c","d"]', 2, 1 from generate_series(1, 6) g;
+insert into public.quizzes (id, ta_id, title, duration_minutes, is_published, opens_at, closes_at)
+values ('60000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Kuis acak', 20, true, now() - interval '1 hour', now() + interval '1 day');
+begin;
+insert into public.quiz_questions (quiz_id, position, type, prompt, options, points)
+select '60000000-0000-0000-0000-000000000002', g, 'pg', 'Soal ' || g, '["a","b","c","d"]', 1 from generate_series(1, 6) g;
+insert into public.quiz_answer_keys select id, 2 from public.quiz_questions where quiz_id = '60000000-0000-0000-0000-000000000002';
+commit;
 `);
 let attempt2;
 await expect("siswa A mulai kuis acak", async () => { const r = await as("sA", "select start_quiz('60000000-0000-0000-0000-000000000002') as id"); attempt2 = r.rows[0].id; return r; }, rows(1));
@@ -207,7 +225,7 @@ await expect("siswa A kirim kuis acak (indeks asli dinilai benar)", () => as("sA
 await expect("pembahasan kuis sudah dihapus", () => as("sA", "select get_quiz_review($1)", [attempt2]), err);
 await db.exec("update public.quizzes set closes_at = now() - interval '1 minute' where id = '60000000-0000-0000-0000-000000000002'");
 await expect("setelah kuis ditutup siswa tetap tidak membaca jawaban per soal", () => as("sA", "select * from quiz_answers"), rows(0));
-await expect("siswa A tetap melihat nilai totalnya", () => as("sA", "select total_score from quiz_attempts where id = $1", [attempt2]), (r) => r && Number(r.rows[0].total_score) === 100);
+await expect("siswa A tetap melihat nilai totalnya", () => as("sA", "select total_score from v_percobaan_siswa where id = $1", [attempt2]), (r) => r && Number(r.rows[0].total_score) === 100);
 await expect("guru pengampu membaca jawaban per soal", () => as("guru1", "select * from quiz_answers where attempt_id = $1", [attempt2]), rows(6));
 await expect("setelan mode pembahasan sudah tidak ada", () => as("guru1", "select review_mode from quizzes"), err);
 
@@ -240,8 +258,11 @@ await expect("siswa B tidak melihat salinan draf", () => as("sB", "select id fro
 
 // --- Pilihan ganda 2 sampai 5 pilihan (R-20) -----------------------------------
 await db.exec("insert into public.quizzes (id, ta_id, title, duration_minutes) values ('60000000-0000-0000-0000-000000000005','40000000-0000-0000-0000-000000000001','Kuis draf', 10)");
-await expect("soal PG dengan 6 pilihan ditolak", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options, correct_index) values ('60000000-0000-0000-0000-000000000005','pg','Soal?','["a","b","c","d","e","f"]',0)`), err);
-await expect("soal PG dengan 5 pilihan diterima", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options, correct_index) values ('60000000-0000-0000-0000-000000000005','pg','Soal?','["a","b","c","d","e"]',4) returning id`), rows(1));
+await expect("soal PG dengan 6 pilihan ditolak", () => asTx("guru1", `insert into quiz_questions (id, quiz_id, type, prompt, options) values ('70000000-0000-0000-0000-0000000000f6', '60000000-0000-0000-0000-000000000005','pg','Soal?','["a","b","c","d","e","f"]'); insert into quiz_answer_keys values ('70000000-0000-0000-0000-0000000000f6', 0)`), err);
+await expect("soal PG dengan 5 pilihan diterima", async () => {
+  await asTx("guru1", `insert into quiz_questions (id, quiz_id, type, prompt, options) values ('70000000-0000-0000-0000-0000000000f5', '60000000-0000-0000-0000-000000000005','pg','Soal?','["a","b","c","d","e"]'); insert into quiz_answer_keys values ('70000000-0000-0000-0000-0000000000f5', 4)`);
+  return as("guru1", "select * from quiz_answer_keys where question_id = '70000000-0000-0000-0000-0000000000f5'");
+}, rows(1));
 
 // --- Kelas yang baru diakses -----------------------------------------------
 await expect("guru1 melihat kelas yang baru ia akses", async () => {
@@ -527,6 +548,73 @@ await expect("akun di Terhapus tanpa data akademik terhapus permanen dan tercata
   const log = await db.query(`select actor_id from audit_logs where table_name = 'profiles' and action = 'DELETE' and record_id = '${fresh}'`);
   return { left: left.rows.length, log: log.rows[0]?.actor_id };
 }, (r) => r && r.left === 0 && r.log === ids.admin);
+
+// =============================================================================
+// Kuis v1.3: kunci terpisah, jadwal wajib, terkunci, nilai tersembunyi, reset
+// =============================================================================
+const QZ = "60000000-0000-0000-0000-0000000000a1";
+await db.exec(`insert into public.quizzes (id, ta_id, title, duration_minutes, opens_at, closes_at) values ('${QZ}','40000000-0000-0000-0000-000000000001','Kuis v13', 30, now() - interval '1 hour', now() + interval '10 minutes');`);
+await expect("soal PG tanpa kunci ditolak di akhir transaksi", () => asTx("guru1", `insert into quiz_questions (quiz_id, type, prompt, options) values ('${QZ}','pg','Tanpa kunci?','["a","b"]')`), err);
+await expect("kunci di luar jumlah opsi ditolak", () => asTx("guru1", `insert into quiz_questions (id, quiz_id, type, prompt, options) values ('70000000-0000-0000-0000-0000000000a1','${QZ}','pg','Soal?','["a","b"]'); insert into quiz_answer_keys values ('70000000-0000-0000-0000-0000000000a1', 2)`), err);
+await expect("guru menyimpan soal PG + kunci dalam satu transaksi", async () => {
+  await asTx("guru1", `insert into quiz_questions (id, quiz_id, type, prompt, options, points) values ('70000000-0000-0000-0000-0000000000a1','${QZ}','pg','Ibu kota Aceh?','["Medan","Banda Aceh","Padang"]', 4); insert into quiz_answer_keys values ('70000000-0000-0000-0000-0000000000a1', 1)`);
+  return as("guru1", `select * from quiz_questions where quiz_id = '${QZ}'`);
+}, rows(1));
+await expect("siswa tidak membaca tabel kunci", () => as("sA", "select * from quiz_answer_keys"), rows(0));
+await expect("wali kelas (bukan pengampu) tidak membaca kunci", () => as("guru2", "select * from quiz_answer_keys"), rows(0));
+await expect("kuis terbit tanpa jadwal tutup ditolak", () => as("guru1", `update quizzes set closes_at = null, is_published = true where id = '${QZ}'`), err);
+await expect("guru menerbitkan kuis berjadwal dan menyembunyikan nilai", () => as("guru1", `update quizzes set is_published = true, nilai_tampil = false where id = '${QZ}' returning id`), rows(1));
+let attemptV;
+await expect("batas waktu efektif = jadwal tutup bila lebih dulu dari durasi", async () => {
+  const r = await as("sA", `select start_quiz('${QZ}') as id`);
+  attemptV = r.rows[0].id;
+  return as("sA", "select extract(epoch from deadline_at - started_at) / 60 as menit from v_percobaan_siswa where id = $1", [attemptV]);
+}, (r) => r && Number(r.rows[0].menit) <= 10.1);
+await expect("setelah ada percobaan, soal terkunci", () => as("guru1", "update quiz_questions set prompt = 'Ubah' where id = '70000000-0000-0000-0000-0000000000a1'"), err);
+await expect("setelah ada percobaan, kunci jawaban terkunci", () => as("guru1", "update quiz_answer_keys set correct_index = 0 where question_id = '70000000-0000-0000-0000-0000000000a1'"), err);
+await expect("setelah ada percobaan, durasi dan jadwal terkunci", () => as("guru1", `update quizzes set duration_minutes = 45 where id = '${QZ}'`), err);
+await expect("setelah ada percobaan, visibilitas nilai tetap bisa diubah", () => as("guru1", `update quizzes set nilai_tampil = false, title = 'Kuis v13 (ubah judul)' where id = '${QZ}' returning id`), rows(1));
+await expect("nilai tersembunyi: submit_quiz tidak mengembalikan nilai", () => as("sA", "select submit_quiz($1, $2::jsonb) as r", [attemptV, JSON.stringify([{ question_id: "70000000-0000-0000-0000-0000000000a1", choice_index: 1 }])]), (r) => r && r.rows[0].r.total_score === null && r.rows[0].r.is_final === true);
+await expect("nilai tersembunyi: view siswa kosong, guru melihat 100", async () => {
+  const s = await as("sA", "select total_score from v_percobaan_siswa where id = $1", [attemptV]);
+  const g = await as("guru1", "select total_score from quiz_attempts where id = $1", [attemptV]);
+  return { s: s.rows[0].total_score, g: Number(g.rows[0].total_score) };
+}, (r) => r && r.s === null && r.g === 100);
+await expect("siswa tidak lagi membaca quiz_attempts langsung", () => as("sA", "select * from quiz_attempts"), rows(0));
+await expect("kuis tersembunyi tidak ada di rekap siswa, ada di rekap guru", async () => {
+  const s = await as("sA", "select kuis_total from v_rekap_nilai where ta_id = '40000000-0000-0000-0000-000000000001'");
+  const g = await as("guru1", `select kuis_total from v_rekap_nilai where ta_id = '40000000-0000-0000-0000-000000000001' and student_id = '${ids.sA}'`);
+  return { s: Number(s.rows[0].kuis_total), g: Number(g.rows[0].kuis_total) };
+}, (r) => r && r.g === r.s + 1);
+await expect("siswa yang sudah selesai tidak bisa mulai lagi (percobaan sama)", () => as("sA", `select start_quiz('${QZ}') as id`), (r) => r && r.rows[0].id === attemptV);
+await expect("wali kelas bukan pengampu tidak bisa mereset", () => as("guru2", "select reset_quiz_attempt($1)", [attemptV]), err);
+await expect("guru pengampu mereset percobaan; tercatat di log", async () => {
+  await as("guru1", "select reset_quiz_attempt($1)", [attemptV]);
+  const left = await db.query("select 1 from quiz_attempts where id = $1", [attemptV]);
+  const log = await db.query("select actor_id from audit_logs where table_name = 'quiz_attempts' and action = 'DELETE' and record_id = $1", [attemptV]);
+  return { left: left.rows.length, actor: log.rows[0]?.actor_id };
+}, (r) => r && r.left === 0 && r.actor === ids.guru1);
+await expect("setelah direset siswa bisa mulai dari awal", () => as("sA", `select start_quiz('${QZ}') as id`), (r) => r && r.rows[0].id !== attemptV);
+await expect("percobaan yang waktunya habis difinalkan otomatis saat dibaca", async () => {
+  await db.exec(`update public.quiz_attempts set started_at = now() - interval '40 minutes', deadline_at = now() - interval '5 minutes' where quiz_id = '${QZ}'`);
+  const n = await as("sA", "select finalize_expired_attempts() as n");
+  const v = await as("sA", `select submitted_at, is_final from v_percobaan_siswa where quiz_id = '${QZ}'`);
+  return { n: n.rows[0].n, done: v.rows[0].submitted_at !== null && v.rows[0].is_final };
+}, (r) => r && r.n === 1 && r.done);
+await expect("kuis belum dibuka tidak bisa dimulai", async () => {
+  await db.exec(`insert into public.quizzes (id, ta_id, title, duration_minutes, opens_at, closes_at, is_published) values ('60000000-0000-0000-0000-0000000000a2','40000000-0000-0000-0000-000000000001','Besok', 10, now() + interval '1 day', now() + interval '2 day', true);
+    begin; insert into public.quiz_questions (quiz_id, type, prompt, points) values ('60000000-0000-0000-0000-0000000000a2','esai','Esai?',1); commit;`);
+  return as("sA", "select start_quiz('60000000-0000-0000-0000-0000000000a2')");
+}, (r, e) => /belum dibuka/.test(e?.message ?? ""));
+await expect("Salin Kuis: draf tanpa jadwal, soal dan kunci ikut", async () => {
+  const r = await as("guru1", `select duplicate_quiz('${QZ}', '40000000-0000-0000-0000-000000000003') as id`);
+  const id = r.rows[0].id;
+  const qz = await as("guru1", "select is_published, opens_at, closes_at from quizzes where id = $1", [id]);
+  const keys = await as("guru1", "select k.correct_index from quiz_answer_keys k join quiz_questions q on q.id = k.question_id where q.quiz_id = $1", [id]);
+  return { q: qz.rows[0], keys: keys.rows };
+}, (r) => r && r.q.is_published === false && r.q.opens_at === null && r.q.closes_at === null && r.keys.length === 1 && r.keys[0].correct_index === 1);
+await expect("guru lain tidak bisa menyalin kuis guru1", () => as("guru2", `select duplicate_quiz('${QZ}', '40000000-0000-0000-0000-000000000002')`), err);
+await expect("perubahan setelan kuis tercatat di log", () => as("admin", `select new_data from audit_logs where table_name = 'quizzes' and action = 'UPDATE' and record_id = '${QZ}'`), (r) => r && r.rows.some((x) => x.new_data.nilai_tampil === false));
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

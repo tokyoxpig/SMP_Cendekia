@@ -3,6 +3,7 @@
 // Jalankan setelah `npm run seed`:  npm run seed:demo
 // Aman dijalankan ulang: data yang sudah ada dilewati.
 import { connect } from "./lib/tabel.mjs";
+import { insertQuestions } from "./lib/kuis.mjs";
 
 const db = connect();
 await db.connect();
@@ -219,20 +220,19 @@ for (const [ci, course] of courses.entries()) {
     description: "Kerjakan dengan jujur. Waktu berjalan sejak kamu menekan tombol mulai.",
     duration_minutes: 15,
     is_published: true,
+    opens_at: new Date().toISOString(),
     closes_at: at(10),
     created_by: teacher,
   });
   const hasQ = await must(db.from("quiz_questions").select("id").eq("quiz_id", q.id).limit(1), "cek soal");
   if (!hasQ.length) {
-    await must(
-      db.from("quiz_questions").insert(
-        questions.map(([prompt, options, correct], i) =>
-          options
-            ? { quiz_id: q.id, position: i + 1, type: "pg", prompt, options, correct_index: correct, points: 2 }
-            : { quiz_id: q.id, position: i + 1, type: "esai", prompt, points: 4 },
-        ),
+    await insertQuestions(
+      db,
+      questions.map(([prompt, options, correct], i) =>
+        options
+          ? { quiz_id: q.id, position: i + 1, type: "pg", prompt, options, correct_index: correct, points: 2 }
+          : { quiz_id: q.id, position: i + 1, type: "esai", prompt, points: 4 },
       ),
-      "isi soal",
     );
     added += questions.length;
   }
@@ -323,26 +323,24 @@ for (const course of courses) {
         created_by: teacher,
       });
       added += q.created ? 1 : 0;
-      let questions = await must(db.from("quiz_questions").select("id, position, correct_index").eq("quiz_id", q.id).order("position"), "cek soal");
+      let { rows: questions } = await db.query(
+        `select qq.id, qq.position, k.correct_index from public.quiz_questions qq
+         left join public.quiz_answer_keys k on k.question_id = qq.id where qq.quiz_id = $1 order by qq.position`,
+        [q.id],
+      );
       if (!questions.length) {
-        questions = await must(
-          db
-            .from("quiz_questions")
-            .insert(
-              Array.from({ length: 10 }, (_, i) => ({
-                quiz_id: q.id,
-                position: i + 1,
-                type: "pg",
-                prompt: `Soal ${i + 1} kuis minggu ke-${w}`,
-                options: optionsFor(i + 1),
-                correct_index: i % 4,
-                points: 1,
-              })),
-            )
-            .select("id, position, correct_index"),
-          "isi soal kuis",
+        questions = await insertQuestions(
+          db,
+          Array.from({ length: 10 }, (_, i) => ({
+            quiz_id: q.id,
+            position: i + 1,
+            type: "pg",
+            prompt: `Soal ${i + 1} kuis minggu ke-${w}`,
+            options: optionsFor(i + 1),
+            correct_index: i % 4,
+            points: 1,
+          })),
         );
-        questions.sort((a, b) => a.position - b.position);
         added += questions.length;
       }
       const done = new Set((await must(db.from("quiz_attempts").select("student_id").eq("quiz_id", q.id), "cek pengerjaan")).map((r) => r.student_id));

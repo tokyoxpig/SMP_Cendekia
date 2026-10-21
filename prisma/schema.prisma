@@ -290,17 +290,17 @@ model quiz_attempts {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model quiz_questions {
-  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  quiz_id       String         @db.Uuid
-  position      Int            @default(0)
-  type          question_type
-  prompt        String
-  options       Json?
-  correct_index Int?
-  points        Decimal        @default(1) @db.Decimal(5, 2)
-  created_at    DateTime       @default(now()) @db.Timestamptz(6)
-  quiz_answers  quiz_answers[]
-  quizzes       quizzes        @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quiz_id          String            @db.Uuid
+  position         Int               @default(0)
+  type             question_type
+  prompt           String
+  options          Json?
+  points           Decimal           @default(1) @db.Decimal(5, 2)
+  created_at       DateTime          @default(now()) @db.Timestamptz(6)
+  quiz_answer_keys quiz_answer_keys?
+  quiz_answers     quiz_answers[]
+  quizzes          quizzes           @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([quiz_id, position], map: "quiz_questions_quiz_idx")
 }
@@ -320,8 +320,9 @@ model quizzes {
   created_at           DateTime             @default(now()) @db.Timestamptz(6)
   updated_at           DateTime             @default(now()) @db.Timestamptz(6)
   section_id           String?              @db.Uuid
-  shuffle_questions    Boolean              @default(false)
-  shuffle_options      Boolean              @default(false)
+  shuffle_questions    Boolean              @default(true)
+  shuffle_options      Boolean              @default(true)
+  nilai_tampil         Boolean              @default(true)
   quiz_attempts        quiz_attempts[]
   quiz_questions       quiz_questions[]
   profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -505,6 +506,14 @@ model task_exemptions {
   tasks                                         tasks     @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([task_id, student_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model quiz_answer_keys {
+  question_id    String         @id @db.Uuid
+  correct_index  Int            @db.SmallInt
+  quiz_questions quiz_questions @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 enum attendance_status {

@@ -416,9 +416,14 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
   const opensAt = fromWibInputValue(text(formData, "opens_at"));
   const closesAt = fromWibInputValue(text(formData, "closes_at"));
   if (!title) return fail("Judul kuis wajib diisi.");
-  if (!Number.isInteger(duration) || duration < 1 || duration > 240) return fail("Durasi 1 sampai 240 menit.");
-  if (opensAt && closesAt && closesAt <= opensAt) return fail("Waktu tutup harus setelah waktu buka.");
+  // US-08: durasi, jadwal buka, dan jadwal tutup wajib
+  if (!Number.isInteger(duration) || duration < 1 || duration > 240) return fail("Durasi 1 sampai 240 menit.", { duration_minutes: "1 sampai 240 menit." });
+  if (!opensAt || !closesAt) {
+    return fail("Isi jadwal buka dan jadwal tutup kuis.", { ...(opensAt ? {} : { opens_at: "Wajib diisi." }), ...(closesAt ? {} : { closes_at: "Wajib diisi." }) });
+  }
+  if (closesAt <= opensAt) return fail("Waktu tutup harus setelah waktu buka.", { closes_at: "Harus setelah waktu buka." });
 
+  // Urutan soal dan pilihan selalu diacak per siswa (R-19), jadi tidak ada setelannya
   const values = {
     title,
     description: text(formData, "description") || null,
@@ -426,8 +431,7 @@ export async function saveQuiz(taId: string, quizId: string | null, _prev: Actio
     opens_at: opensAt,
     closes_at: closesAt,
     section_id: sectionOf(formData),
-    shuffle_questions: formData.get("shuffle_questions") === "1",
-    shuffle_options: formData.get("shuffle_options") === "1",
+    nilai_tampil: formData.get("nilai_tampil") !== "0",
   };
   if (quizId) {
     try {
@@ -479,11 +483,14 @@ export async function addQuestion(quizId: string, _prev: ActionState, formData: 
   }
 
   try {
+    // Soal dan kuncinya satu transaksi; database memeriksa di akhir transaksi bahwa soal PG punya kunci
     await db(async (tx) => {
       const [last] = await tx.quiz_questions.findMany({ where: { quiz_id: quizId }, select: { position: true }, orderBy: { position: "desc" }, take: 1 });
-      await tx.quiz_questions.createMany({
-        data: [{ quiz_id: quizId, type, prompt, options: options ?? Prisma.DbNull, correct_index: correct, points, position: (last?.position ?? 0) + 1 }],
+      const row = await tx.quiz_questions.create({
+        data: { quiz_id: quizId, type, prompt, options: options ?? Prisma.DbNull, points, position: (last?.position ?? 0) + 1 },
+        select: { id: true },
       });
+      if (correct !== null) await tx.quiz_answer_keys.createMany({ data: [{ question_id: row.id, correct_index: correct }] });
     });
   } catch (error) {
     return dbError(error, "Soal belum tersimpan.");
@@ -528,6 +535,43 @@ export async function deleteQuiz(taId: string, quizId: string, _prev: ActionStat
     return dbError(error, "Kuis belum bisa dihapus.");
   }
   redirect(`/guru/kelas/${taId}/minggu`);
+}
+
+// Salin Kuis (US-08): jadi draf tanpa jadwal di ruang mapel yang dipilih
+export async function duplicateQuiz(taId: string, quizId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const target = text(formData, "to_ta") || taId;
+  let newId: string;
+  try {
+    const [row] = await db((tx) => tx.$queryRaw<{ id: string }[]>`select public.duplicate_quiz(${quizId}::uuid, ${target}::uuid) as id`);
+    newId = row.id;
+  } catch (error) {
+    return dbError(error, "Kuis belum bisa disalin.");
+  }
+  redirect(`/guru/kelas/${target}/kuis/${newId}?salinan=1`);
+}
+
+// Tampilkan atau sembunyikan nilai kuis dari siswa (US-09)
+export async function setQuizScoresVisible(taId: string, quizId: string, visible: boolean, _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  try {
+    await db((tx) => tx.quizzes.updateMany({ where: { id: quizId, ta_id: taId }, data: { nilai_tampil: visible } }));
+  } catch (error) {
+    return dbError(error, "Setelan nilai belum tersimpan.");
+  }
+  refresh();
+  return ok(visible ? "Nilai kuis kini terlihat siswa." : "Nilai kuis disembunyikan dari siswa.");
+}
+
+// Reset Percobaan (US-19): hanya guru pengampu; jawaban siswa ikut terhapus dan tercatat di log
+export async function resetQuizAttempt(taId: string, quizId: string, attemptId: string, _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  try {
+    await db((tx) => tx.$executeRaw`select public.reset_quiz_attempt(${attemptId}::uuid)`);
+  } catch (error) {
+    return dbError(error, "Percobaan belum bisa direset.");
+  }
+  redirect(`/guru/kelas/${taId}/kuis/${quizId}/hasil?reset=1`);
 }
 
 export async function gradeEssay(attemptId: string, questionId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {

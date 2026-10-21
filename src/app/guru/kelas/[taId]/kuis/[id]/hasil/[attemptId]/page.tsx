@@ -9,7 +9,8 @@ import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input } from "@/components/ui/field";
 import { gradeEssay } from "@/app/guru/actions";
 import { formatScore } from "@/lib/format";
-import type { QuizAttempt, QuizQuestion } from "@/lib/types";
+import { getQuizQuestions } from "@/lib/data/quiz";
+import type { QuizAttempt } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Jawaban siswa" };
 
@@ -23,19 +24,16 @@ export default async function AttemptPage({ params }: PageProps<"/guru/kelas/[ta
   const [data] = await db((tx) => tx.quiz_attempts.findMany({ where: { id: attemptId, quiz_id: id } }));
   if (!data) notFound();
   const attempt = data as unknown as QuizAttempt;
-  const [[qs, ans], names] = await Promise.all([
+  const [questions, ans, names] = await Promise.all([
+    getQuizQuestions(id),
     db((tx) =>
-      Promise.all([
-        tx.quiz_questions.findMany({ where: { quiz_id: id }, orderBy: [{ position: "asc" }, { created_at: "asc" }] }),
-        tx.quiz_answers.findMany({
-          where: { attempt_id: attemptId },
-          select: { question_id: true, choice_index: true, essay_text: true, is_correct: true, score: true, graded_at: true },
-        }),
-      ]),
+      tx.quiz_answers.findMany({
+        where: { attempt_id: attemptId },
+        select: { question_id: true, choice_index: true, essay_text: true, is_correct: true, score: true, graded_at: true },
+      }),
     ),
     namesById([attempt.student_id]),
   ]);
-  const questions = qs as unknown as QuizQuestion[];
   const answers = new Map((ans as Answer[]).map((a) => [a.question_id, a]));
 
   return (

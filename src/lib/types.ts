@@ -104,8 +104,7 @@ export type Quiz = {
   closes_at: string | null;
   is_published: boolean;
   section_id: string | null;
-  shuffle_questions: boolean;
-  shuffle_options: boolean;
+  nilai_tampil: boolean; // nilai kuis terlihat siswa (bawaan tampil)
   created_at: string;
 };
 
@@ -129,7 +128,7 @@ export type QuizQuestion = {
   type: "pg" | "esai";
   prompt: string;
   options: string[] | null;
-  correct_index: number | null;
+  correct_index: number | null; // dari tabel quiz_answer_keys, hanya untuk guru pengampu
   points: number;
 };
 

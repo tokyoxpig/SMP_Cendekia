@@ -8,6 +8,7 @@ import { getHafalan } from "@/lib/data/tahfiz";
 import { wibDayEnd, wibDayStart } from "@/lib/format";
 import type { AttendanceStatus } from "@/lib/types";
 import type { HafalanEntry } from "@/lib/tahfiz";
+import { finalizeExpiredAttempts } from "@/lib/data/quiz";
 
 // Ringkasan laporan siswa untuk orang tua (US-23, R-25, TR-11).
 // Semua data dibaca dengan sesi pengguna, jadi wali kelas hanya mendapat
@@ -60,6 +61,7 @@ export type ReportData = {
 export const SCHOOL_NAME = "SMP Islam Cendekia Darussalam Aceh";
 
 export async function getReportData(classId: string, studentIds: string[] | "semua", period: Period, sections: Section[]): Promise<ReportData | null> {
+  await finalizeExpiredAttempts();
   const [kelas, semester, roster, subjects] = await Promise.all([
     getActiveClass(classId),
     getActiveSemester(),

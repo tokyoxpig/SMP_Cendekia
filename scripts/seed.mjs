@@ -3,6 +3,7 @@
 // Aman dijalankan ulang: data yang sudah ada dilewati.
 import bcrypt from "bcryptjs";
 import { connect } from "./lib/tabel.mjs";
+import { insertQuestions } from "./lib/kuis.mjs";
 
 const PASSWORD = process.env.SEED_PASSWORD ?? "cendekia2026";
 const db = connect();
@@ -225,19 +226,19 @@ const quizId = await upsertOne("quizzes", { ta_id: arabA, title: "Mufradat pekan
   description: "Kosakata tentang sekolah dan kegiatan sehari-hari.",
   duration_minutes: 20,
   is_published: true,
+  // Kuis terbit wajib punya jadwal buka dan tutup (US-08)
+  opens_at: new Date().toISOString(),
+  closes_at: new Date(Date.now() + 7 * 86400_000).toISOString(),
   created_by: guru.rahmi,
 });
 const hasQuestions = await must(db.from("quiz_questions").select("id").eq("quiz_id", quizId).limit(1), "cek soal");
 if (!hasQuestions.length) {
-  await must(
-    db.from("quiz_questions").insert([
-      { quiz_id: quizId, position: 1, type: "pg", prompt: "Apa arti kata مَدْرَسَةٌ ?", options: ["Rumah", "Sekolah", "Masjid", "Pasar"], correct_index: 1, points: 2 },
-      { quiz_id: quizId, position: 2, type: "pg", prompt: "Bahasa Arab dari \"buku\" adalah ...", options: ["قَلَمٌ", "كِتَابٌ", "بَابٌ", "كُرْسِيٌّ"], correct_index: 1, points: 2 },
-      { quiz_id: quizId, position: 3, type: "pg", prompt: "Apa arti kata مُعَلِّمٌ ?", options: ["Murid", "Guru", "Kepala sekolah", "Penjaga"], correct_index: 1, points: 2 },
-      { quiz_id: quizId, position: 4, type: "esai", prompt: "Tuliskan 3 kosakata benda di kelas beserta artinya.", points: 4 },
-    ]),
-    "isi soal",
-  );
+  await insertQuestions(db, [
+    { quiz_id: quizId, position: 1, type: "pg", prompt: "Apa arti kata مَدْرَسَةٌ ?", options: ["Rumah", "Sekolah", "Masjid", "Pasar"], correct_index: 1, points: 2 },
+    { quiz_id: quizId, position: 2, type: "pg", prompt: "Bahasa Arab dari \"buku\" adalah ...", options: ["قَلَمٌ", "كِتَابٌ", "بَابٌ", "كُرْسِيٌّ"], correct_index: 1, points: 2 },
+    { quiz_id: quizId, position: 3, type: "pg", prompt: "Apa arti kata مُعَلِّمٌ ?", options: ["Murid", "Guru", "Kepala sekolah", "Penjaga"], correct_index: 1, points: 2 },
+    { quiz_id: quizId, position: 4, type: "esai", prompt: "Tuliskan 3 kosakata benda di kelas beserta artinya.", points: 4 },
+  ]);
 }
 
 // Pertemuan + presensi IPA VIII-A
