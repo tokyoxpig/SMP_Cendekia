@@ -4,6 +4,7 @@ import { CaretDown, ChartBar } from "@phosphor-icons/react/dist/ssr";
 import { getStudentGrades } from "@/lib/data/student";
 import { EmptyState, Sheet } from "@/components/ui/misc";
 import { formatScore } from "@/lib/format";
+import { isLate } from "@/lib/types";
 
 // Rekap nilai satu siswa: per mapel tampil rata-rata; dibuka -> rata-rata tugas
 // dan rata-rata kuis; masing-masing dibuka lagi -> daftar tugas/kuis dan nilainya.
@@ -102,7 +103,7 @@ export async function GradesView({ studentId, linkItems = false }: { studentId: 
                   title: t.title,
                   // Tugas lewat tenggat yang tidak dikumpulkan dihitung 0 di rekap
                   score: t.status === "terlewat" ? 0 : t.submission?.score ?? null,
-                  note: t.status === "terlewat" ? "tidak dikumpulkan" : t.submission?.is_late ? "terlambat" : undefined,
+                  note: t.status === "terlewat" ? "tidak dikumpulkan" : t.submission && isLate(t.submission, t) ? "terlambat" : undefined,
                   href: linkItems ? `/siswa/tugas/${t.id}` : undefined,
                 }))}
               />

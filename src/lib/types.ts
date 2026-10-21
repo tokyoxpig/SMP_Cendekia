@@ -47,9 +47,13 @@ export type Task = {
   ta_id: string;
   title: string;
   instructions: string | null;
+  opens_at: string;
   due_at: string;
-  allow_late: boolean;
+  allow_late: boolean; // true = terima terlambat, false = tutup setelah tenggat
   submission_types: SubmissionType[]; // format pengumpulan yang diterima
+  max_files: number; // 1-10 berkas per pengumpulan
+  max_file_mb: number; // 1-10 MB per berkas
+  nilai_tampil: boolean; // nilai dan komentar terlihat siswa (R-18)
   file_path: string | null;
   file_name: string | null;
   link_url: string | null;
@@ -58,21 +62,37 @@ export type Task = {
   created_at: string;
 };
 
+export type SubmissionFile = { path: string; name: string; size: number };
+
+// Pengumpulan tugas. Bagi siswa dibaca dari view v_pengumpulan_siswa: nilai,
+// komentar, dan graded_at kosong selama guru belum menampilkan nilai.
 export type Submission = {
   id: string;
   task_id: string;
   student_id: string;
-  file_path: string | null;
-  file_name: string | null;
-  file_size: number | null;
+  files: SubmissionFile[];
   link_url: string | null;
+  text_answer: string | null;
   note: string | null;
-  submitted_at: string;
-  is_late: boolean;
+  first_submitted_at: string; // dipakai menghitung Terlambat
+  submitted_at: string; // terakhir diubah siswa
+  returned_at: string | null; // dikembalikan guru untuk revisi
+  dinilai: boolean; // sudah dinilai (walau nilainya tersembunyi)
   score: number | null;
   feedback: string | null;
   graded_at: string | null;
 };
+
+// Terlambat dihitung saat dibaca dari waktu pertama dikumpulkan, jadi ikut
+// menyesuaikan bila guru memundurkan tenggat (US-07)
+export function isLate(sub: Pick<Submission, "first_submitted_at">, task: Pick<Task, "due_at">) {
+  return new Date(sub.first_submitted_at).getTime() > new Date(task.due_at).getTime();
+}
+
+// Dikembalikan untuk revisi dan siswa belum mengirim ulang
+export function awaitingRevision(sub: Pick<Submission, "returned_at" | "submitted_at">) {
+  return Boolean(sub.returned_at && new Date(sub.returned_at).getTime() > new Date(sub.submitted_at).getTime());
+}
 
 export type Quiz = {
   id: string;

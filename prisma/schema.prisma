@@ -208,40 +208,42 @@ model meetings {
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model profiles {
-  id                                             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  role                                           user_role
-  username                                       String                 @unique
-  full_name                                      String
-  nomor_induk                                    String?
-  gender                                         String?                @db.Char(1)
-  phone                                          String?
-  is_active                                      Boolean                @default(true)
-  deleted_at                                     DateTime?              @db.Timestamptz(6)
-  created_at                                     DateTime               @default(now()) @db.Timestamptz(6)
-  updated_at                                     DateTime               @default(now()) @db.Timestamptz(6)
-  is_super_admin                                 Boolean                @default(false)
-  activity_log                                   activity_log[]
-  attendance_attendance_recorded_byToprofiles    attendance[]           @relation("attendance_recorded_byToprofiles")
-  attendance_attendance_student_idToprofiles     attendance[]           @relation("attendance_student_idToprofiles")
-  catatan_wali_catatan_wali_student_idToprofiles catatan_wali[]         @relation("catatan_wali_student_idToprofiles")
-  catatan_wali_catatan_wali_updated_byToprofiles catatan_wali[]         @relation("catatan_wali_updated_byToprofiles")
-  class_students                                 class_students[]
-  classes                                        classes[]
-  course_sections                                course_sections[]
-  course_visits                                  course_visits[]
-  hafalan_hafalan_student_idToprofiles           hafalan[]              @relation("hafalan_student_idToprofiles")
-  hafalan_hafalan_ustadz_idToprofiles            hafalan[]              @relation("hafalan_ustadz_idToprofiles")
-  materials                                      materials[]
-  meetings                                       meetings[]
-  quiz_answers                                   quiz_answers[]
-  quiz_attempts                                  quiz_attempts[]
-  quizzes                                        quizzes[]
-  student_guardians                              student_guardians?
-  submissions_submissions_graded_byToprofiles    submissions[]          @relation("submissions_graded_byToprofiles")
-  submissions_submissions_student_idToprofiles   submissions[]          @relation("submissions_student_idToprofiles")
-  tahfiz_assignments                             tahfiz_assignments[]
-  tasks                                          tasks[]
-  teaching_assignments                           teaching_assignments[]
+  id                                                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role                                                 user_role
+  username                                             String                 @unique
+  full_name                                            String
+  nomor_induk                                          String?                @unique(map: "profiles_nisn_key", where: raw("((role = 'siswa'::user_role) AND (nomor_induk IS NOT NULL))"))
+  gender                                               String?                @db.Char(1)
+  phone                                                String?
+  is_active                                            Boolean                @default(true)
+  deleted_at                                           DateTime?              @db.Timestamptz(6)
+  created_at                                           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at                                           DateTime               @default(now()) @db.Timestamptz(6)
+  is_super_admin                                       Boolean                @default(false)
+  activity_log                                         activity_log[]
+  attendance_attendance_recorded_byToprofiles          attendance[]           @relation("attendance_recorded_byToprofiles")
+  attendance_attendance_student_idToprofiles           attendance[]           @relation("attendance_student_idToprofiles")
+  catatan_wali_catatan_wali_student_idToprofiles       catatan_wali[]         @relation("catatan_wali_student_idToprofiles")
+  catatan_wali_catatan_wali_updated_byToprofiles       catatan_wali[]         @relation("catatan_wali_updated_byToprofiles")
+  class_students                                       class_students[]
+  classes                                              classes[]
+  course_sections                                      course_sections[]
+  course_visits                                        course_visits[]
+  hafalan_hafalan_student_idToprofiles                 hafalan[]              @relation("hafalan_student_idToprofiles")
+  hafalan_hafalan_ustadz_idToprofiles                  hafalan[]              @relation("hafalan_ustadz_idToprofiles")
+  materials                                            materials[]
+  meetings                                             meetings[]
+  quiz_answers                                         quiz_answers[]
+  quiz_attempts                                        quiz_attempts[]
+  quizzes                                              quizzes[]
+  student_guardians                                    student_guardians?
+  submissions_submissions_graded_byToprofiles          submissions[]          @relation("submissions_graded_byToprofiles")
+  submissions_submissions_student_idToprofiles         submissions[]          @relation("submissions_student_idToprofiles")
+  tahfiz_assignments                                   tahfiz_assignments[]
+  task_exemptions_task_exemptions_created_byToprofiles task_exemptions[]      @relation("task_exemptions_created_byToprofiles")
+  task_exemptions_task_exemptions_student_idToprofiles task_exemptions[]      @relation("task_exemptions_student_idToprofiles")
+  tasks                                                tasks[]
+  teaching_assignments                                 teaching_assignments[]
 
   @@index([role], where: raw("(deleted_at IS NULL)"))
 }
@@ -373,24 +375,28 @@ model subjects {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model submissions {
-  id                                        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  task_id                                   String    @db.Uuid
-  student_id                                String    @db.Uuid
+  id                                        String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id                                   String             @db.Uuid
+  student_id                                String             @db.Uuid
   file_path                                 String?
   file_name                                 String?
   file_size                                 Int?
   link_url                                  String?
   note                                      String?
-  submitted_at                              DateTime  @default(now()) @db.Timestamptz(6)
-  is_late                                   Boolean   @default(false)
-  score                                     Decimal?  @db.Decimal(5, 2)
+  submitted_at                              DateTime           @default(now()) @db.Timestamptz(6)
+  is_late                                   Boolean            @default(false)
+  score                                     Decimal?           @db.Decimal(5, 2)
   feedback                                  String?
-  graded_at                                 DateTime? @db.Timestamptz(6)
-  graded_by                                 String?   @db.Uuid
-  updated_at                                DateTime  @default(now()) @db.Timestamptz(6)
-  profiles_submissions_graded_byToprofiles  profiles? @relation("submissions_graded_byToprofiles", fields: [graded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  profiles_submissions_student_idToprofiles profiles  @relation("submissions_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  tasks                                     tasks     @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  graded_at                                 DateTime?          @db.Timestamptz(6)
+  graded_by                                 String?            @db.Uuid
+  updated_at                                DateTime           @default(now()) @db.Timestamptz(6)
+  text_answer                               String?
+  first_submitted_at                        DateTime           @default(now()) @db.Timestamptz(6)
+  returned_at                               DateTime?          @db.Timestamptz(6)
+  submission_files                          submission_files[]
+  profiles_submissions_graded_byToprofiles  profiles?          @relation("submissions_graded_byToprofiles", fields: [graded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profiles_submissions_student_idToprofiles profiles           @relation("submissions_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tasks                                     tasks              @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([task_id, student_id])
   @@index([student_id], map: "submissions_student_idx")
@@ -435,7 +441,12 @@ model tasks {
   updated_at           DateTime             @default(now()) @db.Timestamptz(6)
   section_id           String?              @db.Uuid
   submission_types     String[]             @default(["pdf", "word", "ppt", "gambar", "tautan"])
+  opens_at             DateTime             @db.Timestamptz(6)
+  max_files            Int                  @default(3) @db.SmallInt
+  max_file_mb          Int                  @default(5) @db.SmallInt
+  nilai_tampil         Boolean              @default(false)
   submissions          submissions[]
+  task_exemptions      task_exemptions[]
   profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   course_sections      course_sections?     @relation(fields: [section_id], references: [id], onUpdate: NoAction)
   teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -466,6 +477,34 @@ model teaching_assignments {
 
   @@unique([class_id, subject_id], map: "teaching_assignments_unique", where: raw("(deleted_at IS NULL)"))
   @@index([teacher_id], map: "teaching_assignments_teacher_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model submission_files {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  submission_id String      @db.Uuid
+  file_path     String
+  file_name     String
+  file_size     Int
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  submissions   submissions @relation(fields: [submission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([submission_id, file_path])
+  @@index([submission_id], map: "submission_files_submission_idx")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model task_exemptions {
+  task_id                                       String    @db.Uuid
+  student_id                                    String    @db.Uuid
+  created_by                                    String?   @default(dbgenerated("current_uid()")) @db.Uuid
+  created_at                                    DateTime  @default(now()) @db.Timestamptz(6)
+  profiles_task_exemptions_created_byToprofiles profiles? @relation("task_exemptions_created_byToprofiles", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profiles_task_exemptions_student_idToprofiles profiles  @relation("task_exemptions_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tasks                                         tasks     @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([task_id, student_id])
 }
 
 enum attendance_status {

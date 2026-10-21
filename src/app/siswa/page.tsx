@@ -58,7 +58,7 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
   ]);
   const now = new Date();
 
-  const todo = tasks.filter((t) => t.status === "belum" || (t.status === "terlewat" && t.allow_late));
+  const todo = tasks.filter((t) => t.status === "revisi" || t.status === "belum" || (t.status === "terlewat" && t.allow_late));
   const openQuizzes = quizzes.filter((q) => q.status === "tersedia" || q.status === "berlangsung");
   const timeline = buildTimeline(todo, openQuizzes);
   const recent = grades.recent.slice(0, 3);
@@ -75,7 +75,7 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
   };
   // Yang sudah dikumpulkan / dikerjakan tidak ditandai lagi
   for (const t of tasks)
-    if (!t.submission) addEvent({ key: `t-${t.id}`, kind: "tugas", title: t.title, time: formatTime(t.due_at), course: t.course.subject.nama, href: `/siswa/tugas/${t.id}` }, t.due_at);
+    if (!t.submission && !t.exempt) addEvent({ key: `t-${t.id}`, kind: "tugas", title: t.title, time: formatTime(t.due_at), course: t.course.subject.nama, href: `/siswa/tugas/${t.id}` }, t.due_at);
   for (const q of quizzes)
     if (q.closes_at && !q.submittedAt) addEvent({ key: `k-${q.id}`, kind: "kuis", title: q.title, time: formatTime(q.closes_at), course: q.course.subject.nama, href: `/siswa/kuis/${q.id}` }, q.closes_at);
   const href = (next: Record<string, string | null>) => {

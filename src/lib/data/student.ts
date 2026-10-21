@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/lib/auth/dal";
 import { getActiveSemester, getCourses, getRecapForStudent, getStudentClass } from "@/lib/data/queries";
-import type { AttendanceStatus, Course, Quiz, Submission, Task } from "@/lib/types";
+import { awaitingRevision, type AttendanceStatus, type Course, type Quiz, type Submission, type Task } from "@/lib/types";
 
 // Data halaman Siswa. RLS memastikan siswa hanya mendapat datanya sendiri.
 
@@ -12,37 +12,49 @@ export const getStudentCourses = cache(async (studentId: string): Promise<Course
   return (await getCourses()).filter((c) => c.class.id === kelas.id);
 });
 
-export type TaskStatus = "belum" | "terlewat" | "dikumpulkan" | "dinilai";
-export type TaskItem = Task & { course: Course; submission: Submission | null; status: TaskStatus };
+// Status tugas bagi siswa. "dinilai" hanya bila nilainya sudah ditampilkan guru;
+// yang sudah dinilai tetapi masih tersembunyi tetap "dikumpulkan" (dan terkunci).
+export type TaskStatus = "belum-dibuka" | "belum" | "terlewat" | "dikumpulkan" | "revisi" | "dinilai" | "dibebaskan";
+export type TaskItem = Task & { course: Course; submission: Submission | null; status: TaskStatus; exempt: boolean };
 
 export const getStudentTasks = cache(async (studentId: string): Promise<TaskItem[]> => {
   const courses = await getStudentCourses(studentId);
   if (!courses.length) return [];
-  const { list, subs } = await db(async (tx) => {
+  const { list, subs, exempt } = await db(async (tx) => {
     const list = await tx.tasks.findMany({
       where: { ta_id: { in: courses.map((c) => c.id) }, is_published: true },
       orderBy: { due_at: "asc" },
     });
-    const subs = list.length
-      ? await tx.submissions.findMany({ where: { student_id: studentId, task_id: { in: list.map((t) => t.id) } } })
-      : [];
-    return { list, subs };
+    const ids = list.map((t) => t.id);
+    // Siswa membaca pengumpulannya lewat view: nilai tersembunyi sudah dikosongkan database
+    const subs = ids.length ? await tx.$queryRaw<Submission[]>`select * from public.v_pengumpulan_siswa where task_id = any(${ids}::uuid[])` : [];
+    const exempt = ids.length ? await tx.task_exemptions.findMany({ where: { student_id: studentId, task_id: { in: ids } }, select: { task_id: true } }) : [];
+    return { list, subs, exempt };
   });
-  const subByTask = new Map((subs as Submission[]).map((s) => [s.task_id, s]));
+  const subByTask = new Map(subs.map((s) => [s.task_id, s]));
+  const exemptIds = new Set(exempt.map((e) => e.task_id));
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const now = Date.now();
-  return (list as Task[]).map((t) => {
+  return (list as unknown as Task[]).map((t) => {
     const submission = subByTask.get(t.id) ?? null;
-    const status: TaskStatus = submission
-      ? submission.graded_at
-        ? "dinilai"
-        : "dikumpulkan"
-      : new Date(t.due_at).getTime() < now
-        ? "terlewat"
-        : "belum";
-    return { ...t, course: courseById.get(t.ta_id)!, submission, status };
+    let status: TaskStatus;
+    if (exemptIds.has(t.id)) status = "dibebaskan";
+    else if (submission) status = submission.graded_at ? "dinilai" : awaitingRevision(submission) ? "revisi" : "dikumpulkan";
+    else if (new Date(t.opens_at).getTime() > now) status = "belum-dibuka";
+    else status = new Date(t.due_at).getTime() < now ? "terlewat" : "belum";
+    return { ...t, course: courseById.get(t.ta_id)!, submission, status, exempt: exemptIds.has(t.id) };
   });
 });
+
+// Siswa masih bisa mengirim atau mengganti jawaban tugas ini (aturan yang sama
+// diperiksa ulang oleh submit_task di database)
+export function canSubmitTask(task: TaskItem, now = Date.now()) {
+  if (task.exempt || new Date(task.opens_at).getTime() > now) return false;
+  const sub = task.submission;
+  if (sub?.dinilai) return false;
+  if (sub && awaitingRevision(sub)) return true;
+  return task.allow_late || new Date(task.due_at).getTime() >= now;
+}
 
 export type QuizStatus = "tersedia" | "dijadwalkan" | "berlangsung" | "selesai" | "menunggu-nilai" | "ditutup";
 export type QuizItem = Quiz & {
@@ -109,7 +121,8 @@ export async function getStudentGrades(studentId: string) {
     course: c,
     recap: recapByTa.get(c.id) ?? null,
     // Ikut ditampilkan: yang terlewat tanpa dikumpulkan/dikerjakan, karena rekap menghitungnya 0
-    tasks: tasks.filter((t) => t.ta_id === c.id && (t.status === "dinilai" || t.status === "terlewat")),
+    // Tugas bernilai tersembunyi tidak ikut, sama seperti rekap dari database (R-18)
+    tasks: tasks.filter((t) => t.ta_id === c.id && (t.status === "dinilai" || (t.status === "terlewat" && t.nilai_tampil))),
     quizzes: quizzes.filter((q) => q.ta_id === c.id && (q.status === "selesai" || q.status === "ditutup")),
   }));
   const recent = [

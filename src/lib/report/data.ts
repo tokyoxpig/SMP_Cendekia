@@ -102,7 +102,7 @@ export async function getReportData(classId: string, studentIds: string[] | "sem
   // Tugas (tenggat dalam periode) dan kuis (tutup dalam periode)
   const items = new Map<string, ItemResult[]>();
   if (want.has("nilai") && taIds.length) {
-    const { tasks, quizzes, subs, attempts } = await db(async (tx) => {
+    const { tasks, quizzes, subs, attempts, exempt } = await db(async (tx) => {
       const [tasks, quizzes] = await Promise.all([
         tx.tasks.findMany({
           where: { ta_id: { in: taIds }, is_published: true, due_at: { gte: new Date(from), lte: new Date(to) } },
@@ -118,16 +118,18 @@ export async function getReportData(classId: string, studentIds: string[] | "sem
       const [subs, attempts] = await Promise.all([
         tx.submissions.findMany({
           where: { task_id: { in: tasks.map((t) => t.id) }, student_id: { in: ids } },
-          select: { task_id: true, student_id: true, score: true, graded_at: true, is_late: true },
+          select: { task_id: true, student_id: true, score: true, graded_at: true, first_submitted_at: true },
         }),
         tx.quiz_attempts.findMany({
           where: { quiz_id: { in: quizzes.map((q) => q.id) }, student_id: { in: ids } },
           select: { quiz_id: true, student_id: true, total_score: true, is_final: true, submitted_at: true },
         }),
       ]);
-      return { tasks, quizzes, subs, attempts };
+      const exempt = await tx.task_exemptions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) }, student_id: { in: ids } }, select: { task_id: true, student_id: true } });
+      return { tasks, quizzes, subs, attempts, exempt };
     });
-    type Sub = { task_id: string; student_id: string; score: number | null; graded_at: string | null; is_late: boolean };
+    const exempted = new Set(exempt.map((e) => `${e.task_id}:${e.student_id}`));
+    type Sub = { task_id: string; student_id: string; score: number | null; graded_at: string | null; first_submitted_at: string };
     type Att = { quiz_id: string; student_id: string; total_score: number | null; is_final: boolean; submitted_at: string | null };
     for (const s of students) {
       const list: ItemResult[] = [];
@@ -135,7 +137,8 @@ export async function getReportData(classId: string, studentIds: string[] | "sem
         const sub = ((subs ?? []) as Sub[]).find((x) => x.task_id === t.id && x.student_id === s.id);
         const base = { mapel: mapelOf.get(t.ta_id) ?? "-", jenis: "Tugas" as const, judul: t.title, waktu: t.due_at };
         // R-17: tidak mengumpulkan setelah tenggat = 0; menunggu penilaian belum dihitung
-        if (sub?.graded_at) list.push({ ...base, nilai: sub.score === null ? null : Number(sub.score), status: sub.is_late ? "Terlambat" : "" });
+        if (exempted.has(`${t.id}:${s.id}`)) list.push({ ...base, nilai: null, status: "Dibebaskan" });
+        else if (sub?.graded_at) list.push({ ...base, nilai: sub.score === null ? null : Number(sub.score), status: sub.first_submitted_at > t.due_at ? "Terlambat" : "" });
         else if (sub) list.push({ ...base, nilai: null, status: "Menunggu penilaian" });
         else if (new Date(t.due_at).getTime() < now) list.push({ ...base, nilai: 0, status: "Tidak mengumpulkan" });
         else list.push({ ...base, nilai: null, status: "Belum tenggat" });

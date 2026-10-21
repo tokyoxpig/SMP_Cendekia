@@ -3,6 +3,7 @@ import { Stabilo } from "@/components/ui/misc";
 import { StatusChip } from "@/components/ui/status-chip";
 import { describeDue, formatDateTime, formatScore, isUrgent } from "@/lib/format";
 import type { QuizItem, TaskItem } from "@/lib/data/student";
+import { isLate } from "@/lib/types";
 
 // Chip status + keterangan singkat tugas/kuis siswa.
 // Dipakai di daftar (TaskRow/QuizRow) dan di outline mapel per minggu.
@@ -12,9 +13,16 @@ export function taskChip(task: TaskItem) {
     case "dinilai":
       return <StatusChip tone="sukses">Nilai {formatScore(task.submission?.score)}</StatusChip>;
     case "dikumpulkan":
-      return task.submission?.is_late ? <StatusChip tone="merah">Terlambat</StatusChip> : <StatusChip>Menunggu nilai</StatusChip>;
+      if (task.submission?.dinilai) return <StatusChip>Sudah dinilai</StatusChip>;
+      return task.submission && isLate(task.submission, task) ? <StatusChip tone="merah">Terlambat</StatusChip> : <StatusChip>Menunggu nilai</StatusChip>;
+    case "revisi":
+      return <StatusChip tone="stabilo">Perlu revisi</StatusChip>;
     case "terlewat":
       return <StatusChip tone="merah">{task.allow_late ? "Belum dikumpulkan" : "Terlewat"}</StatusChip>;
+    case "belum-dibuka":
+      return <StatusChip>Belum dibuka</StatusChip>;
+    case "dibebaskan":
+      return <StatusChip>Dibebaskan</StatusChip>;
     default:
       return null;
   }
@@ -23,11 +31,9 @@ export function taskChip(task: TaskItem) {
 export function TaskDetail({ task, now }: { task: TaskItem; now: Date }) {
   const due = describeDue(task.due_at, now);
   const urgent = task.status === "belum" && isUrgent(task.due_at, now);
-  return task.status === "belum" || task.status === "terlewat" ? (
-    <>Tenggat {urgent ? <Stabilo>{due}</Stabilo> : due}</>
-  ) : (
-    <>Dikumpulkan {formatDateTime(task.submission!.submitted_at)}</>
-  );
+  if (task.status === "belum-dibuka") return <>Dibuka {formatDateTime(task.opens_at)}</>;
+  if (!task.submission) return <>Tenggat {urgent ? <Stabilo>{due}</Stabilo> : due}</>;
+  return <>Terakhir diubah {formatDateTime(task.submission.submitted_at)}</>;
 }
 
 export function quizSummary(quiz: QuizItem) {

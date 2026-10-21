@@ -59,6 +59,10 @@ export function GradebookTable({ taId, course, columns, rows }: { taId: string }
                         <span className="text-merah" title="Dikumpulkan terlambat">
                           {formatScore(cell.value)}*
                         </span>
+                      ) : cell.state === "dibebaskan" ? (
+                        <span className="text-sm text-tinta-2" title="Dibebaskan, tidak dihitung">
+                          bebas
+                        </span>
                       ) : cell.state === "belum-dinilai" ? (
                         <span className="rounded bg-stabilo-muda px-1.5 text-sm" title="Belum dinilai">
                           ?

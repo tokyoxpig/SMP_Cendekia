@@ -24,7 +24,7 @@ export default async function EditTaskPage({ params }: PageProps<"/guru/kelas/[t
       <BackLink href={`/guru/kelas/${taId}/tugas/${id}`}>Kembali ke tugas</BackLink>
       <EditorHeading icon={<ClipboardText weight="duotone" />} title="Ubah tugas" />
       <Sheet className="p-5 sm:p-6">
-        <TaskForm taId={taId} task={task} defaultDue="" sections={sections} />
+        <TaskForm taId={taId} task={task} defaultOpen="" defaultDue="" sections={sections} />
       </Sheet>
       <div>
         <ActionForm

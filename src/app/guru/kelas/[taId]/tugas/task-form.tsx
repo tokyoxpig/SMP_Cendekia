@@ -11,10 +11,11 @@ import { FormatPicker } from "./format-picker";
 export function TaskForm({
   taId,
   task,
+  defaultOpen,
   defaultDue,
   sections,
   defaultSection,
-}: { taId: string; task?: Task; defaultDue: string; sections: { id: string; title: string }[]; defaultSection?: string | null }) {
+}: { taId: string; task?: Task; defaultOpen: string; defaultDue: string; sections: { id: string; title: string }[]; defaultSection?: string | null }) {
   return (
     <UploadForm
       action={saveTask.bind(null, taId, task?.id ?? null)}
@@ -46,16 +47,33 @@ export function TaskForm({
         }
         aside={
           <>
-            <Field label="Batas waktu (WIB)" htmlFor="due_at">
+            <Field label="Dibuka (WIB)" htmlFor="opens_at" hint="Siswa bisa mengumpulkan mulai waktu ini.">
+              <Input id="opens_at" name="opens_at" type="datetime-local" required defaultValue={task ? toWibInputValue(task.opens_at) : defaultOpen} />
+            </Field>
+            <Field label="Tenggat (WIB)" htmlFor="due_at">
               <Input id="due_at" name="due_at" type="datetime-local" required defaultValue={task ? toWibInputValue(task.due_at) : defaultDue} />
             </Field>
-            <Field label="Setelah batas waktu" htmlFor="allow_late" hint="Pengumpulan terlambat diberi label Terlambat.">
+            <Field label="Setelah tenggat" htmlFor="allow_late">
               <Select id="allow_late" name="allow_late" defaultValue={task?.allow_late === false ? "0" : "1"}>
-                <option value="1">Tetap diterima, diberi label</option>
-                <option value="0">Ditolak</option>
+                <option value="1">Terima terlambat, diberi label Terlambat</option>
+                <option value="0">Tutup setelah tenggat</option>
               </Select>
             </Field>
             <FormatPicker value={task?.submission_types} />
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Maks. berkas" htmlFor="max_files" hint="1 sampai 10">
+                <Input id="max_files" name="max_files" type="number" inputMode="numeric" min={1} max={10} required defaultValue={task?.max_files ?? 3} />
+              </Field>
+              <Field label="MB per berkas" htmlFor="max_file_mb" hint="1 sampai 10">
+                <Input id="max_file_mb" name="max_file_mb" type="number" inputMode="numeric" min={1} max={10} required defaultValue={task?.max_file_mb ?? 5} />
+              </Field>
+            </div>
+            <Field label="Nilai dan komentar" htmlFor="nilai_tampil" hint="Bisa diubah kapan saja, misalnya setelah semua jawaban dinilai.">
+              <Select id="nilai_tampil" name="nilai_tampil" defaultValue={task?.nilai_tampil ? "1" : "0"}>
+                <option value="0">Sembunyikan dari siswa</option>
+                <option value="1">Tampilkan ke siswa</option>
+              </Select>
+            </Field>
             <SectionField sections={sections} defaultValue={task?.section_id ?? defaultSection} />
             <Field label="Tampilkan ke siswa" htmlFor="is_published">
               <Select id="is_published" name="is_published" defaultValue={task?.is_published === false ? "0" : "1"}>

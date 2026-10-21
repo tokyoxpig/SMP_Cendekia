@@ -1,15 +1,16 @@
-import { Check, FileDoc, FileImage, FilePdf, FilePpt, LinkSimple } from "@phosphor-icons/react/dist/ssr";
+import { Check, FileDoc, FileImage, FilePdf, FilePpt, LinkSimple, TextAa } from "@phosphor-icons/react/dist/ssr";
 import { ALL_SUBMISSION_TYPES, SUBMISSION_TYPES, type SubmissionType } from "@/lib/submission-types";
 
 // Pilihan format pengumpulan berupa ubin berkas yang bisa dicentang (boleh lebih dari satu)
-const ICON = { pdf: FilePdf, word: FileDoc, ppt: FilePpt, gambar: FileImage, tautan: LinkSimple } as const;
+const ICON = { pdf: FilePdf, word: FileDoc, ppt: FilePpt, gambar: FileImage, tautan: LinkSimple, teks: TextAa } as const;
 
 export function FormatPicker({ value }: { value?: SubmissionType[] }) {
-  const selected = value?.length ? value : ALL_SUBMISSION_TYPES;
+  // Tugas baru: semua jenis berkas dan tautan; teks dicentang sendiri bila perlu
+  const selected = value?.length ? value : ALL_SUBMISSION_TYPES.filter((t) => t !== "teks");
   return (
     <fieldset className="grid gap-2">
-      <legend className="mb-1 text-sm font-medium text-tinta">Format pengumpulan</legend>
-      <p className="-mt-0.5 mb-1 text-[0.8125rem] text-tinta-2">Siswa hanya bisa mengirim format yang dicentang.</p>
+      <legend className="mb-1 text-sm font-medium text-tinta">Jenis pengumpulan</legend>
+      <p className="-mt-0.5 mb-1 text-[0.8125rem] text-tinta-2">Berkas, tautan, dan/atau teks. Siswa hanya bisa mengirim yang dicentang.</p>
       <div className="grid grid-cols-2 gap-2">
         {SUBMISSION_TYPES.map((t) => {
           const Icon = ICON[t.key];

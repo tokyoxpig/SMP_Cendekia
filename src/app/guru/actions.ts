@@ -255,9 +255,16 @@ export async function copyCourseContent(toTa: string, fromTa: string, _prev: Act
 export async function saveTask(taId: string, taskId: string | null, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await requireRole("guru");
   const title = text(formData, "title");
+  const opensAt = fromWibInputValue(text(formData, "opens_at"));
   const dueAt = fromWibInputValue(text(formData, "due_at"));
   if (!title) return fail("Judul tugas wajib diisi.");
-  if (!dueAt) return fail("Tentukan batas waktu pengumpulan.");
+  if (!opensAt || !dueAt) return fail("Isi tanggal buka dan tenggat pengumpulan.", { ...(opensAt ? {} : { opens_at: "Wajib diisi." }), ...(dueAt ? {} : { due_at: "Wajib diisi." }) });
+  if (opensAt > dueAt) return fail("Tanggal buka harus sebelum tenggat.", { opens_at: "Harus sebelum tenggat." });
+  // Batas berkas per tugas (R-14): 1-10 berkas, 1-10 MB per berkas
+  const maxFiles = Number(text(formData, "max_files") || 3);
+  const maxFileMb = Number(text(formData, "max_file_mb") || 5);
+  if (!Number.isInteger(maxFiles) || maxFiles < 1 || maxFiles > 10) return fail("Jumlah berkas 1 sampai 10.", { max_files: "1 sampai 10." });
+  if (!Number.isInteger(maxFileMb) || maxFileMb < 1 || maxFileMb > 10) return fail("Ukuran berkas 1 sampai 10 MB.", { max_file_mb: "1 sampai 10 MB." });
 
   let existing: Attachment | null = null;
   if (taskId) {
@@ -269,13 +276,17 @@ export async function saveTask(taId: string, taskId: string | null, _prev: Actio
   const { file_path, file_name, link_url } = attachment.value;
 
   const submissionTypes = formData.getAll("submission_types").filter(isSubmissionType);
-  if (submissionTypes.length === 0) return fail("Pilih minimal satu format pengumpulan.");
+  if (submissionTypes.length === 0) return fail("Pilih minimal satu jenis pengumpulan: berkas, tautan, atau teks.");
 
   const values = {
     title,
     instructions: text(formData, "instructions") || null,
+    opens_at: opensAt,
     due_at: dueAt,
     allow_late: formData.get("allow_late") === "1",
+    max_files: maxFiles,
+    max_file_mb: maxFileMb,
+    nilai_tampil: formData.get("nilai_tampil") === "1",
     submission_types: [...new Set(submissionTypes)],
     is_published: formData.get("is_published") !== "0",
     section_id: sectionOf(formData),
@@ -319,6 +330,17 @@ export async function deleteTask(taId: string, taskId: string, _prev: ActionStat
   redirect(`/guru/kelas/${taId}/minggu`);
 }
 
+// Setelah menilai, mengembalikan, atau membebaskan, kartu siswa bisa hilang dari
+// daftar yang sedang disaring sehingga pesan di formulirnya ikut hilang. Pesan
+// dibawa lewat alamat halaman penilaian yang sedang dibuka (hanya jalur /guru/kelas/).
+function backToGrading(formData: FormData, info: string): never | void {
+  const back = text(formData, "kembali");
+  if (!/^\/guru\/kelas\/[0-9a-f-]{36}\/tugas\/[0-9a-f-]{36}(\?[\w=&-]*)?$/i.test(back)) return;
+  const url = new URL(back, "http://x");
+  url.searchParams.set("info", info);
+  redirect(`${url.pathname}${url.search}`);
+}
+
 export async function gradeSubmission(submissionId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireRole("guru");
   const raw = text(formData, "score").replace(",", ".");
@@ -329,8 +351,59 @@ export async function gradeSubmission(submissionId: string, _prev: ActionState, 
   } catch (error) {
     return dbError(error, "Nilai belum tersimpan.");
   }
+  backToGrading(formData, score === null ? "nilai-kosong" : "dinilai");
   refresh();
   return ok(score === null ? "Nilai dikosongkan." : "Nilai tersimpan. Jawaban siswa kini terkunci.");
+}
+
+// Kembalikan untuk revisi (US-06): nilai dikosongkan, komentar tetap sebagai
+// petunjuk revisi, dan siswa bisa mengirim ulang walau tenggat sudah lewat.
+export async function returnSubmission(submissionId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const feedback = text(formData, "feedback");
+  try {
+    const { count } = await db((tx) =>
+      tx.submissions.updateMany({
+        where: { id: submissionId },
+        data: { returned_at: new Date(), score: null, ...(feedback ? { feedback } : {}) },
+      }),
+    );
+    if (!count) return fail("Pengumpulan tidak ditemukan.");
+  } catch (error) {
+    return dbError(error, "Jawaban belum bisa dikembalikan.");
+  }
+  backToGrading(formData, "dikembalikan");
+  refresh();
+  return ok("Jawaban dikembalikan untuk revisi. Siswa bisa mengirim ulang.");
+}
+
+// Bebaskan siswa dari tugas (US-06), mis. sakit lama: tidak dihitung di rekapnya
+export async function setTaskExemption(taskId: string, studentId: string, exempt: boolean, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  try {
+    await db((tx) =>
+      exempt
+        ? tx.task_exemptions.createMany({ data: [{ task_id: taskId, student_id: studentId }], skipDuplicates: true })
+        : tx.task_exemptions.deleteMany({ where: { task_id: taskId, student_id: studentId } }),
+    );
+  } catch (error) {
+    return dbError(error, "Pembebasan belum tersimpan.");
+  }
+  backToGrading(formData, exempt ? "dibebaskan" : "bebas-batal");
+  refresh();
+  return ok(exempt ? "Siswa dibebaskan dari tugas ini." : "Pembebasan dibatalkan. Tugas kembali dihitung.");
+}
+
+// Tampilkan atau sembunyikan nilai dan komentar tugas dari siswa (R-18)
+export async function setTaskScoresVisible(taId: string, taskId: string, visible: boolean, _prev: ActionState): Promise<ActionState> {
+  await requireRole("guru");
+  try {
+    await db((tx) => tx.tasks.updateMany({ where: { id: taskId, ta_id: taId }, data: { nilai_tampil: visible } }));
+  } catch (error) {
+    return dbError(error, "Setelan nilai belum tersimpan.");
+  }
+  refresh();
+  return ok(visible ? "Nilai dan komentar kini terlihat siswa." : "Nilai dan komentar disembunyikan dari siswa.");
 }
 
 // -------------------------------------------------------------

@@ -262,8 +262,8 @@ export async function restoreUser(userId: string, _prev: ActionState): Promise<A
     if (pgErrorOf(error)?.message?.includes("profiles_nisn_key")) return fail("NISN akun ini sudah dipakai siswa lain. Ubah NISN siswa itu dulu.");
     return dbError(error, "Akun belum bisa dipulihkan.");
   }
-  refresh();
-  return ok("Akun dipulihkan dan bisa dipakai masuk lagi.");
+  // Baris hilang dari daftar Terhapus, jadi pesannya dibawa lewat alamat
+  redirect("/admin/pengguna?status=terhapus&info=pulih");
 }
 
 // Hapus permanen: database menolak bila akun sudah punya data akademik
@@ -276,8 +276,7 @@ export async function hardDeleteUser(userId: string, _prev: ActionState): Promis
   } catch (error) {
     return dbError(error, "Akun belum bisa dihapus permanen.");
   }
-  refresh();
-  return ok("Akun dihapus permanen.");
+  redirect("/admin/pengguna?status=terhapus&info=permanen");
 }
 
 // Reset kata sandi guru/siswa oleh Admin (R-05): sandi acak, tampil sekali, tercatat di log.

@@ -9,7 +9,7 @@ export type GradebookColumn = { id: string; kind: "tugas" | "kuis"; title: strin
 export async function getGradebook(taId: string) {
   const course = await getCourse(taId);
   const [roster, recap] = await Promise.all([getClassRoster(course.class.id), getRecapForCourse(taId)]);
-  const { tasks, quizzes, subs, attempts } = await db(async (tx) => {
+  const { tasks, quizzes, subs, attempts, exempt } = await db(async (tx) => {
     const [tasks, quizzes] = await Promise.all([
       tx.tasks.findMany({ where: { ta_id: taId, is_published: true }, select: { id: true, title: true, due_at: true }, orderBy: { due_at: "asc" } }),
       tx.quizzes.findMany({
@@ -18,31 +18,35 @@ export async function getGradebook(taId: string) {
         orderBy: { created_at: "asc" },
       }),
     ]);
-    const [subs, attempts] = await Promise.all([
+    const [subs, attempts, exempt] = await Promise.all([
       tx.submissions.findMany({
             where: { task_id: { in: tasks.map((t) => t.id) } },
-            select: { task_id: true, student_id: true, score: true, graded_at: true, is_late: true },
+            select: { task_id: true, student_id: true, score: true, graded_at: true, first_submitted_at: true },
           }),
       tx.quiz_attempts.findMany({
             where: { quiz_id: { in: quizzes.map((q) => q.id) } },
             select: { quiz_id: true, student_id: true, total_score: true, is_final: true, submitted_at: true },
           }),
+      tx.task_exemptions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) } }, select: { task_id: true, student_id: true } }),
     ]);
-    return { tasks, quizzes, subs, attempts };
+    return { tasks, quizzes, subs, attempts, exempt };
   });
+  const exempted = new Set(exempt.map((e) => `${e.task_id}:${e.student_id}`));
 
   const columns: GradebookColumn[] = [
     ...(tasks ?? []).map((t) => ({ id: t.id, kind: "tugas" as const, title: t.title, when: t.due_at })),
     ...(quizzes ?? []).map((q) => ({ id: q.id, kind: "kuis" as const, title: q.title, when: q.closes_at })),
   ];
 
-  type Cell = { value: number | null; state: "nilai" | "belum-dinilai" | "kosong" | "terlambat" };
+  type Cell = { value: number | null; state: "nilai" | "belum-dinilai" | "kosong" | "terlambat" | "dibebaskan" };
   const cell = (studentId: string, col: GradebookColumn): Cell => {
     if (col.kind === "tugas") {
+      if (exempted.has(`${col.id}:${studentId}`)) return { value: null, state: "dibebaskan" };
       const s = (subs ?? []).find((x) => x.task_id === col.id && x.student_id === studentId);
       if (!s) return { value: null, state: "kosong" };
       if (!s.graded_at) return { value: null, state: "belum-dinilai" };
-      return { value: s.score, state: s.is_late ? "terlambat" : "nilai" };
+      // Terlambat dihitung saat dibaca agar ikut tenggat terbaru (US-07)
+      return { value: s.score, state: col.when && s.first_submitted_at > col.when ? "terlambat" : "nilai" };
     }
     const a = (attempts ?? []).find((x) => x.quiz_id === col.id && x.student_id === studentId);
     if (!a || !a.submitted_at) return { value: null, state: "kosong" };
@@ -80,7 +84,7 @@ export async function getClassAnalytics(taId: string) {
   const semester = await getActiveSemester();
   const [subs, att] = await db((tx) =>
     Promise.all([
-      tx.submissions.findMany({ where: { task_id: { in: taskIds } }, select: { task_id: true, student_id: true, is_late: true } }),
+      tx.submissions.findMany({ where: { task_id: { in: taskIds } }, select: { task_id: true, student_id: true, first_submitted_at: true } }),
       tx.attendance.findMany({ where: { meetings: { ta_id: taId } }, select: { student_id: true, status: true } }),
     ]),
   );
@@ -101,7 +105,7 @@ export async function getClassAnalytics(taId: string) {
       return null;
     });
     const mine = att.filter((a) => a.student_id === row.student.id);
-    const onTime = dueTasks.filter((t) => subs.some((s) => s.task_id === t.id && s.student_id === row.student.id && !s.is_late)).length;
+    const onTime = dueTasks.filter((t) => subs.some((s) => s.task_id === t.id && s.student_id === row.student.id && s.first_submitted_at <= t.when!)).length;
     return {
       id: row.student.id,
       name: row.student.full_name,

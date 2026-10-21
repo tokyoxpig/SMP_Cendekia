@@ -2,58 +2,52 @@
 
 import { redirect } from "next/navigation";
 import { logActivity } from "@/lib/data/activity";
-import { ALL_SUBMISSION_TYPES, describeTypes, fileKind, type SubmissionType } from "@/lib/submission-types";
 import { db, requireRole } from "@/lib/auth/dal";
 import { removeFiles } from "@/lib/storage";
 import { pgErrorOf } from "@/lib/db/errors";
 import { dbError, fail, type ActionState } from "@/lib/action-state";
-import { readAttachment, type Attachment } from "@/lib/attachment";
+import { verifyUpload } from "@/lib/storage/token";
+import { isHttpUrl } from "@/lib/files";
+import type { SubmissionFile } from "@/lib/types";
 
-// Kumpulkan atau ganti jawaban tugas (R-02, R-04, R-11, R-13).
-// Aturan tenggat & penguncian setelah dinilai dijaga juga oleh trigger database.
+// Kumpulkan atau ganti jawaban tugas (US-07, R-14 sampai R-16).
+// Semua aturan (tanggal buka, tenggat, batas berkas, jenis jawaban, terkunci
+// setelah dinilai, dibebaskan) diperiksa submit_task() di database.
 export async function submitTask(taskId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await requireRole("siswa");
-  const [[existing], [task]] = await db((tx) =>
-    Promise.all([
-      tx.submissions.findMany({
-        where: { task_id: taskId, student_id: viewer.id },
-        select: { id: true, file_path: true, file_name: true, file_size: true, link_url: true, graded_at: true },
-      }),
-      tx.tasks.findMany({ where: { id: taskId }, select: { submission_types: true } }),
-    ]),
-  );
-  if (existing?.graded_at) return fail("Tugas ini sudah dinilai, jawaban tidak bisa diganti lagi.");
+  const prefix = `${taskId}/${viewer.id}/`;
 
-  const attachment = await readAttachment(formData, "tugas", `${taskId}/${viewer.id}`, viewer.id, existing as Attachment | null);
-  if ("error" in attachment) return fail(attachment.error);
-  if (!attachment.value.file_path && !attachment.value.link_url) {
-    return fail("Lampirkan berkas atau kirim tautan terlebih dahulu.");
+  // Berkas baru: hanya token dari /api/unggah untuk tugas dan siswa ini
+  const uploaded: SubmissionFile[] = [];
+  for (const token of formData.getAll("berkas_token")) {
+    const upload = typeof token === "string" ? await verifyUpload(token) : null;
+    if (!upload || upload.userId !== viewer.id || upload.bucket !== "tugas" || !upload.key.startsWith(prefix)) {
+      return fail("Berkas tidak valid. Unggah ulang berkasnya.");
+    }
+    uploaded.push({ path: upload.key, name: upload.name, size: upload.size });
   }
-  // Format yang diterima diatur guru per tugas (database juga memeriksanya)
-  const types = (task?.submission_types ?? ALL_SUBMISSION_TYPES) as SubmissionType[];
-  const kind = attachment.value.file_path ? fileKind(attachment.value.file_name ?? attachment.value.file_path) : null;
-  if (attachment.value.file_path && (!kind || !types.includes(kind))) {
-    return fail(`Format berkas ini tidak diterima. Tugas ini menerima ${describeTypes(types)}.`);
-  }
-  if (attachment.value.link_url && !types.includes("tautan")) {
-    return fail(`Tugas ini tidak menerima tautan. Kirim ${describeTypes(types)}.`);
-  }
+  // Berkas lama yang dipertahankan diambil dari kiriman sebelumnya, bukan dari browser
+  const keep = new Set(formData.getAll("keep").map(String));
+  const [previous] = await db((tx) => tx.$queryRaw<{ files: SubmissionFile[] }[]>`select files from public.v_pengumpulan_siswa where task_id = ${taskId}::uuid`);
+  const files = [...(previous?.files ?? []).filter((f) => keep.has(f.path)), ...uploaded];
+
+  const link = String(formData.get("link_url") ?? "").trim() || null;
+  if (link && !isHttpUrl(link)) return fail("Tautan harus diawali https://");
+  const textAnswer = String(formData.get("text_answer") ?? "").trim().slice(0, 20000) || null;
   const note = String(formData.get("note") ?? "").trim().slice(0, 500) || null;
 
+  let removed: string[] = [];
   try {
-    await db((tx) =>
-      existing
-        ? tx.submissions.updateMany({ where: { id: existing.id }, data: { ...attachment.value, note } })
-        : tx.submissions.createMany({ data: [{ ...attachment.value, note, task_id: taskId, student_id: viewer.id }] }),
+    const [row] = await db((tx) =>
+      tx.$queryRaw<{ r: { removed: string[] } }[]>`select public.submit_task(${taskId}::uuid, ${JSON.stringify(files)}::jsonb, ${link}, ${textAnswer}, ${note}) as r`,
     );
+    removed = row.r.removed;
   } catch (error) {
     // Berkas yang terlanjur diunggah dibersihkan agar tidak menumpuk
-    if (attachment.value.file_path && attachment.value.file_path !== existing?.file_path) {
-      await removeFiles("tugas", [attachment.value.file_path]);
-    }
+    if (uploaded.length) await removeFiles("tugas", uploaded.map((f) => f.path));
     return dbError(error, "Tugas belum terkirim. Coba lagi.");
   }
-  if (attachment.removedPath) await removeFiles("tugas", [attachment.removedPath]);
+  if (removed.length) await removeFiles("tugas", removed);
   await logActivity("kirim_tugas", taskId);
   redirect(`/siswa/tugas/${taskId}?terkirim=1`);
 }

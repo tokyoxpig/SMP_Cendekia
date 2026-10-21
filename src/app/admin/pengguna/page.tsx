@@ -38,6 +38,13 @@ const EMPTY: Record<Status, { title: string; text: string }> = {
   terhapus: { title: "Daftar Terhapus kosong", text: "Akun yang dihapus sementara muncul di sini dan bisa dipulihkan." },
 };
 
+// Pesan setelah aksi yang membuat barisnya hilang dari daftar
+const INFO: Record<string, string> = {
+  dihapus: "Pengguna dipindah ke daftar Terhapus. Riwayat datanya tetap tersimpan dan bisa dipulihkan.",
+  pulih: "Akun dipulihkan dan bisa dipakai masuk lagi.",
+  permanen: "Akun dihapus permanen.",
+};
+
 // Saringan dari peringatan data di beranda Admin
 const PERLU: Record<string, string> = {
   kelas: "Siswa yang belum masuk kelas di semester aktif",
@@ -130,8 +137,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
         }
       />
 
-      {params.dihapus ? (
-        <FormMessage className="mb-4" state={{ success: "Pengguna dipindah ke daftar Terhapus. Riwayat datanya tetap tersimpan dan bisa dipulihkan." }} />
+      {params.dihapus || (typeof params.info === "string" && params.info in INFO) ? (
+        <FormMessage className="mb-4" state={{ success: params.dihapus ? INFO.dihapus : INFO[params.info as string] }} />
       ) : null}
 
       {perlu ? (

@@ -40,13 +40,14 @@ insert into public.profiles (id, role, username, full_name, is_active) values
 insert into public.semesters (id, tahun_ajaran, periode, is_active) values ('10000000-0000-0000-0000-000000000001','2026/2027','Ganjil', true);
 insert into public.subjects (id, kode, nama, color) values ('20000000-0000-0000-0000-000000000001','IPA','Ilmu Pengetahuan Alam','daun'),('20000000-0000-0000-0000-000000000002','MTK','Matematika','laut');
 insert into public.classes (id, semester_id, nama, tingkat) values ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000001','VIII-A',8),('30000000-0000-0000-0000-000000000002','10000000-0000-0000-0000-000000000001','VIII-B',8);
-insert into public.class_students values ('30000000-0000-0000-0000-000000000001','${ids.sA}', now()),('30000000-0000-0000-0000-000000000002','${ids.sB}', now()),('30000000-0000-0000-0000-000000000001','${ids.nonaktif}', now());
+insert into public.class_students values ('30000000-0000-0000-0000-000000000001','${ids.sA}', now() - interval '30 days'),('30000000-0000-0000-0000-000000000002','${ids.sB}', now() - interval '30 days'),('30000000-0000-0000-0000-000000000001','${ids.nonaktif}', now() - interval '30 days');
 insert into public.teaching_assignments (id, class_id, subject_id, teacher_id) values
  ('40000000-0000-0000-0000-000000000001','30000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','${ids.guru1}'),
  ('40000000-0000-0000-0000-000000000002','30000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000002','${ids.guru2}');
 insert into public.tasks (id, ta_id, title, due_at, allow_late) values
  ('50000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Laporan fotosintesis', now() + interval '1 day', true),
  ('50000000-0000-0000-0000-000000000002','40000000-0000-0000-0000-000000000001','Tugas lewat', now() - interval '1 day', false);
+update public.tasks set nilai_tampil = true;
 insert into public.quizzes (id, ta_id, title, duration_minutes, is_published) values ('60000000-0000-0000-0000-000000000001','40000000-0000-0000-0000-000000000001','Kuis sel', 20, true);
 insert into public.quiz_questions (id, quiz_id, position, type, prompt, options, correct_index, points) values
  ('70000000-0000-0000-0000-000000000001','60000000-0000-0000-0000-000000000001',1,'pg','Organel fotosintesis?','["Mitokondria","Kloroplas","Ribosom"]',1,2),
@@ -91,11 +92,14 @@ const noRowsAffected = (r, e) => !e && r.affectedRows === 0;
 await expect("siswa A melihat tugas kelasnya", () => as("sA", "select id from tasks"), rows(2));
 await expect("siswa B tidak melihat tugas kelas A", () => as("sB", "select id from tasks"), rows(0));
 await expect("siswa A tidak bisa membaca soal/kunci kuis langsung", () => as("sA", "select * from quiz_questions"), rows(0));
-await expect("siswa A kumpulkan tugas (score disisipkan diabaikan)", () => as("sA", `insert into submissions (task_id, student_id, link_url, score) values ('50000000-0000-0000-0000-000000000001', '${ids.sA}', 'https://drive.google.com/x', 100) returning score, is_late`), (r) => r && r.rows[0].score === null && r.rows[0].is_late === false);
-await expect("siswa A ditolak kumpulkan tugas lewat tenggat (allow_late=false)", () => as("sA", `insert into submissions (task_id, student_id, link_url) values ('50000000-0000-0000-0000-000000000002', '${ids.sA}', 'https://x.id')`), err);
-await expect("siswa A tanpa berkas & tautan ditolak (R-11)", () => as("sA", `update submissions set link_url = null where student_id = '${ids.sA}'`), err);
-await expect("siswa B tidak bisa mengumpulkan atas nama A", () => as("sB", `insert into submissions (task_id, student_id, link_url) values ('50000000-0000-0000-0000-000000000001', '${ids.sA}', 'https://x.id')`), err);
-await expect("siswa B tidak melihat pengumpulan A", () => as("sB", "select * from submissions"), rows(0));
+await expect("siswa tidak bisa menulis tabel submissions langsung", () => as("sA", `insert into submissions (task_id, student_id, link_url, score) values ('50000000-0000-0000-0000-000000000001', '${ids.sA}', 'https://drive.google.com/x', 100)`), err);
+await expect("siswa A kumpulkan tugas lewat submit_task", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000001', '[]', 'https://drive.google.com/x', null, null) as r"), (r) => r && r.rows[0].r.late === false);
+await expect("siswa A membaca kirimannya lewat view, nilai kosong", () => as("sA", "select score, link_url from v_pengumpulan_siswa"), (r) => r && r.rows.length === 1 && r.rows[0].score === null && r.rows[0].link_url === "https://drive.google.com/x");
+await expect("siswa A tidak membaca tabel submissions langsung", () => as("sA", "select * from submissions"), rows(0));
+await expect("siswa A ditolak kumpulkan tugas lewat tenggat (allow_late=false)", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000002', '[]', 'https://x.id', null, null)"), err);
+await expect("siswa A tanpa berkas, tautan, dan teks ditolak (R-11)", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000001', '[]', null, '  ', null)"), err);
+await expect("siswa A teks ke tugas tanpa jenis teks ditolak", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000001', '[]', null, 'jawaban', null)"), err);
+await expect("siswa B tidak melihat pengumpulan A di view", () => as("sB", "select * from v_pengumpulan_siswa"), rows(0));
 await expect("siswa nonaktif tidak melihat apa pun", () => as("nonaktif", "select id from tasks"), rows(0));
 
 // --- Kuis ------------------------------------------------------------
@@ -116,7 +120,8 @@ await expect("guru1 nilai esai -> final 100", async () => { await as("guru1", "s
 await expect("log jawaban kuis hanya nilai esai dari guru (tanpa teks jawaban, TR-06)", () => as("admin", "select actor_id, new_data from audit_logs where table_name = 'quiz_answers'"), (r) => r && r.rows.length === 1 && r.rows[0].actor_id === ids.guru1 && Object.keys(r.rows[0].new_data).sort().join() === "attempt_id,question_id,score" && Number(r.rows[0].new_data.score) === 2);
 await expect("guru1 PG tanpa kunci ditolak (US-6)", () => as("guru1", `insert into quiz_questions (quiz_id, type, prompt, options) values ('60000000-0000-0000-0000-000000000001','pg','Soal?','["a","b"]')`), err);
 await expect("guru1 menilai tugas, file/tautan siswa tidak bisa diubah guru", () => as("guru1", `update submissions set score = 88, feedback = 'Bagus', link_url = 'https://hack.id' where student_id = '${ids.sA}' returning score, link_url, graded_at`), (r) => r && Number(r.rows[0].score) === 88 && r.rows[0].link_url === "https://drive.google.com/x" && r.rows[0].graded_at);
-await expect("siswa A tidak bisa mengganti jawaban setelah dinilai (R-04)", () => as("sA", `update submissions set link_url = 'https://baru.id' where student_id = '${ids.sA}'`), (r, e) => !!e || r.affectedRows === 0);
+await expect("siswa A tidak bisa mengganti jawaban setelah dinilai (R-04)", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000001', '[]', 'https://baru.id', null, null)"), err);
+await expect("nilai tugas lama tetap tampil di view siswa", () => as("sA", "select score from v_pengumpulan_siswa where task_id = '50000000-0000-0000-0000-000000000001'"), (r) => r && Number(r.rows[0].score) === 88);
 await expect("guru2 tidak melihat siswa kelas guru1", () => as("guru2", `select * from profiles where id = '${ids.sA}'`), rows(0));
 await expect("guru1 melihat siswa kelasnya", () => as("guru1", `select * from profiles where id = '${ids.sA}'`), rows(1));
 await expect("guru1 buat pertemuan + presensi", async () => {
@@ -247,12 +252,42 @@ await expect("guru2 tidak melihat kunjungan guru1", () => as("guru2", "select * 
 
 // --- Format pengumpulan ------------------------------------------------------
 await db.exec(`insert into public.tasks (id, ta_id, title, due_at, allow_late, submission_types) values
- ('50000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000001','Tugas PDF saja', now() + interval '1 day', true, '{pdf}');`);
+ ('50000000-0000-0000-0000-000000000009','40000000-0000-0000-0000-000000000001','Tugas PDF saja', now() + interval '1 day', true, '{pdf}');
+ update public.tasks set max_files = 3, max_file_mb = 5, nilai_tampil = false where id = '50000000-0000-0000-0000-000000000009';`);
 await expect("format tidak dikenal ditolak", () => as("guru1", "update tasks set submission_types = '{exe}' where id = '50000000-0000-0000-0000-000000000009'"), err);
 await expect("format kosong ditolak", () => as("guru1", "update tasks set submission_types = '{}' where id = '50000000-0000-0000-0000-000000000009'"), err);
-await expect("siswa A kirim JPG ke tugas PDF-saja ditolak", () => as("sA", `insert into submissions (task_id, student_id, file_path, file_name) values ('50000000-0000-0000-0000-000000000009','${ids.sA}','50000000-0000-0000-0000-000000000009/${ids.sA}/x.jpg','foto.jpg')`), err);
-await expect("siswa A kirim tautan ke tugas PDF-saja ditolak", () => as("sA", `insert into submissions (task_id, student_id, link_url) values ('50000000-0000-0000-0000-000000000009','${ids.sA}','https://drive.google.com/x')`), err);
-await expect("siswa A kirim PDF ke tugas PDF-saja diterima", () => as("sA", `insert into submissions (task_id, student_id, file_path, file_name) values ('50000000-0000-0000-0000-000000000009','${ids.sA}','50000000-0000-0000-0000-000000000009/${ids.sA}/x.pdf','Laporan.PDF') returning id`), rows(1));
+const file = (name, size = 1000, owner = ids.sA) => JSON.stringify([{ path: `50000000-0000-0000-0000-000000000009/${owner}/${name}`, name, size }]);
+await expect("siswa A kirim JPG ke tugas PDF-saja ditolak", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null)", [file("foto.jpg")]), err);
+await expect("siswa A kirim tautan ke tugas PDF-saja ditolak", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', '[]', 'https://drive.google.com/x', null, null)"), err);
+await expect("berkas di folder siswa lain ditolak", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null)", [file("x.pdf", 1000, ids.sB)]), err);
+await expect("berkas melebihi batas MB tugas ditolak", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null)", [file("x.pdf", 6 * 1048576)]), err);
+await expect("lebih dari batas jumlah berkas ditolak", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null)", [JSON.stringify([1, 2, 3, 4].map((i) => ({ path: `50000000-0000-0000-0000-000000000009/${ids.sA}/${i}.pdf`, name: `${i}.pdf`, size: 10 })))]), err);
+await expect("siswa A kirim 2 PDF ke tugas PDF-saja diterima", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, 'catatan') as r", [JSON.stringify([1, 2].map((i) => ({ path: `50000000-0000-0000-0000-000000000009/${ids.sA}/${i}.pdf`, name: `Laporan${i}.PDF`, size: 1000 })))]), (r) => r && r.rows[0].r.removed.length === 0);
+await expect("mengganti berkas mengembalikan berkas lama yang dibuang", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null) as r", [file("1.pdf")]), (r) => r && JSON.stringify(r.rows[0].r.removed) === JSON.stringify([`50000000-0000-0000-0000-000000000009/${ids.sA}/2.pdf`]));
+await expect("view siswa memuat daftar berkas", () => as("sA", "select files from v_pengumpulan_siswa where task_id = '50000000-0000-0000-0000-000000000009'"), (r) => r && r.rows[0].files.length === 1);
+await expect("guru menilai tugas baru (nilai tersembunyi)", () => as("guru1", `update submissions set score = 77, feedback = 'Cukup' where task_id = '50000000-0000-0000-0000-000000000009' returning graded_at`), (r) => r && r.rows[0].graded_at);
+await expect("nilai dan komentar tersembunyi kosong di view siswa", () => as("sA", "select score, feedback, graded_at, dinilai from v_pengumpulan_siswa where task_id = '50000000-0000-0000-0000-000000000009'"), (r) => r && r.rows[0].score === null && r.rows[0].feedback === null && r.rows[0].graded_at === null && r.rows[0].dinilai === true);
+await expect("tugas tersembunyi tidak ada di rekap siswa, ada di rekap guru", async () => {
+  const s = await as("sA", "select tugas_total from v_rekap_nilai where ta_id = '40000000-0000-0000-0000-000000000001'");
+  const g = await as("guru1", `select tugas_total from v_rekap_nilai where ta_id = '40000000-0000-0000-0000-000000000001' and student_id = '${ids.sA}'`);
+  return { s: Number(s.rows[0].tugas_total), g: Number(g.rows[0].tugas_total) };
+}, (r) => r && r.g === r.s + 1);
+await expect("guru mengembalikan untuk revisi: nilai kosong", () => as("guru1", "update submissions set returned_at = now(), score = null where task_id = '50000000-0000-0000-0000-000000000009' returning graded_at, returned_at"), (r) => r && r.rows[0].graded_at === null && r.rows[0].returned_at);
+await expect("siswa mengirim ulang setelah dikembalikan", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null) as r", [file("1.pdf")]), rows(1));
+await expect("siswa B membaca rekap, tidak melihat rekap siswa A", () => as("sB", `select * from v_rekap_nilai where student_id = '${ids.sA}'`), rows(0));
+await expect("guru membebaskan siswa A dari tugas", () => as("guru1", `insert into task_exemptions (task_id, student_id) values ('50000000-0000-0000-0000-000000000009', '${ids.sA}') returning created_by`), (r) => r && r.rows[0].created_by === ids.guru1);
+await expect("siswa yang dibebaskan tidak bisa mengumpulkan", () => as("sA", "select submit_task('50000000-0000-0000-0000-000000000009', $1, null, null, null)", [file("1.pdf")]), err);
+await expect("guru2 tidak bisa membebaskan siswa di tugas guru1", () => as("guru2", `insert into task_exemptions (task_id, student_id) values ('50000000-0000-0000-0000-000000000001', '${ids.sA}')`), err);
+await expect("tugas belum dibuka ditolak", async () => {
+  await db.exec(`reset role; insert into public.tasks (id, ta_id, title, opens_at, due_at) values ('50000000-0000-0000-0000-00000000000a','40000000-0000-0000-0000-000000000001','Belum dibuka', now() + interval '1 day', now() + interval '2 day');`);
+  return as("sA", "select submit_task('50000000-0000-0000-0000-00000000000a', '[]', 'https://x.id', null, null)");
+}, (r, e) => /belum dibuka/.test(e?.message ?? ""));
+await expect("tanggal buka setelah tenggat ditolak", () => as("guru1", "update tasks set opens_at = due_at + interval '1 hour' where id = '50000000-0000-0000-0000-000000000009'"), err);
+await expect("batas 11 berkas ditolak", () => as("guru1", "update tasks set max_files = 11 where id = '50000000-0000-0000-0000-000000000009'"), err);
+await expect("perubahan setelan tugas tercatat di log", async () => {
+  await as("guru1", "update tasks set max_file_mb = 4 where id = '50000000-0000-0000-0000-000000000009'");
+  return as("admin", "select old_data, new_data from audit_logs where table_name = 'tasks' and action = 'UPDATE' and actor_id = $1", [ids.guru1]);
+}, (r) => r && r.rows.some((x) => x.old_data.max_file_mb === 5 && x.new_data.max_file_mb === 4));
 
 // --- Log aktivitas ---------------------------------------------------------
 await expect("siswa A mencatat buka tugas kelasnya (judul dari database)", async () => {

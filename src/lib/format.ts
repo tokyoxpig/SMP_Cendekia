@@ -159,3 +159,14 @@ export function firstName(fullName: string) {
   if (parts.length > 1 && SAPAAN.test(parts[0])) return `${parts[0]} ${parts[1]}`;
   return parts[0] ?? fullName;
 }
+
+// Lama waktu yang mudah dibaca: "2 hari 3 jam", "5 jam 10 menit", "8 menit"
+export function formatDuration(ms: number) {
+  const minutes = Math.max(1, Math.floor(Math.abs(ms) / 60_000));
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  if (days) return hours ? `${days} hari ${hours} jam` : `${days} hari`;
+  if (hours) return mins ? `${hours} jam ${mins} menit` : `${hours} jam`;
+  return `${mins} menit`;
+}
