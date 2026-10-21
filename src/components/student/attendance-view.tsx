@@ -1,4 +1,6 @@
 import { getStudentAttendance } from "@/lib/data/student";
+import { getAttendanceRecap } from "@/lib/data/presensi";
+import { hadirPercent } from "@/lib/attendance";
 import { CaretDown } from "@phosphor-icons/react/dist/ssr";
 import { AttendanceDonut } from "@/components/student/attendance-donut";
 import { SectionTitle, Sheet } from "@/components/ui/misc";
@@ -13,21 +15,19 @@ const TONE: Record<AttendanceStatus, "sukses" | "netral" | "merah"> = {
   alpa: "merah",
 };
 
-// Rekap kehadiran satu siswa (US-8): diagram ringkasan, lalu per mapel
-// yang bisa dibuka untuk melihat tanggal tiap pertemuan.
+// Rekap kehadiran satu siswa (US-12): diagram ringkasan, lalu per mapel jumlah
+// Hadir, Sakit, Izin, Alpa dan persentase kehadiran (Hadir dibagi total pertemuan
+// sejak masuk kelas), yang bisa dibuka untuk melihat tanggal tiap pertemuan.
 export async function AttendanceView({ studentId }: { studentId: string }) {
-  const { courses, rows } = await getStudentAttendance(studentId);
+  const [{ courses, rows }, recap] = await Promise.all([getStudentAttendance(studentId), getAttendanceRecap({ studentId })]);
+  const recapOf = new Map(recap.map((r) => [r.ta_id, r]));
   const perCourse = courses
     .map((c) => {
       const meetings = rows.filter((r) => r.course.id === c.id);
-      return {
-        course: c,
-        meetings,
-        hadir: meetings.filter((r) => r.status === "hadir").length,
-        alpa: meetings.filter((r) => r.status === "alpa").length,
-      };
+      const r = recapOf.get(c.id);
+      return { course: c, meetings, recap: r, percent: r?.total ? hadirPercent(r) : null };
     })
-    .filter((x) => x.meetings.length > 0);
+    .filter((x) => x.meetings.length > 0 || x.recap?.total);
 
   if (!rows.length) return <p className="text-tinta-2">Belum ada catatan presensi.</p>;
 
@@ -48,9 +48,12 @@ export async function AttendanceView({ studentId }: { studentId: string }) {
               <details key={x.course.id} name="presensi-mata-pelajaran" className="group overflow-hidden rounded-panel border border-garis bg-lembar">
                 <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden">
                   <span className="min-w-0 flex-1 font-medium">{x.course.subject.nama}</span>
-                  <span className="angka text-sm text-tinta-2">
-                    Hadir {x.hadir}/{x.meetings.length}
-                    {x.alpa ? <span className="text-merah"> · alpa {x.alpa}</span> : null}
+                  <span className="angka grid text-right text-sm text-tinta-2 sm:flex sm:items-center sm:gap-3">
+                    <span>
+                      H {x.recap?.hadir ?? 0} · S {x.recap?.sakit ?? 0} · I {x.recap?.izin ?? 0} ·{" "}
+                      <span className={x.recap?.alpa ? "text-merah" : undefined}>A {x.recap?.alpa ?? 0}</span>
+                    </span>
+                    <span className="font-semibold text-tinta">{x.percent === null ? "-" : `${x.percent}%`}</span>
                   </span>
                   <CaretDown aria-hidden className="size-4 shrink-0 text-tinta-2 transition-transform duration-150 group-open:rotate-180" />
                 </summary>

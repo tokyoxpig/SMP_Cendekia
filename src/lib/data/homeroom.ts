@@ -1,10 +1,11 @@
 import "server-only";
+import { getAttendanceRecap } from "@/lib/data/presensi";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester, getClassRoster, namesById } from "@/lib/data/queries";
-import { emptyCount, type AttendanceCount } from "@/lib/attendance";
-import type { AttendanceStatus, Subject } from "@/lib/types";
+import type { AttendanceCount } from "@/lib/attendance";
+import type { Subject } from "@/lib/types";
 
 // Wali kelas (R-10): penanda pada kelas, bukan peran. Semua data di sini dibaca
 // dengan sesi pengguna, jadi RLS (is_wali_kelas / wali_of_ta) tetap menjaga aksesnya.
@@ -71,26 +72,14 @@ export async function getHomeroomRecap(classId: string) {
   if (!taIds.length) return { students, subjects, grades: new Map(), attendance: new Map() };
 
   type RecapRow = { ta_id: string; student_id: string; nilai_tugas: number | null; nilai_kuis: number | null };
-  const [recap, att] = await db((tx) =>
-    Promise.all([
-      tx.$queryRaw<RecapRow[]>`select ta_id::text, student_id::text, nilai_tugas, nilai_kuis from public.v_rekap_nilai where class_id = ${classId}::uuid`,
-      tx.attendance.findMany({
-        where: { meetings: { ta_id: { in: taIds } } },
-        select: { student_id: true, status: true, meetings: { select: { ta_id: true } } },
-      }),
-    ]),
-  );
+  const [recap, presence] = await Promise.all([
+    db((tx) => tx.$queryRaw<RecapRow[]>`select ta_id::text, student_id::text, nilai_tugas, nilai_kuis from public.v_rekap_nilai where class_id = ${classId}::uuid`),
+    // Rekap presensi dari database: pertemuan sebelum siswa masuk kelas tidak dihitung (R-23)
+    getAttendanceRecap({ classId }),
+  ]);
 
   const grades = new Map<string, RecapRow>();
   for (const r of recap) grades.set(`${r.student_id}:${r.ta_id}`, r);
-
-  const attendance = new Map<string, AttendanceCount>();
-  for (const a of att) {
-    const key = `${a.student_id}:${a.meetings.ta_id}`;
-    const c = attendance.get(key) ?? emptyCount();
-    c[a.status as AttendanceStatus]++;
-    c.total++;
-    attendance.set(key, c);
-  }
+  const attendance = new Map<string, AttendanceCount>(presence.map((p) => [`${p.student_id}:${p.ta_id}`, p]));
   return { students, subjects, grades, attendance };
 }

@@ -616,5 +616,23 @@ await expect("Salin Kuis: draf tanpa jadwal, soal dan kunci ikut", async () => {
 await expect("guru lain tidak bisa menyalin kuis guru1", () => as("guru2", `select duplicate_quiz('${QZ}', '40000000-0000-0000-0000-000000000002')`), err);
 await expect("perubahan setelan kuis tercatat di log", () => as("admin", `select new_data from audit_logs where table_name = 'quizzes' and action = 'UPDATE' and record_id = '${QZ}'`), (r) => r && r.rows.some((x) => x.new_data.nilai_tampil === false));
 
+// =============================================================================
+// Presensi v1.3: tanggal tidak boleh besok, rekap sejak siswa masuk kelas
+// =============================================================================
+await expect("presensi bertanggal besok ditolak", () => as("guru1", `insert into meetings (ta_id, number, meeting_date) values ('40000000-0000-0000-0000-000000000001', 90, ((now() at time zone 'Asia/Jakarta')::date + 1))`), (r, e) => /hari ini atau sebelumnya/.test(e?.message ?? ""));
+await expect("presensi bertanggal hari ini diterima", () => as("guru1", `insert into meetings (id, ta_id, number, meeting_date) values ('80000000-0000-0000-0000-0000000000a1', '40000000-0000-0000-0000-000000000001', 91, (now() at time zone 'Asia/Jakarta')::date) returning id`), rows(1));
+await expect("rekap presensi: Hadir dibagi total pertemuan", async () => {
+  await as("guru1", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-0000000000a1', '${ids.sA}', 'alpa')`);
+  return as("guru1", `select total, hadir, sakit, alpa, persen from v_rekap_presensi where ta_id = '40000000-0000-0000-0000-000000000001' and student_id = '${ids.sA}'`);
+}, (r) => r && Number(r.rows[0].total) === 2 && Number(r.rows[0].sakit) === 1 && Number(r.rows[0].alpa) === 1 && Number(r.rows[0].persen) === 0);
+await expect("siswa pindahan: pertemuan sebelum masuk kelas tidak dihitung", async () => {
+  await db.exec(`reset role; select set_config('app.user_id', '', false);
+    insert into public.meetings (id, ta_id, number, meeting_date) values ('80000000-0000-0000-0000-0000000000a2', '40000000-0000-0000-0000-000000000001', 92, (now() at time zone 'Asia/Jakarta')::date - 10);
+    update public.class_students set created_at = now() - interval '3 days' where student_id = '${ids.nonaktif}';`);
+  return as("guru1", `select total from v_rekap_presensi where ta_id = '40000000-0000-0000-0000-000000000001' and student_id = '${ids.nonaktif}'`);
+}, (r) => r && Number(r.rows[0].total) === 2); // dua pertemuan hari ini; yang 10 hari lalu tidak dihitung
+await expect("siswa hanya membaca rekap presensinya sendiri", () => as("sB", `select * from v_rekap_presensi where student_id = '${ids.sA}'`), rows(0));
+await expect("wali kelas membaca rekap presensi kelasnya", () => as("guru2", `select * from v_rekap_presensi where student_id = '${ids.sA}' and ta_id = '40000000-0000-0000-0000-000000000001'`), rows(1));
+
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

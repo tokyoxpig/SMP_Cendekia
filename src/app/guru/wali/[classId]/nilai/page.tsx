@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getHomeroomRecap, requireWaliClass } from "@/lib/data/homeroom";
 import { Sheet } from "@/components/ui/misc";
 import { formatScore } from "@/lib/format";
+import { buttonClass } from "@/components/ui/button";
+import { DownloadSimple } from "@phosphor-icons/react/dist/ssr";
 
 export const metadata: Metadata = { title: "Perwalian: nilai" };
 
@@ -19,10 +21,16 @@ export default async function HomeroomGradesPage({ params }: PageProps<"/guru/wa
 
   return (
     <div className="grid gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
       <p className="max-w-[75ch] text-sm text-tinta-2">
         T = rata-rata tugas, K = rata-rata kuis, dihitung dari item yang sudah dinilai. Tugas lewat tenggat tanpa pengumpulan dan kuis
         tutup tanpa dikerjakan dihitung 0. Rekap ini indikatif, bukan nilai rapor. Anda hanya bisa membaca; nilai diubah oleh guru pengampu.
       </p>
+        {/* Unduhan biasa (bukan navigasi), jadi memakai <a> */}
+        <a href={`/guru/wali/${classId}/nilai/unduh`} className={buttonClass("kedua", "sm")} download>
+          <DownloadSimple aria-hidden /> Unduh CSV semua mapel
+        </a>
+      </div>
       <Sheet className="overflow-x-auto">
         <table className="w-full min-w-max border-collapse text-left">
           <caption className="sr-only">Rekap nilai semua mata pelajaran</caption>

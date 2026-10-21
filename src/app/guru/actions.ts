@@ -8,7 +8,7 @@ import { toDbDate } from "@/lib/db/serialize";
 import { copyFile, removeFiles } from "@/lib/storage";
 import { dbError, fail, ok, type ActionState } from "@/lib/action-state";
 import { readAttachment, type Attachment } from "@/lib/attachment";
-import { fromWibInputValue } from "@/lib/format";
+import { fromWibInputValue, todayWib } from "@/lib/format";
 import { isSubmissionType } from "@/lib/submission-types";
 import { JENIS_HAFALAN, PREDIKAT } from "@/lib/tahfiz";
 import { PG_MAX_OPTIONS, type AttendanceStatus } from "@/lib/types";
@@ -590,37 +590,61 @@ export async function gradeEssay(attemptId: string, questionId: string, _prev: A
 // -------------------------------------------------------------
 // Presensi (US-8, R-07)
 // -------------------------------------------------------------
-export async function createMeeting(taId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+// Presensi baru (US-10): pertemuan baru terbentuk saat presensinya disimpan,
+// jadi daftar yang ditinggalkan tanpa disimpan tidak dihitung. Tanggal hanya
+// hari ini atau sebelumnya (database juga memeriksanya).
+export async function createMeetingWithAttendance(taId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireRole("guru");
   const date = text(formData, "meeting_date");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Pilih tanggal pertemuan.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail("Pilih tanggal pertemuan.", { meeting_date: "Wajib diisi." });
+  if (date > todayWib()) return fail("Tanggal presensi hanya boleh hari ini atau sebelumnya.", { meeting_date: "Paling lambat hari ini." });
+  const rows = attendanceRows(formData);
+  if (rows.length === 0) return fail("Belum ada status yang dipilih.");
   let newId: string;
   try {
     newId = await db(async (tx) => {
       const [last] = await tx.meetings.findMany({ where: { ta_id: taId }, select: { number: true }, orderBy: { number: "desc" }, take: 1 });
-      const row = await tx.meetings.create({
+      const meeting = await tx.meetings.create({
         data: { ta_id: taId, number: (last?.number ?? 0) + 1, meeting_date: toDbDate(date), topic: text(formData, "topic") || null },
         select: { id: true },
       });
-      return row.id;
+      await upsertAttendance(tx, meeting.id, rows);
+      return meeting.id;
     });
   } catch (error) {
-    return dbError(error, "Pertemuan belum bisa dibuat.");
+    return dbError(error, "Presensi belum tersimpan.");
   }
-  redirect(`/guru/kelas/${taId}/presensi/${newId}`);
+  redirect(`/guru/kelas/${taId}/presensi/${newId}?tersimpan=1`);
 }
 
 const STATUSES: AttendanceStatus[] = ["hadir", "sakit", "izin", "alpa"];
 
-export async function saveAttendance(meetingId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
-  await requireRole("guru");
-  const rows: { meeting_id: string; student_id: string; status: AttendanceStatus; note: string | null }[] = [];
+type AttendanceRow = { student_id: string; status: AttendanceStatus; note: string | null };
+
+function attendanceRows(formData: FormData): AttendanceRow[] {
+  const rows: AttendanceRow[] = [];
   for (const [key, value] of formData.entries()) {
     if (!key.startsWith("status_") || typeof value !== "string") continue;
     if (!STATUSES.includes(value as AttendanceStatus)) continue;
     const studentId = key.slice("status_".length);
-    rows.push({ meeting_id: meetingId, student_id: studentId, status: value as AttendanceStatus, note: text(formData, `note_${studentId}`) || null });
+    rows.push({ student_id: studentId, status: value as AttendanceStatus, note: text(formData, `note_${studentId}`) || null });
   }
+  return rows;
+}
+
+// Koreksi tercatat di log sebagai ID siswa dan status lama/baru (trigger audit)
+function upsertAttendance(tx: Tx, meetingId: string, rows: AttendanceRow[]) {
+  return tx.$executeRaw`
+    insert into public.attendance (meeting_id, student_id, status, note)
+    select ${meetingId}::uuid, r.student_id, r.status, r.note
+    from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+      as r (student_id uuid, status public.attendance_status, note text)
+    on conflict (meeting_id, student_id) do update set status = excluded.status, note = excluded.note`;
+}
+
+export async function saveAttendance(meetingId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const rows = attendanceRows(formData);
   if (rows.length === 0) return fail("Belum ada status yang dipilih.");
   const topic = formData.get("topic");
   try {
@@ -628,12 +652,7 @@ export async function saveAttendance(meetingId: string, _prev: ActionState, form
       if (typeof topic === "string") {
         await tx.meetings.updateMany({ where: { id: meetingId }, data: { topic: topic.trim() || null } });
       }
-      await tx.$executeRaw`
-        insert into public.attendance (meeting_id, student_id, status, note)
-        select r.meeting_id, r.student_id, r.status, r.note
-        from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-          as r (meeting_id uuid, student_id uuid, status public.attendance_status, note text)
-        on conflict (meeting_id, student_id) do update set status = excluded.status, note = excluded.note`;
+      await upsertAttendance(tx, meetingId, rows);
     });
   } catch (error) {
     return dbError(error, "Presensi belum tersimpan.");

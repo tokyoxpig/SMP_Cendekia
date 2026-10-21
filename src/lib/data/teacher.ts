@@ -2,6 +2,10 @@ import "server-only";
 import { db } from "@/lib/auth/dal";
 import { getCourses, namesById } from "@/lib/data/queries";
 import type { Course } from "@/lib/types";
+import { finalizeExpiredAttempts } from "@/lib/data/quiz";
+import { getWaliClasses, type HomeroomClass } from "@/lib/data/homeroom";
+import { getUstadzClasses } from "@/lib/data/tahfiz";
+import { todayWib } from "@/lib/format";
 
 export type GradingItem = {
   kind: "tugas" | "kuis";
@@ -15,6 +19,8 @@ export type GradingItem = {
 // Antrean penilaian guru: tugas yang sudah dikumpulkan tetapi belum dinilai,
 // dan kuis yang esainya belum dinilai (Dashboard di PRD)
 export async function getTeacherQueue(teacherId: string) {
+  // Kuis yang waktunya habis difinalkan dulu agar esainya ikut masuk antrean
+  await finalizeExpiredAttempts();
   const courses = (await getCourses()).filter((c) => c.teacher_id === teacherId);
   const taIds = courses.map((c) => c.id);
   if (taIds.length === 0) return { courses, items: [] as GradingItem[], upcoming: [] as { id: string; title: string; due_at: string; course: Course }[] };
@@ -25,7 +31,7 @@ export async function getTeacherQueue(teacherId: string) {
       tx.quizzes.findMany({ where: { ta_id: { in: taIds } }, select: { id: true, ta_id: true, title: true } }),
     ]);
     const [subs, attempts] = await Promise.all([
-      tx.submissions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) }, graded_at: null }, select: { task_id: true } }),
+      tx.submissions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) }, graded_at: null }, select: { task_id: true, submitted_at: true, returned_at: true } }),
       tx.quiz_attempts.findMany({
             where: { quiz_id: { in: quizzes.map((q) => q.id) }, is_final: false, submitted_at: { not: null } },
             select: { quiz_id: true },
@@ -37,7 +43,8 @@ export async function getTeacherQueue(teacherId: string) {
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const items: GradingItem[] = [];
   for (const t of tasks ?? []) {
-    const pending = (subs ?? []).filter((s) => s.task_id === t.id).length;
+    // Yang dikembalikan untuk revisi dan belum dikirim ulang siswa tidak menunggu nilai
+    const pending = (subs ?? []).filter((s) => s.task_id === t.id && !(s.returned_at && s.returned_at > s.submitted_at)).length;
     if (pending) items.push({ kind: "tugas", id: t.id, title: t.title, course: courseById.get(t.ta_id)!, pending, href: `/guru/kelas/${t.ta_id}/tugas/${t.id}` });
   }
   for (const q of quizzes ?? []) {
@@ -220,4 +227,84 @@ export async function getTeacherHome(teacherId: string, month: { start: Date; en
   for (const m of members) students.set(m.class_id, (students.get(m.class_id) ?? 0) + 1);
 
   return { courses, grading, calendar, activity, recent, students };
+}
+
+// Blok tambahan beranda guru (US-27): tenggat terdekat, kuis yang sedang
+// berlangsung, tanggal presensi terakhir per mapel, kartu wali kelas, dan
+// kartu tahfiz (siswa yang belum ada setoran minggu ini).
+export type Upcoming = { kind: "tugas" | "kuis"; id: string; title: string; at: string; course: Course; href: string };
+export type TahfizCard = { classId: string; nama: string; missing: { id: string; full_name: string }[]; total: number };
+
+export async function getTeacherDashboard(teacherId: string) {
+  const courses = (await getCourses()).filter((c) => c.teacher_id === teacherId);
+  const taIds = courses.map((c) => c.id);
+  const courseById = new Map(courses.map((c) => [c.id, c]));
+  const now = new Date();
+  const weekAhead = new Date(now.getTime() + 7 * 24 * 3600_000);
+  const [wali, tahfizClasses] = await Promise.all([getWaliClasses(teacherId), getUstadzClasses(teacherId)]);
+
+  // Minggu berjalan (Senin-Minggu) dalam WIB
+  const today = todayWib();
+  const dow = (new Date(`${today}T12:00:00+07:00`).getUTCDay() + 6) % 7;
+  const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - dow * 86400_000).toISOString().slice(0, 10);
+
+  const { tasks, quizzes, meetings, members, setoran } = await db(async (tx) => {
+    const [tasks, quizzes, meetings, members, setoran] = await Promise.all([
+      taIds.length
+        ? tx.tasks.findMany({
+            where: { ta_id: { in: taIds }, is_published: true, due_at: { gte: now, lte: weekAhead } },
+            select: { id: true, ta_id: true, title: true, due_at: true },
+          })
+        : [],
+      taIds.length
+        ? tx.quizzes.findMany({
+            where: { ta_id: { in: taIds }, is_published: true, closes_at: { gte: now } },
+            select: { id: true, ta_id: true, title: true, opens_at: true, closes_at: true },
+          })
+        : [],
+      taIds.length
+        ? tx.meetings.groupBy({ by: ["ta_id"], where: { ta_id: { in: taIds } }, _max: { meeting_date: true } })
+        : [],
+      tahfizClasses.length
+        ? tx.class_students.findMany({
+            where: { class_id: { in: tahfizClasses.map((c) => c.id) }, profiles: { is_active: true, deleted_at: null } },
+            select: { class_id: true, profiles: { select: { id: true, full_name: true } } },
+          })
+        : [],
+      tahfizClasses.length
+        ? tx.hafalan.findMany({
+            where: { class_id: { in: tahfizClasses.map((c) => c.id) }, tanggal: { gte: new Date(`${weekStart}T00:00:00Z`) } },
+            select: { class_id: true, student_id: true },
+          })
+        : [],
+    ]);
+    return { tasks, quizzes, meetings, members, setoran };
+  });
+
+  const upcoming: Upcoming[] = [
+    ...tasks.map((t) => ({ kind: "tugas" as const, id: t.id, title: t.title, at: t.due_at, course: courseById.get(t.ta_id)!, href: `/guru/kelas/${t.ta_id}/tugas/${t.id}` })),
+    ...quizzes
+      .filter((q) => q.closes_at && q.closes_at <= weekAhead.toISOString())
+      .map((q) => ({ kind: "kuis" as const, id: q.id, title: q.title, at: q.closes_at!, course: courseById.get(q.ta_id)!, href: `/guru/kelas/${q.ta_id}/kuis/${q.id}` })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  const running = quizzes
+    .filter((q) => q.opens_at && q.opens_at <= now.toISOString())
+    .map((q) => ({ id: q.id, title: q.title, closes_at: q.closes_at!, course: courseById.get(q.ta_id)!, href: `/guru/kelas/${q.ta_id}/kuis/${q.id}/hasil` }));
+
+  const lastMeeting = new Map(meetings.map((m) => [m.ta_id, m._max.meeting_date as string | null]));
+  const attendance = courses.map((c) => ({ course: c, last: lastMeeting.get(c.id) ?? null, href: `/guru/kelas/${c.id}/presensi` }));
+
+  const done = new Set(setoran.map((h) => `${h.class_id}:${h.student_id}`));
+  const tahfiz: TahfizCard[] = tahfizClasses.map((c) => {
+    const students = members.filter((m) => m.class_id === c.id).map((m) => m.profiles);
+    return {
+      classId: c.id,
+      nama: c.nama,
+      total: students.length,
+      missing: students.filter((st) => !done.has(`${c.id}:${st.id}`)).sort((a, b) => a.full_name.localeCompare(b.full_name, "id")),
+    };
+  });
+
+  return { upcoming, running, attendance, wali: wali as HomeroomClass[], tahfiz };
 }

@@ -3,6 +3,7 @@ import { db } from "@/lib/auth/dal";
 import { getActiveSemester, getClassRoster, getCourse, getRecapForCourse } from "@/lib/data/queries";
 import type { TrendSeries, WeekPoint } from "@/lib/data/student";
 import { finalizeExpiredAttempts } from "@/lib/data/quiz";
+import { getAttendanceRecap } from "@/lib/data/presensi";
 
 export type GradebookColumn = { id: string; kind: "tugas" | "kuis"; title: string; when: string | null };
 
@@ -11,7 +12,7 @@ export async function getGradebook(taId: string) {
   // Kuis yang waktunya habis difinalkan dulu agar nilainya ikut terhitung
   await finalizeExpiredAttempts();
   const course = await getCourse(taId);
-  const [roster, recap] = await Promise.all([getClassRoster(course.class.id), getRecapForCourse(taId)]);
+  const [roster, recap, presence] = await Promise.all([getClassRoster(course.class.id), getRecapForCourse(taId), getAttendanceRecap({ taIds: [taId] })]);
   const { tasks, quizzes, subs, attempts, exempt } = await db(async (tx) => {
     const [tasks, quizzes] = await Promise.all([
       tx.tasks.findMany({ where: { ta_id: taId, is_published: true }, select: { id: true, title: true, due_at: true }, orderBy: { due_at: "asc" } }),
@@ -58,10 +59,13 @@ export async function getGradebook(taId: string) {
   };
 
   const recapByStudent = new Map(recap.map((r) => [r.student_id, r]));
+  const presenceByStudent = new Map(presence.map((p) => [p.student_id, p]));
   const rows = roster.map((s) => ({
     student: s,
     cells: columns.map((c) => cell(s.id, c)),
     recap: recapByStudent.get(s.id) ?? null,
+    // Rekap presensi ikut di buku nilai (US-11)
+    presence: presenceByStudent.get(s.id) ?? null,
   }));
 
   return { course, columns, rows };
