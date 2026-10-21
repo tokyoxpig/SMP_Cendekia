@@ -43,7 +43,7 @@ const markers = [
   ["20261010001000_remove_parent_role", "select exists (select 1 from pg_constraint where conname = 'profiles_no_parent_role')"],
   ["20261011000100_quiz_options", col("quizzes", "shuffle_questions")],
   ["20261011000200_copy_content", fn("my_teaching_history()")],
-  ["20261011000300_recent_courses", fn("my_recent_courses()")],
+  ["20261011000300_recent_courses", fn("my_recent_courses(integer)")],
   ["20261011000400_submission_types", col("tasks", "submission_types")],
   ["20261011000500_activity_log", "select to_regclass('public.activity_log') is not null"],
   ["20261019000100_app_events", fn("log_event(text,text,jsonb)")],
@@ -51,7 +51,7 @@ const markers = [
   ["20261019000300_kenaikan", fn("promote_class(uuid,uuid,uuid,uuid[])")],
   ["20261019000400_tahfiz", "select to_regclass('public.hafalan') is not null"],
   ["20261020000100_rekap_rata_rata", `select not (${col("teaching_assignments", "bobot_tugas")})`],
-  ["20261020000200_pilihan_ganda_lima", "select exists (select 1 from pg_constraint where conname = 'quiz_questions_pg_valid' and pg_get_constraintdef(oid) like '%2 AND 5%')"],
+  ["20261020000200_pilihan_ganda_lima", "select exists (select 1 from pg_constraint where conname = 'quiz_questions_pg_valid' and pg_get_constraintdef(oid) like '%<= 5%')"],
   ["20261020000300_kuis_tanpa_pembahasan", `select not (${col("quizzes", "review_mode")})`],
   ["20261020000400_log_audit_v13", "select exists (select 1 from pg_proc where proname = 'log_event' and prosrc like '%daftar_akun%')"],
 ];

@@ -1,13 +1,488 @@
-// Skema dibaca dari database (`npm run db:pull`), bukan ditulis tangan.
-// Alur perubahan skema: tulis migrasi SQL di prisma/migrations, jalankan
-// `npm run db:migrate`, lalu `npm run db:pull` dan `npm run db:generate`.
-// Jangan memakai `prisma migrate dev`: RLS, trigger, dan fungsi hanya ada di SQL.
-
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model activity_log {
+  id                   BigInt                @id @default(autoincrement())
+  user_id              String                @db.Uuid
+  kind                 String
+  ref_id               String?               @db.Uuid
+  ta_id                String?               @db.Uuid
+  title                String?
+  created_at           DateTime              @default(now()) @db.Timestamptz(6)
+  teaching_assignments teaching_assignments? @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles             profiles              @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, created_at(sort: Desc)], map: "activity_log_user_idx")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model attendance {
+  meeting_id                                String            @db.Uuid
+  student_id                                String            @db.Uuid
+  status                                    attendance_status
+  note                                      String?
+  recorded_by                               String?           @default(dbgenerated("current_uid()")) @db.Uuid
+  updated_at                                DateTime          @default(now()) @db.Timestamptz(6)
+  meetings                                  meetings          @relation(fields: [meeting_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_attendance_recorded_byToprofiles profiles?         @relation("attendance_recorded_byToprofiles", fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profiles_attendance_student_idToprofiles  profiles          @relation("attendance_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([meeting_id, student_id])
+  @@index([student_id], map: "attendance_student_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model audit_logs {
+  id         BigInt     @id @default(autoincrement())
+  table_name String
+  record_id  String?
+  action     String
+  old_data   Json?
+  new_data   Json?
+  actor_id   String?    @db.Uuid
+  actor_role user_role?
+  created_at DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@index([created_at(sort: Desc)], map: "audit_logs_created_idx")
+  @@index([table_name, created_at(sort: Desc)], map: "audit_logs_table_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model catatan_wali {
+  class_id                                   String    @db.Uuid
+  student_id                                 String    @db.Uuid
+  catatan                                    String
+  updated_by                                 String?   @default(dbgenerated("current_uid()")) @db.Uuid
+  updated_at                                 DateTime  @default(now()) @db.Timestamptz(6)
+  classes                                    classes   @relation(fields: [class_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_catatan_wali_student_idToprofiles profiles  @relation("catatan_wali_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_catatan_wali_updated_byToprofiles profiles? @relation("catatan_wali_updated_byToprofiles", fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([class_id, student_id])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model class_students {
+  class_id   String   @db.Uuid
+  student_id String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  classes    classes  @relation(fields: [class_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles   profiles @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([class_id, student_id])
+  @@index([student_id], map: "class_students_student_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model classes {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  semester_id          String                 @db.Uuid
+  nama                 String
+  tingkat              Int                    @db.SmallInt
+  wali_kelas_id        String?                @db.Uuid
+  deleted_at           DateTime?              @db.Timestamptz(6)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  catatan_wali         catatan_wali[]
+  class_students       class_students[]
+  semesters            semesters              @relation(fields: [semester_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profiles             profiles?              @relation(fields: [wali_kelas_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  hafalan              hafalan[]
+  tahfiz_assignments   tahfiz_assignments[]
+  teaching_assignments teaching_assignments[]
+
+  @@unique([semester_id, nama])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model course_sections {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ta_id                String               @db.Uuid
+  position             Int                  @default(0)
+  title                String
+  description          String?
+  is_published         Boolean              @default(true)
+  created_by           String?              @default(dbgenerated("current_uid()")) @db.Uuid
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime             @default(now()) @db.Timestamptz(6)
+  profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  materials            materials[]
+  quizzes              quizzes[]
+  tasks                tasks[]
+
+  @@index([ta_id, position], map: "course_sections_ta_idx")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model course_visits {
+  ta_id                String               @db.Uuid
+  user_id              String               @db.Uuid
+  last_seen_at         DateTime             @default(now()) @db.Timestamptz(6)
+  teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles             profiles             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([ta_id, user_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model hafalan {
+  id                                    String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id                              String   @db.Uuid
+  student_id                            String   @db.Uuid
+  ustadz_id                             String   @default(dbgenerated("current_uid()")) @db.Uuid
+  tanggal                               DateTime @db.Date
+  jenis                                 String
+  surah                                 Int      @db.SmallInt
+  ayat_mulai                            Int      @db.SmallInt
+  ayat_selesai                          Int      @db.SmallInt
+  predikat                              String
+  catatan                               String?
+  created_at                            DateTime @default(now()) @db.Timestamptz(6)
+  updated_at                            DateTime @default(now()) @db.Timestamptz(6)
+  classes                               classes  @relation(fields: [class_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles_hafalan_student_idToprofiles profiles @relation("hafalan_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  surah_hafalan_surahTosurah            surah    @relation("hafalan_surahTosurah", fields: [surah], references: [nomor], onDelete: NoAction, onUpdate: NoAction)
+  profiles_hafalan_ustadz_idToprofiles  profiles @relation("hafalan_ustadz_idToprofiles", fields: [ustadz_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([class_id, tanggal(sort: Desc)], map: "hafalan_class_idx")
+  @@index([student_id, tanggal(sort: Desc)], map: "hafalan_student_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model materials {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ta_id                String               @db.Uuid
+  title                String
+  body                 String?
+  file_path            String?
+  file_name            String?
+  file_size            Int?
+  link_url             String?
+  is_published         Boolean              @default(true)
+  created_by           String?              @default(dbgenerated("current_uid()")) @db.Uuid
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime             @default(now()) @db.Timestamptz(6)
+  section_id           String?              @db.Uuid
+  profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  course_sections      course_sections?     @relation(fields: [section_id], references: [id], onUpdate: NoAction)
+  teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([section_id], map: "materials_section_idx")
+  @@index([ta_id, created_at(sort: Desc)], map: "materials_ta_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model meetings {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ta_id                String               @db.Uuid
+  number               Int
+  meeting_date         DateTime             @default(dbgenerated("((now() AT TIME ZONE 'Asia/Jakarta'::text))::date")) @db.Date
+  topic                String?
+  created_by           String?              @default(dbgenerated("current_uid()")) @db.Uuid
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  attendance           attendance[]
+  profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([ta_id, number])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model profiles {
+  id                                             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  role                                           user_role
+  username                                       String                 @unique
+  full_name                                      String
+  nomor_induk                                    String?
+  gender                                         String?                @db.Char(1)
+  phone                                          String?
+  is_active                                      Boolean                @default(true)
+  deleted_at                                     DateTime?              @db.Timestamptz(6)
+  created_at                                     DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at                                     DateTime               @default(now()) @db.Timestamptz(6)
+  is_super_admin                                 Boolean                @default(false)
+  activity_log                                   activity_log[]
+  attendance_attendance_recorded_byToprofiles    attendance[]           @relation("attendance_recorded_byToprofiles")
+  attendance_attendance_student_idToprofiles     attendance[]           @relation("attendance_student_idToprofiles")
+  catatan_wali_catatan_wali_student_idToprofiles catatan_wali[]         @relation("catatan_wali_student_idToprofiles")
+  catatan_wali_catatan_wali_updated_byToprofiles catatan_wali[]         @relation("catatan_wali_updated_byToprofiles")
+  class_students                                 class_students[]
+  classes                                        classes[]
+  course_sections                                course_sections[]
+  course_visits                                  course_visits[]
+  hafalan_hafalan_student_idToprofiles           hafalan[]              @relation("hafalan_student_idToprofiles")
+  hafalan_hafalan_ustadz_idToprofiles            hafalan[]              @relation("hafalan_ustadz_idToprofiles")
+  materials                                      materials[]
+  meetings                                       meetings[]
+  quiz_answers                                   quiz_answers[]
+  quiz_attempts                                  quiz_attempts[]
+  quizzes                                        quizzes[]
+  student_guardians                              student_guardians?
+  submissions_submissions_graded_byToprofiles    submissions[]          @relation("submissions_graded_byToprofiles")
+  submissions_submissions_student_idToprofiles   submissions[]          @relation("submissions_student_idToprofiles")
+  tahfiz_assignments                             tahfiz_assignments[]
+  tasks                                          tasks[]
+  teaching_assignments                           teaching_assignments[]
+
+  @@index([role], where: raw("(deleted_at IS NULL)"))
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model quiz_answers {
+  attempt_id     String         @db.Uuid
+  question_id    String         @db.Uuid
+  choice_index   Int?
+  essay_text     String?
+  is_correct     Boolean?
+  score          Decimal?       @db.Decimal(5, 2)
+  graded_at      DateTime?      @db.Timestamptz(6)
+  graded_by      String?        @db.Uuid
+  updated_at     DateTime       @default(now()) @db.Timestamptz(6)
+  quiz_attempts  quiz_attempts  @relation(fields: [attempt_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles       profiles?      @relation(fields: [graded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  quiz_questions quiz_questions @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([attempt_id, question_id])
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model quiz_attempts {
+  id           String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quiz_id      String         @db.Uuid
+  student_id   String         @db.Uuid
+  started_at   DateTime       @default(now()) @db.Timestamptz(6)
+  deadline_at  DateTime       @db.Timestamptz(6)
+  submitted_at DateTime?      @db.Timestamptz(6)
+  auto_score   Decimal?       @db.Decimal(7, 2)
+  essay_score  Decimal?       @db.Decimal(7, 2)
+  max_points   Decimal?       @db.Decimal(7, 2)
+  total_score  Decimal?       @db.Decimal(5, 2)
+  is_final     Boolean        @default(false)
+  quiz_answers quiz_answers[]
+  quizzes      quizzes        @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles     profiles       @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([quiz_id, student_id])
+  @@index([student_id], map: "quiz_attempts_student_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model quiz_questions {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  quiz_id       String         @db.Uuid
+  position      Int            @default(0)
+  type          question_type
+  prompt        String
+  options       Json?
+  correct_index Int?
+  points        Decimal        @default(1) @db.Decimal(5, 2)
+  created_at    DateTime       @default(now()) @db.Timestamptz(6)
+  quiz_answers  quiz_answers[]
+  quizzes       quizzes        @relation(fields: [quiz_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([quiz_id, position], map: "quiz_questions_quiz_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model quizzes {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ta_id                String               @db.Uuid
+  title                String
+  description          String?
+  duration_minutes     Int
+  opens_at             DateTime?            @db.Timestamptz(6)
+  closes_at            DateTime?            @db.Timestamptz(6)
+  is_published         Boolean              @default(false)
+  created_by           String?              @default(dbgenerated("current_uid()")) @db.Uuid
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime             @default(now()) @db.Timestamptz(6)
+  section_id           String?              @db.Uuid
+  shuffle_questions    Boolean              @default(false)
+  shuffle_options      Boolean              @default(false)
+  quiz_attempts        quiz_attempts[]
+  quiz_questions       quiz_questions[]
+  profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  course_sections      course_sections?     @relation(fields: [section_id], references: [id], onUpdate: NoAction)
+  teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([section_id], map: "quizzes_section_idx")
+  @@index([ta_id], map: "quizzes_ta_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model semesters {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tahun_ajaran String
+  periode      String
+  is_active    Boolean   @default(false)
+  starts_on    DateTime? @db.Date
+  ends_on      DateTime? @db.Date
+  created_at   DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at   DateTime  @default(now()) @db.Timestamptz(6)
+  classes      classes[]
+
+  @@unique([tahun_ajaran, periode])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model student_guardians {
+  student_id String   @id @db.Uuid
+  nama_wali  String?
+  wa_wali    String?
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  profiles   profiles @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model subjects {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  kode                 String                 @unique
+  nama                 String
+  color                String                 @default("daun")
+  deleted_at           DateTime?              @db.Timestamptz(6)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  teaching_assignments teaching_assignments[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model submissions {
+  id                                        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  task_id                                   String    @db.Uuid
+  student_id                                String    @db.Uuid
+  file_path                                 String?
+  file_name                                 String?
+  file_size                                 Int?
+  link_url                                  String?
+  note                                      String?
+  submitted_at                              DateTime  @default(now()) @db.Timestamptz(6)
+  is_late                                   Boolean   @default(false)
+  score                                     Decimal?  @db.Decimal(5, 2)
+  feedback                                  String?
+  graded_at                                 DateTime? @db.Timestamptz(6)
+  graded_by                                 String?   @db.Uuid
+  updated_at                                DateTime  @default(now()) @db.Timestamptz(6)
+  profiles_submissions_graded_byToprofiles  profiles? @relation("submissions_graded_byToprofiles", fields: [graded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profiles_submissions_student_idToprofiles profiles  @relation("submissions_student_idToprofiles", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tasks                                     tasks     @relation(fields: [task_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([task_id, student_id])
+  @@index([student_id], map: "submissions_student_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model surah {
+  nomor                        Int       @id @db.SmallInt
+  nama_latin                   String
+  jumlah_ayat                  Int       @db.SmallInt
+  hafalan_hafalan_surahTosurah hafalan[] @relation("hafalan_surahTosurah")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tahfiz_assignments {
+  class_id   String   @db.Uuid
+  ustadz_id  String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  classes    classes  @relation(fields: [class_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  profiles   profiles @relation(fields: [ustadz_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([class_id, ustadz_id])
+  @@index([ustadz_id], map: "tahfiz_assignments_ustadz_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model tasks {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ta_id                String               @db.Uuid
+  title                String
+  instructions         String?
+  due_at               DateTime             @db.Timestamptz(6)
+  allow_late           Boolean              @default(true)
+  file_path            String?
+  file_name            String?
+  link_url             String?
+  is_published         Boolean              @default(true)
+  created_by           String?              @default(dbgenerated("current_uid()")) @db.Uuid
+  created_at           DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime             @default(now()) @db.Timestamptz(6)
+  section_id           String?              @db.Uuid
+  submission_types     String[]             @default(["pdf", "word", "ppt", "gambar", "tautan"])
+  submissions          submissions[]
+  profiles             profiles?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  course_sections      course_sections?     @relation(fields: [section_id], references: [id], onUpdate: NoAction)
+  teaching_assignments teaching_assignments @relation(fields: [ta_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([section_id], map: "tasks_section_idx")
+  @@index([ta_id, due_at], map: "tasks_ta_idx")
+}
+
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model teaching_assignments {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id        String            @db.Uuid
+  subject_id      String            @db.Uuid
+  teacher_id      String            @db.Uuid
+  deleted_at      DateTime?         @db.Timestamptz(6)
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime          @default(now()) @db.Timestamptz(6)
+  activity_log    activity_log[]
+  course_sections course_sections[]
+  course_visits   course_visits[]
+  materials       materials[]
+  meetings        meetings[]
+  quizzes         quizzes[]
+  tasks           tasks[]
+  classes         classes           @relation(fields: [class_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subjects        subjects          @relation(fields: [subject_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profiles        profiles          @relation(fields: [teacher_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([class_id, subject_id], map: "teaching_assignments_unique", where: raw("(deleted_at IS NULL)"))
+  @@index([teacher_id], map: "teaching_assignments_teacher_idx")
+}
+
+enum attendance_status {
+  hadir
+  sakit
+  izin
+  alpa
+}
+
+enum question_type {
+  pg
+  esai
+}
+
+enum user_role {
+  admin
+  guru
+  siswa
+  ortu
 }
