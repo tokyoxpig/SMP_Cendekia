@@ -138,7 +138,8 @@ export function AttendanceSheet({
 
       <p className="text-sm text-tinta-2">H = Hadir, S = Sakit, I = Izin, A = Alpa.</p>
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 rounded-panel bg-kertas/95 p-1 backdrop-blur-sm lg:bottom-4">
+      {/* Tombol simpan selalu terlihat di bawah layar saat menggulir daftar panjang di HP */}
+      <div className="sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-10 -mx-1 rounded-panel bg-kertas/95 p-1 backdrop-blur-sm lg:bottom-4">
         <SubmitButton pending={pending} className="w-full sm:w-auto">Simpan presensi</SubmitButton>
       </div>
     </form>

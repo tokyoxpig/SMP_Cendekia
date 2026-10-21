@@ -75,7 +75,7 @@ export async function ReportPanel({
               <input type="radio" name="periode" value="rentang" className="size-5 shrink-0 accent-(--biru)" />
               <span>Rentang tanggal</span>
             </label>
-            <div className="grid grid-cols-2 gap-3 pl-8">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:pl-8 [&_input]:min-w-0">
               <Field label="Dari" htmlFor="dari">
                 <Input id="dari" name="dari" type="date" defaultValue={week.start} />
               </Field>

@@ -77,7 +77,26 @@ export default async function TeacherAttendancePage({ params }: PageProps<"/guru
           <SectionTitle>Rekap kehadiran</SectionTitle>
           <p className="mb-3 text-sm text-tinta-2">Persentase = Hadir dibagi jumlah pertemuan sejak siswa masuk kelas.</p>
           <Sheet className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left">
+            {/* HP: kartu per siswa (T-08) */}
+            <ul className="divide-y divide-garis md:hidden">
+              {roster.map((s) => {
+                const r = recapOf.get(s.id);
+                const pct = r ? hadirPercent(r) : null;
+                return (
+                  <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <span className="min-w-0">
+                      <span className="block truncate">{s.full_name}</span>
+                      <span className="angka text-sm text-tinta-2">
+                        H {r?.hadir ?? 0} · S {r?.sakit ?? 0} · I {r?.izin ?? 0} ·{" "}
+                        <span className={r?.alpa ? "font-semibold text-merah" : undefined}>A {r?.alpa ?? 0}</span>
+                      </span>
+                    </span>
+                    <span className="angka shrink-0 font-display text-lg font-bold">{pct === null ? "-" : `${pct}%`}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <table className="hidden w-full min-w-[520px] text-left md:table">
               <thead className="text-sm text-tinta-2">
                 <tr className="border-b border-garis">
                   <th scope="col" className="px-4 py-2.5 font-medium">Nama</th>

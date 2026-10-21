@@ -162,7 +162,7 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
               href={f.value ? `${base}?saring=${f.value}` : base}
               aria-current={filter === f.value ? "page" : undefined}
               className={cn(
-                "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm",
+                "inline-flex min-h-11 items-center rounded-full md:min-h-9 border px-3.5 text-sm",
                 filter === f.value ? "border-biru bg-biru text-on-biru" : "border-garis-kuat bg-lembar text-tinta-2 hover:text-tinta",
               )}
             >

@@ -176,7 +176,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
               href={href({ peran: f.value })}
               aria-current={peran === f.value ? "page" : undefined}
               className={cn(
-                "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm",
+                "inline-flex min-h-11 items-center rounded-full md:min-h-9 border px-3.5 text-sm",
                 peran === f.value
                   ? "border-biru bg-biru text-on-biru"
                   : "border-garis-kuat bg-lembar text-tinta-2 hover:text-tinta",

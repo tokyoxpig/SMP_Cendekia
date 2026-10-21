@@ -57,7 +57,7 @@ export function Swatch({ color, line = false }: { color: string; line?: boolean 
 export function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
     <details className="mt-3 text-sm">
-      <summary className="inline-flex cursor-pointer list-none text-tinta-2 hover:text-biru [&::-webkit-details-marker]:hidden">Lihat tabel angka</summary>
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center text-tinta-2 hover:text-biru md:min-h-0 [&::-webkit-details-marker]:hidden">Lihat tabel angka</summary>
       <table className="mt-2 w-full text-left">
         <caption className="sr-only">{caption}</caption>
         <thead className="text-tinta-2">
@@ -169,7 +169,7 @@ export function ScoreTrend({ trends, filterLabel = "Mata pelajaran" }: { trends:
               aria-pressed={shown}
               title={shown ? `Sembunyikan garis ${s.label.toLowerCase()}` : `Tampilkan garis ${s.label.toLowerCase()}`}
               className={cn(
-                "inline-flex min-h-8 items-center gap-2 rounded-kontrol px-2 transition-colors duration-150 hover:bg-lembar-2",
+                "inline-flex min-h-11 items-center gap-2 rounded-kontrol md:min-h-8 px-2 transition-colors duration-150 hover:bg-lembar-2",
                 !shown && "text-tinta-2 line-through decoration-tinta-2/60",
               )}
             >

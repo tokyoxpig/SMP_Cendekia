@@ -19,7 +19,8 @@ const variants: Record<ButtonVariant, string> = {
 
 const sizes: Record<ButtonSize, string> = {
   md: "min-h-11 px-4 text-[0.9375rem] [&_svg]:size-[18px]",
-  sm: "min-h-9 px-3 text-sm [&_svg]:size-4",
+  // Kecil di desktop, tetap 44 px di HP agar mudah disentuh (T-08)
+  sm: "min-h-11 px-3 text-sm md:min-h-9 [&_svg]:size-4",
 };
 
 export function buttonClass(variant: ButtonVariant = "utama", size: ButtonSize = "md", className?: string) {

@@ -49,7 +49,7 @@ function Legend({ series, hidden, toggle }: { series: (ClassSeries & { color: st
             aria-pressed={shown}
             title={shown ? `Sembunyikan ${s.name}` : `Tampilkan ${s.name}`}
             className={cn(
-              "inline-flex min-h-8 items-center gap-2 rounded-md px-2 transition-colors duration-150 hover:bg-lembar-2",
+              "inline-flex min-h-11 items-center gap-2 rounded-md px-2 transition-colors duration-150 hover:bg-lembar-2 md:min-h-8",
               !shown && "text-tinta-2 line-through decoration-tinta-2/60",
             )}
           >

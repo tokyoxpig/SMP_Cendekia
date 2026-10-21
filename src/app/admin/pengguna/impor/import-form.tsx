@@ -98,7 +98,23 @@ function PreviewTable({ preview }: { preview: ImportPreviewState }) {
         ) : null}
       </p>
       {preview.notes.length ? <p className="text-sm text-tinta-2">{preview.notes.join(" ")}</p> : null}
-      <div className="max-h-[32rem] overflow-auto rounded-md border border-garis">
+      {/* HP: kartu per baris (T-08) */}
+      <ul className="max-h-[32rem] divide-y divide-garis overflow-auto rounded-md border border-garis md:hidden">
+        {preview.rows.map((r) => (
+          <li key={r.line} className={r.errors.length ? "grid gap-0.5 bg-merah-muda/40 px-3 py-2.5 text-sm" : "grid gap-0.5 px-3 py-2.5 text-sm"}>
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="font-medium">{r.nama || "-"}</span>
+              <span className="angka shrink-0 text-tinta-2">Baris {r.line}</span>
+            </div>
+            <span className="text-tinta-2">
+              {siswa ? `NISN ${r.nomor ?? "-"} · ${r.kelas ?? "tanpa kelas"}` : `NIP/NIY ${r.nomor ?? "-"}`}
+              {r.username ? <> · <span className="font-mono">{r.username}</span></> : null}
+            </span>
+            {r.errors.length ? <span className="text-merah">{r.errors.join("; ")}</span> : <span className="text-sukses">Siap</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="hidden max-h-[32rem] overflow-auto rounded-md border border-garis md:block">
         <table className="w-full min-w-max border-collapse text-left text-sm">
           <caption className="sr-only">Pratinjau impor</caption>
           <thead className="sticky top-0 bg-lembar-2">

@@ -51,7 +51,7 @@ export default async function AdminHome() {
         <Block
           title="Aktivitas terakhir"
           action={
-            <Link href="/admin/log" className="text-sm font-semibold text-(--emas-tautan) hover:underline">
+            <Link href="/admin/log" className="inline-flex min-h-11 items-center text-sm font-semibold text-(--emas-tautan) hover:underline md:min-h-0">
               Lihat log
             </Link>
           }

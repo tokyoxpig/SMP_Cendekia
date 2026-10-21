@@ -30,7 +30,7 @@ export function CourseHero({ course, chips = [], crumbs }: { course: Course; chi
               {crumbs.map((c, i) => (
                 <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
                   {c.href ? (
-                    <Link href={c.href} className="rounded-full bg-white/90 px-2.5 py-0.5 text-tinta transition-colors duration-150 hover:bg-white hover:underline">
+                    <Link href={c.href} className="inline-flex min-h-9 items-center rounded-full bg-white/90 px-3 text-tinta transition-colors duration-150 hover:bg-white hover:underline md:min-h-0 md:px-2.5 md:py-0.5">
                       {c.label}
                     </Link>
                   ) : (
@@ -79,41 +79,30 @@ function PeopleGroup({ title, people, now }: { title: string; people: Person[]; 
         {title} <span className="angka font-normal text-tinta-2">({people.length})</span>
       </h2>
       {people.length ? (
-        <div className="overflow-hidden rounded-panel border border-garis bg-lembar">
-          <table className="w-full text-left">
-            <thead className="bg-lembar-2 text-[0.8125rem] text-tinta-2">
-              <tr>
-                <th scope="col" className="w-12 py-2.5 pl-4 font-medium">No</th>
-                <th scope="col" className="py-2.5 font-medium">Nama</th>
-                <th scope="col" className="py-2.5 pr-4 text-right font-medium">Akses terakhir</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-garis">
-              {people.map((p, i) => (
-                <tr key={p.id}>
-                  <td className="angka py-3 pl-4 text-sm text-tinta-2">{i + 1}</td>
-                  <td className="py-3">
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-biru-muda text-xs font-bold text-biru">
-                        {initials(p.full_name)}
-                      </span>
-                      <span className="truncate font-medium">{p.full_name}</span>
-                    </span>
-                  </td>
-                  <td className="angka whitespace-nowrap py-3 pr-4 text-right text-sm text-tinta-2">
-                    {p.last_seen_at ? (
-                      <time dateTime={p.last_seen_at} title={formatDateTime(p.last_seen_at)}>
-                        {formatRelative(p.last_seen_at, now)}
-                      </time>
-                    ) : (
-                      "Belum pernah"
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        // Daftar (bukan tabel) agar menyempit dengan rapi di HP (T-08)
+        <ol className="divide-y divide-garis overflow-hidden rounded-panel border border-garis bg-lembar">
+          {people.map((p, i) => (
+            <li key={p.id} className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-4 py-3 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto]">
+              <span className="angka text-sm text-tinta-2">{i + 1}</span>
+              <span className="flex min-w-0 items-center gap-3">
+                <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-biru-muda text-xs font-bold text-biru">
+                  {initials(p.full_name)}
+                </span>
+                <span className="truncate font-medium">{p.full_name}</span>
+              </span>
+              <span className="angka col-start-2 text-sm text-tinta-2 sm:col-start-3 sm:whitespace-nowrap sm:text-right">
+                <span className="sm:sr-only">Akses terakhir: </span>
+                {p.last_seen_at ? (
+                  <time dateTime={p.last_seen_at} title={formatDateTime(p.last_seen_at)}>
+                    {formatRelative(p.last_seen_at, now)}
+                  </time>
+                ) : (
+                  "Belum pernah"
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
       ) : (
         <p className="text-sm text-tinta-2">Belum ada.</p>
       )}

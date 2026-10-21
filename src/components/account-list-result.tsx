@@ -35,7 +35,19 @@ export function AccountListResult({ list }: { list: AccountList }) {
           ) : (
             <p className="text-sm text-merah">PDF belum bisa dibuat. Catat kata sandi dari tabel di bawah.</p>
           )}
-          <div className="overflow-x-auto rounded-md border border-garis">
+          {/* HP: kartu per akun (T-08) */}
+          <ul className="divide-y divide-garis rounded-md border border-garis md:hidden">
+            {list.accounts.map((a) => (
+              <li key={a.id} className="grid gap-0.5 px-3 py-2.5 text-sm">
+                <span className="font-medium">{a.nama}</span>
+                <span className="text-tinta-2">{a.keterangan}</span>
+                <span>
+                  Username <span className="font-mono">{a.username}</span> · Sandi <span className="font-mono font-semibold">{a.kataSandi}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto rounded-md border border-garis md:block">
             <table className="w-full min-w-max border-collapse text-left text-sm">
               <caption className="sr-only">Akun baru dan kata sandi awalnya</caption>
               <thead>

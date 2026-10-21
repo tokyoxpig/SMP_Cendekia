@@ -14,7 +14,7 @@ export function FilterMenu({ label, value, options, align = "left" }: { label: s
     <details className="group relative">
       <summary
         aria-label={`${label}: ${current.label}`}
-        className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-md bg-(--emas-slate) px-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-(--emas-slate-tekan) [&::-webkit-details-marker]:hidden"
+        className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md md:min-h-9 bg-(--emas-slate) px-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-(--emas-slate-tekan) [&::-webkit-details-marker]:hidden"
       >
         {current.label}
         <CaretDown aria-hidden className="size-3.5 transition-transform duration-150 group-open:rotate-180" />
@@ -33,7 +33,7 @@ export function FilterMenu({ label, value, options, align = "left" }: { label: s
                 href={o.href}
                 aria-current={active ? "true" : undefined}
                 className={cn(
-                  "flex min-h-9 items-center justify-between gap-3 rounded px-3 text-sm",
+                  "flex min-h-11 items-center justify-between gap-3 rounded px-3 text-sm md:min-h-9",
                   active ? "bg-(--emas-kuning) font-semibold text-(--emas-on-kuning)" : "text-tinta hover:bg-lembar-2",
                 )}
               >

@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Beranda" };
 
 function More({ href, children = "Semua" }: { href: string; children?: ReactNode }) {
   return (
-    <Link href={href} className="text-sm font-medium text-(--emas-tautan) hover:underline">
+    <Link href={href} className="inline-flex min-h-11 items-center text-sm font-medium text-(--emas-tautan) hover:underline md:min-h-0">
       {children}
     </Link>
   );

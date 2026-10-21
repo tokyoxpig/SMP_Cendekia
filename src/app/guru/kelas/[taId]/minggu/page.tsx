@@ -133,7 +133,7 @@ export default async function TeacherOutlinePage({ params, searchParams }: PageP
                           hideMessage
                           className="contents"
                         >
-                          <button type="submit" className="inline-flex min-h-9 items-center gap-2 rounded-kontrol px-3 text-sm text-tinta-2 hover:bg-lembar-2 hover:text-tinta">
+                          <button type="submit" className="inline-flex min-h-11 items-center gap-2 rounded-kontrol px-3 text-sm text-tinta-2 hover:bg-lembar-2 hover:text-tinta md:min-h-9">
                             {s.is_published ? <EyeSlash aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
                             {s.is_published ? "Sembunyikan" : "Tampilkan"}
                           </button>

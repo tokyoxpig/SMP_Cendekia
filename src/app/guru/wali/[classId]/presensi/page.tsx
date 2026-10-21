@@ -39,11 +39,36 @@ export default async function HomeroomAttendancePage({ params }: PageProps<"/gur
   return (
     <div className="grid gap-3">
       <p className="max-w-[75ch] text-sm text-tinta-2">
-        Persentase = Hadir dibagi jumlah pertemuan yang sudah diisi guru pengampu. S = sakit, I = izin, A = alpa. Presensi diubah oleh guru
+        Persentase = Hadir dibagi jumlah pertemuan sejak siswa masuk kelas. S = sakit, I = izin, A = alpa. Presensi diubah oleh guru
         pengampu masing-masing.
       </p>
       <Sheet className="overflow-x-auto">
-        <table className="w-full min-w-max border-collapse text-left">
+        {/* HP: kartu per siswa (T-08) */}
+        <ul className="divide-y divide-garis md:hidden">
+          {students.map((st) => {
+            const all = totalOf(st.id);
+            return (
+              <li key={st.id} className="grid gap-1.5 px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">{st.full_name}</span>
+                  <span className="angka shrink-0 font-display font-bold">{all.total ? `${hadirPercent(all)}%` : "-"}</span>
+                </div>
+                <ul className="angka grid gap-0.5 text-sm">
+                  {subjects.map((s) => {
+                    const c = attendance.get(`${st.id}:${s.taId}`);
+                    return (
+                      <li key={s.taId} className="flex items-baseline justify-between gap-3">
+                        <span className="min-w-0 truncate text-tinta-2">{s.subject.nama}</span>
+                        <span className="shrink-0">{c?.total ? `${hadirPercent(c)}% · S${c.sakit} I${c.izin} A${c.alpa}` : "-"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+        <table className="hidden w-full min-w-max border-collapse text-left md:table">
           <caption className="sr-only">Rekap presensi semua mata pelajaran</caption>
           <thead className="text-sm">
             <tr className="border-b border-garis">

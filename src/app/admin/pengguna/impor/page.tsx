@@ -53,7 +53,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/admin/pen
             href={k === "siswa" ? "/admin/pengguna/impor" : "/admin/pengguna/impor?jenis=guru"}
             aria-current={kind === k ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm",
+              "inline-flex min-h-11 items-center rounded-full md:min-h-9 border px-3.5 text-sm",
               kind === k ? "border-biru bg-biru text-on-biru" : "border-garis-kuat bg-lembar text-tinta-2 hover:text-tinta",
             )}
           >

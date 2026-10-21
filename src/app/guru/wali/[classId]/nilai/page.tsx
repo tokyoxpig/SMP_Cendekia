@@ -32,7 +32,28 @@ export default async function HomeroomGradesPage({ params }: PageProps<"/guru/wa
         </a>
       </div>
       <Sheet className="overflow-x-auto">
-        <table className="w-full min-w-max border-collapse text-left">
+        {/* HP: kartu per siswa berisi nilai tiap mapel (T-08) */}
+        <ul className="divide-y divide-garis md:hidden">
+          {students.map((st) => (
+            <li key={st.id} className="grid gap-1.5 px-4 py-3">
+              <p className="font-medium">{st.full_name}</p>
+              <ul className="angka grid gap-0.5 text-sm">
+                {subjects.map((s) => {
+                  const g = grades.get(`${st.id}:${s.taId}`);
+                  return (
+                    <li key={s.taId} className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate text-tinta-2">{s.subject.nama}</span>
+                      <span className="shrink-0">
+                        T {formatScore(g?.nilai_tugas)} · K {formatScore(g?.nilai_kuis)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ul>
+        <table className="hidden w-full min-w-max border-collapse text-left md:table">
           <caption className="sr-only">Rekap nilai semua mata pelajaran</caption>
           <thead className="text-sm">
             <tr className="border-b border-garis">

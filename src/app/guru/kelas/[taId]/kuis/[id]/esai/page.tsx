@@ -64,7 +64,7 @@ export default async function EssayByQuestionPage({ params, searchParams }: Page
             href={`/guru/kelas/${taId}/kuis/${id}/esai?soal=${q.id}`}
             aria-current={q.id === current.id ? "page" : undefined}
             className={cn(
-              "inline-flex min-h-9 items-center rounded-full border px-3.5 text-sm",
+              "inline-flex min-h-11 items-center rounded-full md:min-h-9 border px-3.5 text-sm",
               q.id === current.id ? "border-biru bg-biru text-on-biru" : "border-garis-kuat bg-lembar text-tinta-2 hover:text-tinta",
             )}
           >
