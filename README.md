@@ -69,6 +69,9 @@ Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<na
 | `npm run backup` / `npm run restore` | Cadangan database dan berkas / pemulihan dari cadangan |
 | `npm run salin-storage` / `npm run salin-data` | Menyalin berkas dan data dari pilot Supabase ke server baru |
 
+**Mau ikut mengembangkan?** Baca dulu [docs/PANDUAN-PENGEMBANGAN.md](docs/PANDUAN-PENGEMBANGAN.md): struktur,
+pola kode, aturan database, tampilan, pengujian, dan alur Git yang dipakai tim.
+
 Menjalankan di VPS dengan Docker Compose, cadangan terjadwal, dan pindah dari Supabase:
 lihat [docs/SERAH-TERIMA.md](docs/SERAH-TERIMA.md). Daftar cek tampilan HP: [docs/CEK-HP.md](docs/CEK-HP.md).
 
