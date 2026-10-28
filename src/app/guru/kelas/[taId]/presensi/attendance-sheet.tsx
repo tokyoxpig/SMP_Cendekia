@@ -18,19 +18,23 @@ const OPTIONS: { value: AttendanceStatus; short: string; on: string }[] = [
 
 type Student = { id: string; full_name: string };
 
-// Satu daftar per pertemuan: guru mengisi semua siswa tanpa membuka halaman tiap siswa (US-8)
+// Satu daftar per pertemuan: guru mengisi semua siswa tanpa membuka halaman tiap siswa.
+// date: presensi baru, dengan pilihan tanggal (paling lambat hari ini) dan status
+// awal Hadir untuk semua siswa (US-10).
 export function AttendanceSheet({
   students,
   initial,
   initialNotes,
   topic,
   action,
+  date,
 }: {
   students: Student[];
   initial: Record<string, AttendanceStatus>;
   initialNotes: Record<string, string>;
   topic: string;
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
+  date?: { defaultValue: string; max: string };
 }) {
   const { state, pending, onSubmit } = useFormAction(action);
   const [statuses, setStatuses] = useState<Record<string, AttendanceStatus | undefined>>(initial);
@@ -45,11 +49,21 @@ export function AttendanceSheet({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <FormMessage state={state} />
-      <div className="grid gap-1.5">
-        <label htmlFor="topic" className="text-sm font-medium">
-          Topik pertemuan
-        </label>
-        <Input id="topic" name="topic" defaultValue={topic} maxLength={160} placeholder="Opsional" />
+      <div className="grid gap-4 sm:grid-cols-[12rem_minmax(0,1fr)]">
+        {date ? (
+          <div className="grid gap-1.5">
+            <label htmlFor="meeting_date" className="text-sm font-medium">
+              Tanggal
+            </label>
+            <Input id="meeting_date" name="meeting_date" type="date" defaultValue={date.defaultValue} max={date.max} required />
+          </div>
+        ) : null}
+        <div className={date ? "grid gap-1.5" : "grid gap-1.5 sm:col-span-2"}>
+          <label htmlFor="topic" className="text-sm font-medium">
+            Topik pertemuan
+          </label>
+          <Input id="topic" name="topic" defaultValue={topic} maxLength={160} placeholder="Opsional" />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -124,7 +138,8 @@ export function AttendanceSheet({
 
       <p className="text-sm text-tinta-2">H = Hadir, S = Sakit, I = Izin, A = Alpa.</p>
 
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 rounded-panel bg-kertas/95 p-1 backdrop-blur-sm lg:bottom-4">
+      {/* Tombol simpan selalu terlihat di bawah layar saat menggulir daftar panjang di HP */}
+      <div className="sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-10 -mx-1 rounded-panel bg-kertas/95 p-1 backdrop-blur-sm lg:bottom-4">
         <SubmitButton pending={pending} className="w-full sm:w-auto">Simpan presensi</SubmitButton>
       </div>
     </form>

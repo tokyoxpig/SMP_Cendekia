@@ -43,10 +43,15 @@ next-env.d.ts
 
 # contoh variabel lingkungan boleh di-commit
 !.env.example
+!.env.docker.example
 
 # hasil npm run db:bundle
-supabase/.bundle.sql
 
 # logo asli (sumber aset di public/brand)
 /Logo SMP Cendikia.png
 /Cendekia Darussalam School Emblem.png
+
+# Klien Prisma hasil generate, cadangan database, dan berkas unggahan lokal
+/src/generated
+/backups
+/data

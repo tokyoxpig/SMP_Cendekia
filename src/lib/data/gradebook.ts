@@ -1,43 +1,56 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { getActiveSemester, getClassRoster, getCourse, getRecapForCourse } from "@/lib/data/queries";
 import type { TrendSeries, WeekPoint } from "@/lib/data/student";
+import { finalizeExpiredAttempts } from "@/lib/data/quiz";
+import { getAttendanceRecap } from "@/lib/data/presensi";
 
 export type GradebookColumn = { id: string; kind: "tugas" | "kuis"; title: string; when: string | null };
 
-// Buku nilai satu kelas-mapel: siswa x (tugas, kuis) + rekap berbobot
+// Buku nilai satu kelas-mapel: siswa x (tugas, kuis) + rekap rata-rata tanpa bobot (R-24)
 export async function getGradebook(taId: string) {
+  // Kuis yang waktunya habis difinalkan dulu agar nilainya ikut terhitung
+  await finalizeExpiredAttempts();
   const course = await getCourse(taId);
-  const supabase = await createClient();
-  const [roster, recap, { data: tasks }, { data: quizzes }] = await Promise.all([
-    getClassRoster(course.class.id),
-    getRecapForCourse(taId),
-    supabase.from("tasks").select("id, title, due_at").eq("ta_id", taId).eq("is_published", true).order("due_at"),
-    supabase.from("quizzes").select("id, title, closes_at, created_at").eq("ta_id", taId).eq("is_published", true).order("created_at"),
-  ]);
-  const taskIds = (tasks ?? []).map((t) => t.id);
-  const quizIds = (quizzes ?? []).map((q) => q.id);
-  const [{ data: subs }, { data: attempts }] = await Promise.all([
-    taskIds.length
-      ? supabase.from("submissions").select("task_id, student_id, score, graded_at, is_late").in("task_id", taskIds)
-      : Promise.resolve({ data: [] as { task_id: string; student_id: string; score: number | null; graded_at: string | null; is_late: boolean }[] }),
-    quizIds.length
-      ? supabase.from("quiz_attempts").select("quiz_id, student_id, total_score, is_final, submitted_at").in("quiz_id", quizIds)
-      : Promise.resolve({ data: [] as { quiz_id: string; student_id: string; total_score: number | null; is_final: boolean; submitted_at: string | null }[] }),
-  ]);
+  const [roster, recap, presence] = await Promise.all([getClassRoster(course.class.id), getRecapForCourse(taId), getAttendanceRecap({ taIds: [taId] })]);
+  const { tasks, quizzes, subs, attempts, exempt } = await db(async (tx) => {
+    const [tasks, quizzes] = await Promise.all([
+      tx.tasks.findMany({ where: { ta_id: taId, is_published: true }, select: { id: true, title: true, due_at: true }, orderBy: { due_at: "asc" } }),
+      tx.quizzes.findMany({
+        where: { ta_id: taId, is_published: true },
+        select: { id: true, title: true, closes_at: true, created_at: true },
+        orderBy: { created_at: "asc" },
+      }),
+    ]);
+    const [subs, attempts, exempt] = await Promise.all([
+      tx.submissions.findMany({
+            where: { task_id: { in: tasks.map((t) => t.id) } },
+            select: { task_id: true, student_id: true, score: true, graded_at: true, first_submitted_at: true },
+          }),
+      tx.quiz_attempts.findMany({
+            where: { quiz_id: { in: quizzes.map((q) => q.id) } },
+            select: { quiz_id: true, student_id: true, total_score: true, is_final: true, submitted_at: true },
+          }),
+      tx.task_exemptions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) } }, select: { task_id: true, student_id: true } }),
+    ]);
+    return { tasks, quizzes, subs, attempts, exempt };
+  });
+  const exempted = new Set(exempt.map((e) => `${e.task_id}:${e.student_id}`));
 
   const columns: GradebookColumn[] = [
     ...(tasks ?? []).map((t) => ({ id: t.id, kind: "tugas" as const, title: t.title, when: t.due_at })),
     ...(quizzes ?? []).map((q) => ({ id: q.id, kind: "kuis" as const, title: q.title, when: q.closes_at })),
   ];
 
-  type Cell = { value: number | null; state: "nilai" | "belum-dinilai" | "kosong" | "terlambat" };
+  type Cell = { value: number | null; state: "nilai" | "belum-dinilai" | "kosong" | "terlambat" | "dibebaskan" };
   const cell = (studentId: string, col: GradebookColumn): Cell => {
     if (col.kind === "tugas") {
+      if (exempted.has(`${col.id}:${studentId}`)) return { value: null, state: "dibebaskan" };
       const s = (subs ?? []).find((x) => x.task_id === col.id && x.student_id === studentId);
       if (!s) return { value: null, state: "kosong" };
       if (!s.graded_at) return { value: null, state: "belum-dinilai" };
-      return { value: s.score, state: s.is_late ? "terlambat" : "nilai" };
+      // Terlambat dihitung saat dibaca agar ikut tenggat terbaru (US-07)
+      return { value: s.score, state: col.when && s.first_submitted_at > col.when ? "terlambat" : "nilai" };
     }
     const a = (attempts ?? []).find((x) => x.quiz_id === col.id && x.student_id === studentId);
     if (!a || !a.submitted_at) return { value: null, state: "kosong" };
@@ -46,10 +59,13 @@ export async function getGradebook(taId: string) {
   };
 
   const recapByStudent = new Map(recap.map((r) => [r.student_id, r]));
+  const presenceByStudent = new Map(presence.map((p) => [p.student_id, p]));
   const rows = roster.map((s) => ({
     student: s,
     cells: columns.map((c) => cell(s.id, c)),
     recap: recapByStudent.get(s.id) ?? null,
+    // Rekap presensi ikut di buku nilai (US-11)
+    presence: presenceByStudent.get(s.id) ?? null,
   }));
 
   return { course, columns, rows };
@@ -63,7 +79,7 @@ const avgOf = (xs: (number | null | undefined)[]) => {
   return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
 };
 
-export type StudentMetrics = { tugas: number | null; kuis: number | null; akhir: number | null; hadir: number | null; tepat: number | null };
+export type StudentMetrics = { tugas: number | null; kuis: number | null; rata: number | null; hadir: number | null; tepat: number | null };
 export type StudentSeries = { id: string; name: string; items: (number | null)[]; metrics: StudentMetrics };
 
 const WEEK = 7 * 24 * 3600_000;
@@ -71,19 +87,14 @@ const WEEK = 7 * 24 * 3600_000;
 // Analisis satu kelas-mapel: buku nilai, tren mingguan, dan data pembanding siswa
 export async function getClassAnalytics(taId: string) {
   const book = await getGradebook(taId);
-  const supabase = await createClient();
   const taskIds = book.columns.filter((c) => c.kind === "tugas").map((c) => c.id);
-  const [{ data: meetings }, { data: subs }, semester] = await Promise.all([
-    supabase.from("meetings").select("id").eq("ta_id", taId),
-    taskIds.length
-      ? supabase.from("submissions").select("task_id, student_id, is_late").in("task_id", taskIds)
-      : Promise.resolve({ data: [] as { task_id: string; student_id: string; is_late: boolean }[] }),
-    getActiveSemester(),
-  ]);
-  const meetingIds = (meetings ?? []).map((m) => m.id);
-  const { data: att } = meetingIds.length
-    ? await supabase.from("attendance").select("student_id, status").in("meeting_id", meetingIds)
-    : { data: [] as { student_id: string; status: string }[] };
+  const semester = await getActiveSemester();
+  const [subs, att] = await db((tx) =>
+    Promise.all([
+      tx.submissions.findMany({ where: { task_id: { in: taskIds } }, select: { task_id: true, student_id: true, first_submitted_at: true } }),
+      tx.attendance.findMany({ where: { meetings: { ta_id: taId } }, select: { student_id: true, status: true } }),
+    ]),
+  );
 
   const now = Date.now();
   // Kolom urut waktu; tanpa tanggal di akhir
@@ -100,8 +111,8 @@ export async function getClassAnalytics(taId: string) {
       if (cell.state === "kosong" && passed(c.when)) return 0;
       return null;
     });
-    const mine = (att ?? []).filter((a) => a.student_id === row.student.id);
-    const onTime = dueTasks.filter((t) => (subs ?? []).some((s) => s.task_id === t.id && s.student_id === row.student.id && !s.is_late)).length;
+    const mine = att.filter((a) => a.student_id === row.student.id);
+    const onTime = dueTasks.filter((t) => subs.some((s) => s.task_id === t.id && s.student_id === row.student.id && s.first_submitted_at <= t.when!)).length;
     return {
       id: row.student.id,
       name: row.student.full_name,
@@ -109,7 +120,7 @@ export async function getClassAnalytics(taId: string) {
       metrics: {
         tugas: row.recap?.nilai_tugas === null || row.recap?.nilai_tugas === undefined ? null : Number(row.recap.nilai_tugas),
         kuis: row.recap?.nilai_kuis === null || row.recap?.nilai_kuis === undefined ? null : Number(row.recap.nilai_kuis),
-        akhir: row.recap?.nilai_akhir === null || row.recap?.nilai_akhir === undefined ? null : Number(row.recap.nilai_akhir),
+        rata: row.recap?.rata_rata === null || row.recap?.rata_rata === undefined ? null : Number(row.recap.rata_rata),
         hadir: mine.length ? Math.round((mine.filter((a) => a.status === "hadir").length / mine.length) * 100) : null,
         tepat: dueTasks.length ? Math.round((onTime / dueTasks.length) * 100) : null,
       },
@@ -123,7 +134,7 @@ export async function getClassAnalytics(taId: string) {
     metrics: {
       tugas: avgOf(students.map((s) => s.metrics.tugas)),
       kuis: avgOf(students.map((s) => s.metrics.kuis)),
-      akhir: avgOf(students.map((s) => s.metrics.akhir)),
+      rata: avgOf(students.map((s) => s.metrics.rata)),
       hadir: avgOf(students.map((s) => s.metrics.hadir)),
       tepat: avgOf(students.map((s) => s.metrics.tepat)),
     },

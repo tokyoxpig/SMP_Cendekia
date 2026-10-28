@@ -1,7 +1,11 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
+import { db } from "@/lib/auth/dal";
 import { getCourses, namesById } from "@/lib/data/queries";
 import type { Course } from "@/lib/types";
+import { finalizeExpiredAttempts } from "@/lib/data/quiz";
+import { getWaliClasses, type HomeroomClass } from "@/lib/data/homeroom";
+import { getUstadzClasses } from "@/lib/data/tahfiz";
+import { todayWib } from "@/lib/format";
 
 export type GradingItem = {
   kind: "tugas" | "kuis";
@@ -15,30 +19,32 @@ export type GradingItem = {
 // Antrean penilaian guru: tugas yang sudah dikumpulkan tetapi belum dinilai,
 // dan kuis yang esainya belum dinilai (Dashboard di PRD)
 export async function getTeacherQueue(teacherId: string) {
+  // Kuis yang waktunya habis difinalkan dulu agar esainya ikut masuk antrean
+  await finalizeExpiredAttempts();
   const courses = (await getCourses()).filter((c) => c.teacher_id === teacherId);
   const taIds = courses.map((c) => c.id);
   if (taIds.length === 0) return { courses, items: [] as GradingItem[], upcoming: [] as { id: string; title: string; due_at: string; course: Course }[] };
 
-  const supabase = await createClient();
-  const [{ data: tasks }, { data: quizzes }] = await Promise.all([
-    supabase.from("tasks").select("id, ta_id, title, due_at").in("ta_id", taIds),
-    supabase.from("quizzes").select("id, ta_id, title").in("ta_id", taIds),
-  ]);
-  const taskIds = (tasks ?? []).map((t) => t.id);
-  const quizIds = (quizzes ?? []).map((q) => q.id);
-  const [{ data: subs }, { data: attempts }] = await Promise.all([
-    taskIds.length
-      ? supabase.from("submissions").select("task_id").in("task_id", taskIds).is("graded_at", null)
-      : Promise.resolve({ data: [] as { task_id: string }[] }),
-    quizIds.length
-      ? supabase.from("quiz_attempts").select("quiz_id").in("quiz_id", quizIds).eq("is_final", false).not("submitted_at", "is", null)
-      : Promise.resolve({ data: [] as { quiz_id: string }[] }),
-  ]);
+  const { tasks, quizzes, subs, attempts } = await db(async (tx) => {
+    const [tasks, quizzes] = await Promise.all([
+      tx.tasks.findMany({ where: { ta_id: { in: taIds } }, select: { id: true, ta_id: true, title: true, due_at: true } }),
+      tx.quizzes.findMany({ where: { ta_id: { in: taIds } }, select: { id: true, ta_id: true, title: true } }),
+    ]);
+    const [subs, attempts] = await Promise.all([
+      tx.submissions.findMany({ where: { task_id: { in: tasks.map((t) => t.id) }, graded_at: null }, select: { task_id: true, submitted_at: true, returned_at: true } }),
+      tx.quiz_attempts.findMany({
+            where: { quiz_id: { in: quizzes.map((q) => q.id) }, is_final: false, submitted_at: { not: null } },
+            select: { quiz_id: true },
+          }),
+    ]);
+    return { tasks, quizzes, subs, attempts };
+  });
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const items: GradingItem[] = [];
   for (const t of tasks ?? []) {
-    const pending = (subs ?? []).filter((s) => s.task_id === t.id).length;
+    // Yang dikembalikan untuk revisi dan belum dikirim ulang siswa tidak menunggu nilai
+    const pending = (subs ?? []).filter((s) => s.task_id === t.id && !(s.returned_at && s.returned_at > s.submitted_at)).length;
     if (pending) items.push({ kind: "tugas", id: t.id, title: t.title, course: courseById.get(t.ta_id)!, pending, href: `/guru/kelas/${t.ta_id}/tugas/${t.id}` });
   }
   for (const q of quizzes ?? []) {
@@ -65,15 +71,12 @@ export type ActivityStats = { done: number; pending: number };
 // tugas: done = jumlah pengumpulan, pending = belum dinilai
 // kuis:  done = siswa yang sudah mengirim, pending = esai belum dinilai
 export async function getOutlineStats(taskIds: string[], quizIds: string[]) {
-  const supabase = await createClient();
-  const [{ data: subs }, { data: attempts }] = await Promise.all([
-    taskIds.length
-      ? supabase.from("submissions").select("task_id, graded_at").in("task_id", taskIds)
-      : Promise.resolve({ data: [] as { task_id: string; graded_at: string | null }[] }),
-    quizIds.length
-      ? supabase.from("quiz_attempts").select("quiz_id, is_final").in("quiz_id", quizIds).not("submitted_at", "is", null)
-      : Promise.resolve({ data: [] as { quiz_id: string; is_final: boolean }[] }),
-  ]);
+  const [subs, attempts] = await db((tx) =>
+    Promise.all([
+      tx.submissions.findMany({ where: { task_id: { in: taskIds } }, select: { task_id: true, graded_at: true } }),
+      tx.quiz_attempts.findMany({ where: { quiz_id: { in: quizIds }, submitted_at: { not: null } }, select: { quiz_id: true, is_final: true } }),
+    ]),
+  );
   const tasks = new Map<string, ActivityStats>();
   for (const s of subs ?? []) {
     const cur = tasks.get(s.task_id) ?? { done: 0, pending: 0 };
@@ -99,15 +102,15 @@ export async function getGradingRows(teacherId: string, taId?: string) {
   const list = taId ? items.filter((i) => i.course.id === taId) : items;
   const taskIds = list.filter((i) => i.kind === "tugas").map((i) => i.id);
   const quizIds = list.filter((i) => i.kind === "kuis").map((i) => i.id);
-  const supabase = await createClient();
-  const [{ data: subs }, { data: attempts }] = await Promise.all([
-    taskIds.length
-      ? supabase.from("submissions").select("task_id, submitted_at, graded_at").in("task_id", taskIds)
-      : Promise.resolve({ data: [] as { task_id: string; submitted_at: string; graded_at: string | null }[] }),
-    quizIds.length
-      ? supabase.from("quiz_attempts").select("quiz_id, submitted_at, is_final").in("quiz_id", quizIds).not("submitted_at", "is", null)
-      : Promise.resolve({ data: [] as { quiz_id: string; submitted_at: string; is_final: boolean }[] }),
-  ]);
+  const [subs, attempts] = await db((tx) =>
+    Promise.all([
+      tx.submissions.findMany({ where: { task_id: { in: taskIds } }, select: { task_id: true, submitted_at: true, graded_at: true } }),
+      tx.quiz_attempts.findMany({
+            where: { quiz_id: { in: quizIds }, submitted_at: { not: null } },
+            select: { quiz_id: true, submitted_at: true, is_final: true },
+          }),
+    ]),
+  );
   const rows: GradingRow[] = list
     .map((i) => {
       const mine = i.kind === "tugas" ? (subs ?? []).filter((s) => s.task_id === i.id) : [];
@@ -135,30 +138,42 @@ export async function getTeacherHome(teacherId: string, month: { start: Date; en
     return { courses, grading: [] as GradingRow[], calendar: [] as CalendarEvent[], activity: [] as ActivityRow[], recent: [] as Course[], students: new Map<string, number>() };
   }
 
-  const supabase = await createClient();
   const courseById = new Map(courses.map((c) => [c.id, c]));
-  const [{ data: tasks }, { data: monthTasks }, { data: monthQuizzes }, { data: members }, { data: visits }] = await Promise.all([
-    supabase.from("tasks").select("id, ta_id, title").in("ta_id", taIds),
-    supabase.from("tasks").select("id, ta_id, title, due_at").in("ta_id", taIds).eq("is_published", true).gte("due_at", month.start.toISOString()).lt("due_at", month.end.toISOString()),
-    supabase.from("quizzes").select("id, ta_id, title, closes_at").in("ta_id", taIds).eq("is_published", true).gte("closes_at", month.start.toISOString()).lt("closes_at", month.end.toISOString()),
-    supabase.from("class_students").select("class_id").in("class_id", classIds),
-    supabase.rpc("my_recent_courses", { p_limit: 6 }),
-  ]);
-  const taskById = new Map((tasks ?? []).map((t) => [t.id, t]));
-
   // Aktivitas terakhir milik guru: isi kelas yang dibuat/diubah dan penilaian tugas
   const LIMIT = 8;
-  const recentOf = (table: "materials" | "tasks" | "quizzes" | "course_sections") =>
-    supabase.from(table).select("id, ta_id, title, created_at, updated_at").in("ta_id", taIds).order("updated_at", { ascending: false }).limit(LIMIT);
-  const [mats, tsks, qzs, secs, { data: graded }] = await Promise.all([
-    recentOf("materials"),
-    recentOf("tasks"),
-    recentOf("quizzes"),
-    recentOf("course_sections"),
-    taskById.size
-      ? supabase.from("submissions").select("id, task_id, student_id, graded_at").eq("graded_by", teacherId).not("graded_at", "is", null).order("graded_at", { ascending: false }).limit(LIMIT)
-      : Promise.resolve({ data: [] as { id: string; task_id: string; student_id: string; graded_at: string }[] }),
-  ]);
+  const recentArgs = {
+    where: { ta_id: { in: taIds } },
+    select: { id: true, ta_id: true, title: true, created_at: true, updated_at: true },
+    orderBy: { updated_at: "desc" as const },
+    take: LIMIT,
+  };
+  const { tasks, monthTasks, monthQuizzes, members, visits, mats, tsks, qzs, secs, graded } = await db(async (tx) => {
+    const [tasks, monthTasks, monthQuizzes, members, visits, mats, tsks, qzs, secs, graded] = await Promise.all([
+      tx.tasks.findMany({ where: { ta_id: { in: taIds } }, select: { id: true, ta_id: true, title: true } }),
+      tx.tasks.findMany({
+        where: { ta_id: { in: taIds }, is_published: true, due_at: { gte: month.start, lt: month.end } },
+        select: { id: true, ta_id: true, title: true, due_at: true },
+      }),
+      tx.quizzes.findMany({
+        where: { ta_id: { in: taIds }, is_published: true, closes_at: { gte: month.start, lt: month.end } },
+        select: { id: true, ta_id: true, title: true, closes_at: true },
+      }),
+      tx.class_students.findMany({ where: { class_id: { in: classIds } }, select: { class_id: true } }),
+      tx.$queryRaw<{ ta_id: string }[]>`select ta_id::text from public.my_recent_courses(6)`,
+      tx.materials.findMany(recentArgs),
+      tx.tasks.findMany(recentArgs),
+      tx.quizzes.findMany(recentArgs),
+      tx.course_sections.findMany(recentArgs),
+      tx.submissions.findMany({
+        where: { graded_by: teacherId, graded_at: { not: null } },
+        select: { id: true, task_id: true, student_id: true, graded_at: true },
+        orderBy: { graded_at: "desc" },
+        take: LIMIT,
+      }),
+    ]);
+    return { tasks, monthTasks, monthQuizzes, members, visits, mats, tsks, qzs, secs, graded };
+  });
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
   type ContentRow = { id: string; ta_id: string; title: string; created_at: string; updated_at: string };
   const NOUN = { materi: "materi", tugas: "tugas", kuis: "kuis", minggu: "minggu" } as const;
   const content = (kind: "materi" | "tugas" | "kuis" | "minggu", list: ContentRow[] | null, path: (r: ContentRow) => string) =>
@@ -176,13 +191,13 @@ export async function getTeacherHome(teacherId: string, month: { start: Date; en
         href: path(r),
       };
     });
-  const gradedRows = graded ?? [];
+  const gradedRows = graded.filter((g) => taskById.has(g.task_id)) as { id: string; task_id: string; student_id: string; graded_at: string }[];
   const studentNames = await namesById(gradedRows.map((g) => g.student_id));
   const activity: ActivityRow[] = [
-    ...content("materi", mats.data as ContentRow[] | null, (r) => `/guru/kelas/${r.ta_id}/materi/${r.id}`),
-    ...content("tugas", tsks.data as ContentRow[] | null, (r) => `/guru/kelas/${r.ta_id}/tugas/${r.id}`),
-    ...content("kuis", qzs.data as ContentRow[] | null, (r) => `/guru/kelas/${r.ta_id}/kuis/${r.id}`),
-    ...content("minggu", secs.data as ContentRow[] | null, (r) => `/guru/kelas/${r.ta_id}/minggu#minggu-${r.id}`),
+    ...content("materi", mats, (r) => `/guru/kelas/${r.ta_id}/materi/${r.id}`),
+    ...content("tugas", tsks, (r) => `/guru/kelas/${r.ta_id}/tugas/${r.id}`),
+    ...content("kuis", qzs, (r) => `/guru/kelas/${r.ta_id}/kuis/${r.id}`),
+    ...content("minggu", secs, (r) => `/guru/kelas/${r.ta_id}/minggu#minggu-${r.id}`),
     ...gradedRows.flatMap((g) => {
       const t = taskById.get(g.task_id);
       if (!t) return [];
@@ -203,13 +218,93 @@ export async function getTeacherHome(teacherId: string, month: { start: Date; en
     .slice(0, LIMIT);
 
   const calendar: CalendarEvent[] = [
-    ...(monthTasks ?? []).map((t) => ({ kind: "tugas" as const, id: t.id, title: t.title, at: t.due_at, course: courseById.get(t.ta_id)! })),
-    ...(monthQuizzes ?? []).map((q) => ({ kind: "kuis" as const, id: q.id, title: q.title, at: q.closes_at as string, course: courseById.get(q.ta_id)! })),
+    ...monthTasks.map((t) => ({ kind: "tugas" as const, id: t.id, title: t.title, at: t.due_at, course: courseById.get(t.ta_id)! })),
+    ...monthQuizzes.map((q) => ({ kind: "kuis" as const, id: q.id, title: q.title, at: q.closes_at as string, course: courseById.get(q.ta_id)! })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
-  const recent = ((visits ?? []) as { ta_id: string }[]).map((v) => courseById.get(v.ta_id)).filter((c): c is Course => Boolean(c));
+  const recent = visits.map((v) => courseById.get(v.ta_id)).filter((c): c is Course => Boolean(c));
   const students = new Map<string, number>();
-  for (const m of members ?? []) students.set(m.class_id, (students.get(m.class_id) ?? 0) + 1);
+  for (const m of members) students.set(m.class_id, (students.get(m.class_id) ?? 0) + 1);
 
   return { courses, grading, calendar, activity, recent, students };
+}
+
+// Blok tambahan beranda guru (US-27): tenggat terdekat, kuis yang sedang
+// berlangsung, tanggal presensi terakhir per mapel, kartu wali kelas, dan
+// kartu tahfiz (siswa yang belum ada setoran minggu ini).
+export type Upcoming = { kind: "tugas" | "kuis"; id: string; title: string; at: string; course: Course; href: string };
+export type TahfizCard = { classId: string; nama: string; missing: { id: string; full_name: string }[]; total: number };
+
+export async function getTeacherDashboard(teacherId: string) {
+  const courses = (await getCourses()).filter((c) => c.teacher_id === teacherId);
+  const taIds = courses.map((c) => c.id);
+  const courseById = new Map(courses.map((c) => [c.id, c]));
+  const now = new Date();
+  const weekAhead = new Date(now.getTime() + 7 * 24 * 3600_000);
+  const [wali, tahfizClasses] = await Promise.all([getWaliClasses(teacherId), getUstadzClasses(teacherId)]);
+
+  // Minggu berjalan (Senin-Minggu) dalam WIB
+  const today = todayWib();
+  const dow = (new Date(`${today}T12:00:00+07:00`).getUTCDay() + 6) % 7;
+  const weekStart = new Date(Date.parse(`${today}T00:00:00Z`) - dow * 86400_000).toISOString().slice(0, 10);
+
+  const { tasks, quizzes, meetings, members, setoran } = await db(async (tx) => {
+    const [tasks, quizzes, meetings, members, setoran] = await Promise.all([
+      taIds.length
+        ? tx.tasks.findMany({
+            where: { ta_id: { in: taIds }, is_published: true, due_at: { gte: now, lte: weekAhead } },
+            select: { id: true, ta_id: true, title: true, due_at: true },
+          })
+        : [],
+      taIds.length
+        ? tx.quizzes.findMany({
+            where: { ta_id: { in: taIds }, is_published: true, closes_at: { gte: now } },
+            select: { id: true, ta_id: true, title: true, opens_at: true, closes_at: true },
+          })
+        : [],
+      taIds.length
+        ? tx.meetings.groupBy({ by: ["ta_id"], where: { ta_id: { in: taIds } }, _max: { meeting_date: true } })
+        : [],
+      tahfizClasses.length
+        ? tx.class_students.findMany({
+            where: { class_id: { in: tahfizClasses.map((c) => c.id) }, profiles: { is_active: true, deleted_at: null } },
+            select: { class_id: true, profiles: { select: { id: true, full_name: true } } },
+          })
+        : [],
+      tahfizClasses.length
+        ? tx.hafalan.findMany({
+            where: { class_id: { in: tahfizClasses.map((c) => c.id) }, tanggal: { gte: new Date(`${weekStart}T00:00:00Z`) } },
+            select: { class_id: true, student_id: true },
+          })
+        : [],
+    ]);
+    return { tasks, quizzes, meetings, members, setoran };
+  });
+
+  const upcoming: Upcoming[] = [
+    ...tasks.map((t) => ({ kind: "tugas" as const, id: t.id, title: t.title, at: t.due_at, course: courseById.get(t.ta_id)!, href: `/guru/kelas/${t.ta_id}/tugas/${t.id}` })),
+    ...quizzes
+      .filter((q) => q.closes_at && q.closes_at <= weekAhead.toISOString())
+      .map((q) => ({ kind: "kuis" as const, id: q.id, title: q.title, at: q.closes_at!, course: courseById.get(q.ta_id)!, href: `/guru/kelas/${q.ta_id}/kuis/${q.id}` })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  const running = quizzes
+    .filter((q) => q.opens_at && q.opens_at <= now.toISOString())
+    .map((q) => ({ id: q.id, title: q.title, closes_at: q.closes_at!, course: courseById.get(q.ta_id)!, href: `/guru/kelas/${q.ta_id}/kuis/${q.id}/hasil` }));
+
+  const lastMeeting = new Map(meetings.map((m) => [m.ta_id, m._max.meeting_date as string | null]));
+  const attendance = courses.map((c) => ({ course: c, last: lastMeeting.get(c.id) ?? null, href: `/guru/kelas/${c.id}/presensi` }));
+
+  const done = new Set(setoran.map((h) => `${h.class_id}:${h.student_id}`));
+  const tahfiz: TahfizCard[] = tahfizClasses.map((c) => {
+    const students = members.filter((m) => m.class_id === c.id).map((m) => m.profiles);
+    return {
+      classId: c.id,
+      nama: c.nama,
+      total: students.length,
+      missing: students.filter((st) => !done.has(`${c.id}:${st.id}`)).sort((a, b) => a.full_name.localeCompare(b.full_name, "id")),
+    };
+  });
+
+  return { upcoming, running, attendance, wali: wali as HomeroomClass[], tahfiz };
 }

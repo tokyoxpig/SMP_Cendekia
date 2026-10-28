@@ -1,8 +1,10 @@
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { withSystem, withUser, type Tx } from "@/lib/db";
+import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 import { homeFor, isRole, type Role } from "@/lib/roles";
 
 export type Viewer = {
@@ -10,30 +12,43 @@ export type Viewer = {
   role: Role;
   fullName: string;
   username: string;
+  // Super Admin = akun admin dengan penanda khusus, tetap di area /admin (R-06)
+  isSuperAdmin: boolean;
+  // Masih memakai kata sandi awal dari Admin: tampilkan pengingat (US-15)
+  mustChangePassword: boolean;
+};
+
+type SessionRow = {
+  role: string;
+  full_name: string;
+  username: string;
+  is_super_admin: boolean;
+  is_active: boolean;
+  password_changed_at: string | null;
+  sessions_valid_after: string | null;
 };
 
 // Data Access Layer: satu-satunya tempat membaca siapa pengguna yang login.
-// cache() memastikan sesi hanya dibaca sekali per permintaan.
+// cache() memastikan sesi hanya dibaca sekali per permintaan. Status akun
+// diperiksa ke database setiap kali, jadi akun yang dinonaktifkan atau dihapus
+// langsung ditolak pada permintaan berikutnya (US-01), dan token yang terbit
+// sebelum kata sandi diganti/direset tidak berlaku lagi.
 export const getViewer = cache(async (): Promise<Viewer | null> => {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const userId = data?.claims?.sub;
-  if (!userId) return null;
+  const store = await cookies();
+  const claims = await verifySession(store.get(SESSION_COOKIE)?.value);
+  if (!claims) return null;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, role, full_name, username, is_active, deleted_at")
-    .eq("id", userId)
-    .maybeSingle();
-
-  // Akun yang dinonaktifkan Admin tidak boleh lagi mengakses (US-2, US-11)
-  if (!profile || !profile.is_active || profile.deleted_at || !isRole(profile.role)) return null;
+  const [session] = await withSystem((tx) => tx.$queryRaw<SessionRow[]>`select * from private.session_lookup(${claims.sub}::uuid)`);
+  if (!session || !session.is_active || !isRole(session.role)) return null;
+  if (session.sessions_valid_after && claims.iat * 1000 < Date.parse(session.sessions_valid_after)) return null;
 
   return {
-    id: profile.id,
-    role: profile.role,
-    fullName: profile.full_name,
-    username: profile.username,
+    id: claims.sub,
+    role: session.role,
+    fullName: session.full_name,
+    username: session.username,
+    isSuperAdmin: session.role === "admin" && session.is_super_admin,
+    mustChangePassword: session.password_changed_at === null,
   };
 });
 
@@ -47,4 +62,18 @@ export async function requireRole(...roles: Role[]): Promise<Viewer> {
   if (!viewer) redirect("/keluar");
   if (!roles.includes(viewer.role)) redirect(homeFor(viewer.role));
   return viewer;
+}
+
+// Pengelolaan akun Admin hanya untuk Super Admin (US-16)
+export async function requireSuperAdmin(): Promise<Viewer> {
+  const viewer = await requireRole("admin");
+  if (!viewer.isSuperAdmin) redirect("/admin");
+  return viewer;
+}
+
+// Query database sebagai pengguna yang login; RLS berlaku penuh (TR-04)
+export async function db<T>(fn: (tx: Tx) => Promise<T>, opts?: { timeout?: number }) {
+  const viewer = await getViewer();
+  if (!viewer) redirect("/keluar");
+  return withUser(viewer.id, fn, opts);
 }

@@ -1,6 +1,6 @@
 # LMS Cendekia
 
-Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Capstone (PRD v1.1).
+Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Capstone (PRD v1.1, ditambah user story baru dari PRD v1.3; lihat [Fitur PRD v1.3](#fitur-prd-v13)). Penyesuaian fitur lama ke v1.3 dicatat terpisah di dokumen Laporan Penyesuaian v1.3.
 
 | Lapisan | Teknologi |
 |---|---|
@@ -8,7 +8,7 @@ Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Caps
 | Backend/Server | Next.js 16: Server Actions, Route Handlers, Proxy |
 | Database | PostgreSQL di Supabase, Row Level Security, Storage |
 
-Tiga peran: **Admin Sekolah**, **Guru**, dan **Siswa**. Orang tua memantau anak lewat akun siswa.
+Tiga peran: **Admin Sekolah** (satu akun di antaranya Super Admin), **Guru** (bisa menjadi wali kelas dan ustadz tahfiz), dan **Siswa**. Orang tua tidak punya akun; mereka menerima ringkasan laporan PDF dari wali kelas atau Admin.
 
 ## Menjalankan pertama kali
 
@@ -20,13 +20,18 @@ Tiga peran: **Admin Sekolah**, **Guru**, dan **Siswa**. Orang tua memantau anak 
 ### 2. Isi variabel lingkungan
 ```bash
 cp .env.example .env.local
-# lalu isi NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY
+# lalu isi MIGRATION_DATABASE_URL, DATABASE_URL, SESSION_SECRET, dan kunci Supabase
 ```
 
 ### 3. Buat tabel, aturan akses, dan storage
-Pilih salah satu:
-- **SQL Editor** (paling mudah): jalankan `npm run db:bundle`, buka `supabase/.bundle.sql`, salin semua isinya ke **SQL Editor** di dashboard Supabase, lalu klik **Run**.
-- **Supabase CLI**: `npx supabase link --project-ref <ref>` lalu `npx supabase db push`.
+Skema dikelola Prisma Migrate dari berkas SQL di `prisma/migrations/` (TR-01):
+```bash
+npm run db:migrate   # memasang migrasi yang belum ada (prisma migrate deploy)
+npm run db:generate  # membuat klien Prisma
+```
+Database Supabase yang dulu dipasang lewat SQL Editor perlu di-*baseline* sekali: jalankan
+`node --env-file=.env.local scripts/db/cek-supabase.mjs` untuk melihat migrasi yang sudah ada, tandai
+dengan `npx prisma migrate resolve --applied <nama>`, lalu `npm run db:migrate`.
 
 ### 4. Isi data dummy dan jalankan
 ```bash
@@ -39,9 +44,14 @@ Semua akun dummy memakai kata sandi `cendekia2026`:
 
 | Peran | Username |
 |---|---|
+| Super Admin | `superadmin` |
 | Admin | `admin` |
-| Guru | `hendra.saputra` (IPA), `rahmi.fitria` (MTK, B. Arab), `fauzan.akbar` (B. Indonesia, PKN) |
+| Guru | `hendra.saputra` (IPA, wali VIII-A, ustadz tahfiz VIII-A), `rahmi.fitria` (MTK, B. Arab, wali VIII-B), `fauzan.akbar` (B. Indonesia, PKN, ustadz tahfiz VIII-B) |
 | Siswa | `rizki.maulana`, `cut.aisyah`, ... (VIII-A), `syahrul.ramadhan`, ... (VIII-B) |
+
+### Memperbarui database yang sudah berjalan
+Jalankan `npm run db:migrate` lalu `npm run seed` lagi. Seed aman dijalankan ulang dan menambahkan akun `superadmin`, data wali, ustadz tahfiz, contoh hafalan, dan catatan wali.
+Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<nama>/migration.sql`, jalankan `npm run db:migrate`, lalu `npm run db:pull` dan `npm run db:generate`. Jangan memakai `prisma migrate dev`, karena RLS, trigger, dan fungsi hanya ada di SQL.
 
 ## Perintah
 
@@ -51,20 +61,33 @@ Semua akun dummy memakai kata sandi `cendekia2026`:
 | `npm run build` | Build produksi |
 | `npm run lint` / `npm run typecheck` | Pemeriksaan kode |
 | `npm run test:db` | Menjalankan semua migrasi di Postgres lokal (PGlite) lalu menguji RLS dan aturan bisnis per peran. Tidak butuh Supabase. |
-| `npm run seed` | Mengisi data dummy ke Supabase |
-| `npm run db:bundle` | Menggabungkan migrasi menjadi satu berkas SQL |
+| `npm run test:unit` | Menguji aturan tanpa database, misalnya pembacaan CSV impor, username otomatis, dan pratinjau baris. |
+| `npm run seed` | Mengisi data dummy |
+| `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
+| `npm run db:pull` / `db:generate` | Membaca skema dari database / membuat klien Prisma |
+| `npm run super-admin -- buat ...` / `reset` | Membuat Super Admin pertama / memulihkan kata sandinya dari server |
+| `npm run backup` / `npm run restore` | Cadangan database dan berkas / pemulihan dari cadangan |
+| `npm run salin-storage` / `npm run salin-data` | Menyalin berkas dan data dari pilot Supabase ke server baru |
+
+**Mau ikut mengembangkan?** Baca dulu [docs/PANDUAN-PENGEMBANGAN.md](docs/PANDUAN-PENGEMBANGAN.md): struktur,
+pola kode, aturan database, tampilan, pengujian, dan alur Git yang dipakai tim.
+
+Menjalankan di VPS dengan Docker Compose, cadangan terjadwal, dan pindah dari Supabase:
+lihat [docs/SERAH-TERIMA.md](docs/SERAH-TERIMA.md). Daftar cek tampilan HP: [docs/CEK-HP.md](docs/CEK-HP.md).
 
 ## Struktur
 
 ```
-supabase/migrations/   skema, RLS, logika kuis/tugas, log audit, storage
-supabase/tests/        uji RLS per peran (bahan Black Box Testing)
+prisma/migrations/     skema, RLS, logika kuis/tugas, log audit, storage (SQL, Prisma Migrate)
+tests/db/              uji RLS per peran (bahan Black Box Testing)
 src/proxy.ts           cek sesi & peran sebelum halaman dirender (TR-02)
 src/lib/auth/dal.ts    requireRole(): dipanggil di setiap halaman dan aksi
 src/app/admin|guru|siswa/        halaman per peran
 src/app/*/actions.ts   Server Actions (semua perubahan data)
 src/components/        komponen UI bersama
-scripts/               seed data dummy, olah logo, gabung SQL
+scripts/               seed, Super Admin, cadangan/pemulihan, salin data & berkas ke VPS
+docker/, Dockerfile, docker-compose.yml   menjalankan di VPS (T-09)
+docs/                  serah terima, cek tampilan HP, ERD
 ```
 
 ## Keamanan berlapis
@@ -74,10 +97,27 @@ scripts/               seed data dummy, olah logo, gabung SQL
 4. **Trigger**: nilai tidak bisa diubah siswa, jawaban terkunci setelah dinilai (R-04), tenggat dijaga (R-02).
 5. **Log audit**: setiap perubahan data master, nilai, dan presensi tercatat (TR-04).
 
+## Fitur PRD v1.3
+| User story | Di mana | Catatan |
+|---|---|---|
+| US-16 Super Admin mengelola akun Admin | Admin > **Akun Admin** (hanya Super Admin) | Super Admin = akun admin dengan penanda `is_super_admin`, tetap di area `/admin`. Kata sandi Admin dibuat acak dan tampil sekali; reset tercatat di log. Admin biasa tidak bisa membuat, mengubah, atau mereset akun Admin. |
+| US-18 Kenaikan kelas dan salin penugasan | Admin > Semester > **Salin semester dan kenaikan kelas** | Salin kelas, wali kelas, dan pengampu (opsional anggota kelas) ke semester aktif; kenaikan per kelas dengan pengecualian siswa yang tidak naik. Data semester lama tidak berubah. |
+| US-20 Wali kelas melihat rekap lintas mapel | Guru > **Perwalian** (muncul bila wali kelas) | Rata-rata tugas dan kuis, presensi, dan hafalan semua mapel di kelasnya. Baca saja (dijaga RLS). |
+| US-21 Admin menugaskan ustadz tahfiz | Admin > **Tahfiz** | Satu kelas boleh lebih dari satu ustadz (akun guru). |
+| US-22 Ustadz mencatat hafalan | Guru > **Tahfiz** (muncul bila ditugaskan) | Daftar 114 surah; ayat melebihi jumlah ayat surah dan tanggal masa depan ditolak database. Ustadz hanya mengubah entrinya sendiri; siswa tidak punya akses. Predikat Mumtaz, Jayyid Jiddan, Jayyid, Maqbul adalah usulan tim (R-27). |
+| US-23 Ringkasan laporan PDF | Admin > **Laporan**, Guru > Perwalian > **Laporan** | Satu siswa = PDF, satu kelas = ZIP berisi satu PDF per siswa. Seksi: presensi, tugas dan kuis, hafalan, catatan wali kelas. Dibuat di server dengan `pdf-lib`; pembuatan laporan tercatat di log. |
+| US-24 WhatsApp wali | Halaman laporan | Tombol `wa.me` membuka percakapan; PDF dilampirkan manual. Nama dan nomor WA wali diisi Admin di halaman detail siswa, tidak pernah terbaca siswa. |
+
+Menandai Super Admin di project Supabase yang sudah ada (hanya bisa lewat SQL, bukan dari aplikasi):
+
+```sql
+update public.profiles set is_super_admin = true where username = 'nama.akun.admin';
+```
+
 ## Aturan bisnis yang perlu dikonfirmasi saat UAT
 - **R-02** tugas terlambat: bisa diatur guru per tugas (diterima berlabel "Terlambat" atau ditolak).
 - **R-05** kuis: durasi diatur guru, sekali kerja, otomatis terkirim saat waktu habis.
-- **Rekap nilai**: tugas lewat tenggat tanpa pengumpulan dan kuis tertutup tanpa dikerjakan dihitung 0. Bobot tugas/kuis diatur admin per kelas-mapel (bawaan 50/50).
+- **Rekap nilai (R-24)**: rata-rata biasa semua tugas dan kuis, tanpa bobot, tanpa nilai akhir, dan tanpa KKM. Tugas lewat tenggat tanpa pengumpulan dan kuis tertutup tanpa dikerjakan dihitung 0. Rekap bersifat indikatif, bukan nilai rapor.
 
 ## Desain
 Konsep "Buku Tulis" dengan warna dari logo sekolah: biru navy `#04296D` sebagai aksen utama, kuning sebagai stabilo penanda tenggat < 48 jam, dan merah seperti margin buku untuk status bermasalah. Font: Plus Jakarta Sans (judul) dan Lexend (isi, dirancang untuk keterbacaan). Mendukung mode gelap mengikuti pengaturan perangkat.

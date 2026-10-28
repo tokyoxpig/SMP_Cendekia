@@ -1,19 +1,14 @@
 // Mengisi data dummy untuk pengembangan dan demo (Asumsi PRD K-6: data dummy).
 // Jalankan setelah migrasi:  npm run seed
 // Aman dijalankan ulang: data yang sudah ada dilewati.
-import { createClient } from "@supabase/supabase-js";
+import bcrypt from "bcryptjs";
+import { connect } from "./lib/tabel.mjs";
+import { insertQuestions } from "./lib/kuis.mjs";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const secret = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-const domain = process.env.NEXT_PUBLIC_AUTH_EMAIL_DOMAIN ?? "lms.cendekia.sch.id";
 const PASSWORD = process.env.SEED_PASSWORD ?? "cendekia2026";
-
-if (!url || !secret) {
-  console.error("Isi NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SECRET_KEY di .env.local terlebih dahulu.");
-  process.exit(1);
-}
-
-const db = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = connect();
+await db.connect();
+const HASH = await bcrypt.hash(PASSWORD, 10);
 
 async function must(promise, label) {
   const { data, error } = await promise;
@@ -24,16 +19,13 @@ async function must(promise, label) {
 async function user(username, role, full_name, extra = {}) {
   const existing = await must(db.from("profiles").select("id").eq("username", username).maybeSingle(), `cek ${username}`);
   if (existing) return existing.id;
-  const { data, error } = await db.auth.admin.createUser({
-    email: `${username}@${domain}`,
-    password: PASSWORD,
-    email_confirm: true,
-    app_metadata: { role },
-    user_metadata: { full_name },
-  });
-  if (error) throw new Error(`buat akun ${username}: ${error.message}`);
-  await must(db.from("profiles").insert({ id: data.user.id, role, username, full_name, ...extra }), `profil ${username}`);
-  return data.user.id;
+  const row = await must(db.from("profiles").insert({ role, username, full_name, ...extra }).select("id").single(), `profil ${username}`);
+  // Hash bcrypt di tabel kata sandi aplikasi (TR-03); akun dummy dianggap sudah mengganti sandi awal
+  await db.query(
+    "insert into private.user_credentials (user_id, password_hash, password_changed_at) values ($1, $2, now()) on conflict (user_id) do nothing",
+    [row.id, HASH],
+  );
+  return row.id;
 }
 
 async function upsertOne(table, match, values) {
@@ -112,23 +104,23 @@ for (const [username, name, gender, classId] of studentDefs) {
 // Guru pengampu
 const ta = {};
 const assignments = [
-  [kelasA, "IPA", guru.hendra, 60],
-  [kelasA, "MTK", guru.rahmi, 50],
-  [kelasA, "BARAB", guru.rahmi, 50],
-  [kelasA, "BIND", guru.fauzan, 50],
-  [kelasA, "PKN", guru.fauzan, 50],
-  [kelasB, "IPA", guru.hendra, 60],
-  [kelasB, "MTK", guru.rahmi, 50],
-  [kelasB, "BIND", guru.fauzan, 50],
+  [kelasA, "IPA", guru.hendra],
+  [kelasA, "MTK", guru.rahmi],
+  [kelasA, "BARAB", guru.rahmi],
+  [kelasA, "BIND", guru.fauzan],
+  [kelasA, "PKN", guru.fauzan],
+  [kelasB, "IPA", guru.hendra],
+  [kelasB, "MTK", guru.rahmi],
+  [kelasB, "BIND", guru.fauzan],
 ];
-for (const [classId, kode, teacher, bobot] of assignments) {
+for (const [classId, kode, teacher] of assignments) {
   const found = await must(
     db.from("teaching_assignments").select("id").eq("class_id", classId).eq("subject_id", subject[kode]).is("deleted_at", null).maybeSingle(),
     "cek pengampu",
   );
   ta[`${classId}:${kode}`] = found
     ? found.id
-    : (await must(db.from("teaching_assignments").insert({ class_id: classId, subject_id: subject[kode], teacher_id: teacher, bobot_tugas: bobot }).select("id").single(), "pengampu")).id;
+    : (await must(db.from("teaching_assignments").insert({ class_id: classId, subject_id: subject[kode], teacher_id: teacher }).select("id").single(), "pengampu")).id;
 }
 const ipaA = ta[`${kelasA}:IPA`];
 const mtkA = ta[`${kelasA}:MTK`];
@@ -234,19 +226,19 @@ const quizId = await upsertOne("quizzes", { ta_id: arabA, title: "Mufradat pekan
   description: "Kosakata tentang sekolah dan kegiatan sehari-hari.",
   duration_minutes: 20,
   is_published: true,
+  // Kuis terbit wajib punya jadwal buka dan tutup (US-08)
+  opens_at: new Date().toISOString(),
+  closes_at: new Date(Date.now() + 7 * 86400_000).toISOString(),
   created_by: guru.rahmi,
 });
 const hasQuestions = await must(db.from("quiz_questions").select("id").eq("quiz_id", quizId).limit(1), "cek soal");
 if (!hasQuestions.length) {
-  await must(
-    db.from("quiz_questions").insert([
-      { quiz_id: quizId, position: 1, type: "pg", prompt: "Apa arti kata مَدْرَسَةٌ ?", options: ["Rumah", "Sekolah", "Masjid", "Pasar"], correct_index: 1, points: 2 },
-      { quiz_id: quizId, position: 2, type: "pg", prompt: "Bahasa Arab dari \"buku\" adalah ...", options: ["قَلَمٌ", "كِتَابٌ", "بَابٌ", "كُرْسِيٌّ"], correct_index: 1, points: 2 },
-      { quiz_id: quizId, position: 3, type: "pg", prompt: "Apa arti kata مُعَلِّمٌ ?", options: ["Murid", "Guru", "Kepala sekolah", "Penjaga"], correct_index: 1, points: 2 },
-      { quiz_id: quizId, position: 4, type: "esai", prompt: "Tuliskan 3 kosakata benda di kelas beserta artinya.", points: 4 },
-    ]),
-    "isi soal",
-  );
+  await insertQuestions(db, [
+    { quiz_id: quizId, position: 1, type: "pg", prompt: "Apa arti kata مَدْرَسَةٌ ?", options: ["Rumah", "Sekolah", "Masjid", "Pasar"], correct_index: 1, points: 2 },
+    { quiz_id: quizId, position: 2, type: "pg", prompt: "Bahasa Arab dari \"buku\" adalah ...", options: ["قَلَمٌ", "كِتَابٌ", "بَابٌ", "كُرْسِيٌّ"], correct_index: 1, points: 2 },
+    { quiz_id: quizId, position: 3, type: "pg", prompt: "Apa arti kata مُعَلِّمٌ ?", options: ["Murid", "Guru", "Kepala sekolah", "Penjaga"], correct_index: 1, points: 2 },
+    { quiz_id: quizId, position: 4, type: "esai", prompt: "Tuliskan 3 kosakata benda di kelas beserta artinya.", points: 4 },
+  ]);
 }
 
 // Pertemuan + presensi IPA VIII-A
@@ -270,7 +262,71 @@ for (const [n, offset] of [[1, -14], [2, -7], [3, -1]]) {
   }
 }
 
+// --- PRD v1.3 ------------------------------------------------------------
+// Super Admin: akun admin dengan penanda khusus (hanya bisa diset tanpa sesi pengguna)
+const superId = await user("superadmin", "admin", "Kepala Sekolah");
+const currentSuper = await must(db.from("profiles").select("id").eq("is_super_admin", true).maybeSingle(), "cek super admin");
+if (!currentSuper) await must(db.from("profiles").update({ is_super_admin: true }).eq("id", superId), "tandai super admin");
+
+// Data wali siswa. nurul.hidayah sengaja tanpa nomor untuk mencoba tombol WhatsApp nonaktif.
+const guardians = [
+  ["rizki.maulana", "Bapak Maulana Ibrahim", "6281234500001"],
+  ["cut.aisyah", "Ibu Cut Meutia", "6281234500002"],
+  ["teuku.fadhil", "Bapak Teuku Hamdan", "6281234500003"],
+  ["muhammad.iqbal", "Ibu Rosmawati", "6281234500005"],
+  ["cut.intan", "Bapak Zulkifli", "6281234500006"],
+  ["syahrul.ramadhan", "Ibu Nurhayati", "6281234500007"],
+  ["putri.nabila", "Bapak Rahmat", "6281234500008"],
+];
+for (const [username, nama_wali, wa_wali] of guardians) {
+  await must(db.from("student_guardians").upsert({ student_id: students[username], nama_wali, wa_wali }, { onConflict: "student_id" }), "data wali");
+}
+
+// Ustadz tahfiz: Ustad Hendra di VIII-A, Ustad Fauzan di VIII-B
+for (const [classId, ustadz] of [[kelasA, guru.hendra], [kelasB, guru.fauzan]]) {
+  await must(db.from("tahfiz_assignments").upsert({ class_id: classId, ustadz_id: ustadz }, { onConflict: "class_id,ustadz_id", ignoreDuplicates: true }), "ustadz tahfiz");
+}
+
+// Beberapa setoran VIII-A (minggu lalu dan minggu ini)
+const hasHafalan = await must(db.from("hafalan").select("id").eq("class_id", kelasA).limit(1), "cek hafalan");
+if (!hasHafalan.length) {
+  const setoran = [
+    ["rizki.maulana", -8, "setoran", 78, 1, 16, "Jayyid Jiddan", "Makhraj huruf ain perlu diperhatikan."],
+    ["rizki.maulana", 0, "setoran", 78, 17, 30, "Mumtaz", null],
+    ["cut.aisyah", -1, "murajaah", 78, 1, 40, "Mumtaz", "Lancar, tanpa kesalahan."],
+    ["teuku.fadhil", -2, "setoran", 79, 1, 10, "Jayyid", "Perlu mengulang ayat 7 sampai 10."],
+    ["muhammad.iqbal", -9, "setoran", 80, 1, 16, "Maqbul", "Belum lancar, ulang di rumah."],
+  ];
+  await must(
+    db.from("hafalan").insert(
+      setoran.map(([u, offset, jenis, surah, ayat_mulai, ayat_selesai, predikat, catatan]) => ({
+        class_id: kelasA,
+        student_id: students[u],
+        ustadz_id: guru.hendra,
+        tanggal: dateOnly(offset),
+        jenis,
+        surah,
+        ayat_mulai,
+        ayat_selesai,
+        predikat,
+        catatan,
+      })),
+    ),
+    "isi hafalan",
+  );
+}
+
+// Catatan wali kelas VIII-A untuk ringkasan laporan
+for (const [username, catatan] of [
+  ["rizki.maulana", "Rizki aktif di kelas dan hafalannya bertambah dua halaman pekan ini. Mohon dampingi latihan soal Matematika di rumah."],
+  ["cut.aisyah", "Aisyah disiplin mengumpulkan tugas dan lancar dalam murajaah. Pertahankan."],
+]) {
+  await must(db.from("catatan_wali").upsert({ class_id: kelasA, student_id: students[username], catatan, updated_by: guru.hendra }, { onConflict: "class_id,student_id" }), "catatan wali");
+}
+
+await db.end();
 console.log("\nSelesai. Semua akun dummy memakai kata sandi:", PASSWORD);
+console.log("  Super Admin: superadmin");
 console.log("  Admin  : admin");
-console.log("  Guru   : hendra.saputra (IPA), rahmi.fitria (MTK, B. Arab), fauzan.akbar (B. Indonesia, PKN)");
+console.log("  Guru   : hendra.saputra (IPA, wali VIII-A, ustadz VIII-A), rahmi.fitria (MTK, B. Arab, wali VIII-B), fauzan.akbar (B. Indonesia, PKN, ustadz VIII-B)");
 console.log("  Siswa  : rizki.maulana, cut.aisyah (VIII-A) ... dara.salsabila (VIII-B)");

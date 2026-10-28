@@ -1,0 +1,89 @@
+# Menjalankan LMS di VPS (T-09). Isi .env dari .env.docker.example lalu:
+#   docker compose up -d --build
+# Urutan: db -> migrate (sekali jalan) -> app. Layanan backup membuat cadangan
+# harian ke ./backups. Panduan lengkap: docs/SERAH-TERIMA.md
+name: lms-cendekia
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
+      LMS_APP_PASSWORD: ${LMS_APP_PASSWORD:?isi LMS_APP_PASSWORD di .env}
+      TZ: UTC
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lms"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Migrasi SQL Prisma (prisma migrate deploy). Selesai lalu berhenti.
+  migrate:
+    build:
+      context: .
+      target: tools
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/lms
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runner
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://lms_app:${LMS_APP_PASSWORD}@db:5432/lms
+      SESSION_SECRET: ${SESSION_SECRET:?isi SESSION_SECRET di .env}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      STORAGE_DRIVER: disk
+      STORAGE_DIR: /data/berkas
+    volumes:
+      - berkas:/data/berkas
+    ports:
+      # Pasang reverse proxy HTTPS (Caddy/Nginx) di depan port ini
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Cadangan harian: database (pg_dump -Fc) dan berkas, simpan BACKUP_KEEP terbaru
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - ./backups:/backups
+      - berkas:/data/berkas:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - |
+        while true; do
+          t=$$(date -u +%Y%m%d%H%M)
+          pg_dump -h db -U postgres -d lms -Fc --no-owner -f /backups/lms-db-$$t.dump \
+            && tar -czf /backups/lms-berkas-$$t.tar.gz -C /data berkas \
+            && echo "cadangan $$t selesai"
+          for p in lms-db- lms-berkas-; do
+            ls -1t /backups/$$p* 2>/dev/null | tail -n +$$((BACKUP_KEEP + 1)) | xargs -r rm -f
+          done
+          sleep 86400
+        done
+
+volumes:
+  db-data:
+  berkas:

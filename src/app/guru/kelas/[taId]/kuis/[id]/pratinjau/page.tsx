@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { QuizRunner, type PaperQuestion } from "@/components/quiz/quiz-runner";
+import { getQuizQuestions } from "@/lib/data/quiz";
 import type { Quiz, QuizQuestion } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Pratinjau kuis" };
@@ -16,16 +16,16 @@ function shuffled<T>(items: T[]) {
   return copy;
 }
 
-// Lembar soal seperti yang diterima siswa (tanpa kunci), dengan pengacakan
-// bila diaktifkan agar guru bisa melihat efeknya
+// Lembar soal seperti yang diterima siswa (tanpa kunci): urutan soal dan
+// pilihan selalu diacak per siswa (R-19)
 function buildPaper(quiz: Quiz, questions: QuizQuestion[]) {
-  const ordered = quiz.shuffle_questions ? shuffled(questions) : questions;
+  const ordered = shuffled(questions);
   const paper: PaperQuestion[] = ordered.map((q) => ({
     id: q.id,
     type: q.type,
     prompt: q.prompt,
     options: q.options,
-    option_order: quiz.shuffle_options && q.options ? shuffled(q.options.map((_, i) => i)) : null,
+    option_order: q.options ? shuffled(q.options.map((_, i) => i)) : null,
     points: Number(q.points),
     choice_index: null,
     essay_text: null,
@@ -38,12 +38,10 @@ function buildPaper(quiz: Quiz, questions: QuizQuestion[]) {
 export default async function QuizPreviewPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]/pratinjau">) {
   await requireRole("guru");
   const { taId, id } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("quizzes").select("*").eq("id", id).eq("ta_id", taId).maybeSingle();
+  const [data] = await db((tx) => tx.quizzes.findMany({ where: { id, ta_id: taId } }));
   if (!data) notFound();
   const quiz = data as Quiz;
-  const { data: qs } = await supabase.from("quiz_questions").select("*").eq("quiz_id", id).order("position").order("created_at");
-  const questions = (qs ?? []) as QuizQuestion[];
+  const questions = await getQuizQuestions(id);
   const backHref = `/guru/kelas/${taId}/kuis/${id}`;
 
   if (questions.length === 0) {

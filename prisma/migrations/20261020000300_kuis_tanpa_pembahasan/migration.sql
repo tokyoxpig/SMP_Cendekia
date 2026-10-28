@@ -1,0 +1,131 @@
+-- =============================================================
+-- 22. Kuis tanpa pembahasan untuk siswa (PRD v1.3, R-21, TR-10)
+--     Siswa tidak pernah menerima kunci jawaban; yang terlihat hanya
+--     nilai. Pembahasan dari migrasi 11 dicabut, dan jawaban per soal
+--     (memuat is_correct) kini hanya terbaca guru pengampu.
+-- =============================================================
+
+drop function public.get_quiz_review(uuid);
+
+alter table public.quizzes drop constraint quizzes_review_needs_close;
+alter table public.quizzes drop column review_mode;
+
+-- Sama dengan versi 02, tanpa jalur siswa. Selama mengerjakan, siswa membaca
+-- jawabannya lewat get_quiz_paper; setelah dikirim, ia hanya melihat nilai
+-- di quiz_attempts.
+drop policy quiz_answers_select on public.quiz_answers;
+create policy quiz_answers_select on public.quiz_answers for select to authenticated
+  using (
+    exists (
+      select 1 from public.quiz_attempts a
+      where a.id = attempt_id
+        and public.teaches(public.quiz_ta(a.quiz_id))
+    )
+  );
+
+-- Salin konten. Sama dengan versi 14, tanpa review_mode, ditambah penolakan
+-- kuis lama yang punya soal lebih dari 5 pilihan (R-20, migrasi 21).
+create or replace function public.copy_course_content(
+  p_from uuid,
+  p_to uuid,
+  p_sections uuid[] default '{}',
+  p_materials uuid[] default '{}',
+  p_tasks uuid[] default '{}',
+  p_quizzes uuid[] default '{}'
+)
+returns jsonb
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  v_pos     integer;
+  v_map     jsonb := '{}'::jsonb;   -- id minggu lama -> id minggu baru
+  v_files   jsonb := '[]'::jsonb;   -- [{from, to}]
+  v_count   integer := 0;
+  v_row     record;
+  v_new_id  uuid;
+  v_path    text;
+begin
+  if p_from = p_to or not public._owns_ta(p_from) or not public.teaches(p_to) then
+    raise exception 'Kelas tidak ditemukan';
+  end if;
+
+  select coalesce(max(position), 0) into v_pos from public.course_sections where ta_id = p_to;
+
+  for v_row in
+    select * from public.course_sections
+    where ta_id = p_from and id = any(coalesce(p_sections, '{}'))
+    order by position, created_at
+  loop
+    v_pos := v_pos + 1;
+    insert into public.course_sections (ta_id, position, title, description, is_published)
+    values (p_to, v_pos, v_row.title, v_row.description, false)
+    returning id into v_new_id;
+    v_map := v_map || jsonb_build_object(v_row.id::text, v_new_id);
+    v_count := v_count + 1;
+  end loop;
+
+  for v_row in
+    select * from public.materials
+    where ta_id = p_from and id = any(coalesce(p_materials, '{}'))
+    order by created_at
+  loop
+    v_path := case when v_row.file_path is not null
+      then p_to::text || '/' || gen_random_uuid()::text || '/' || regexp_replace(v_row.file_path, '^.*/', '')
+    end;
+    insert into public.materials (ta_id, section_id, title, body, file_path, file_name, file_size, link_url, is_published)
+    values (p_to, (v_map ->> v_row.section_id::text)::uuid, v_row.title, v_row.body, v_path, v_row.file_name, v_row.file_size, v_row.link_url, false);
+    if v_path is not null then
+      v_files := v_files || jsonb_build_object('from', v_row.file_path, 'to', v_path);
+    end if;
+    v_count := v_count + 1;
+  end loop;
+
+  for v_row in
+    select * from public.tasks
+    where ta_id = p_from and id = any(coalesce(p_tasks, '{}'))
+    order by due_at
+  loop
+    v_path := case when v_row.file_path is not null
+      then p_to::text || '/' || gen_random_uuid()::text || '/' || regexp_replace(v_row.file_path, '^.*/', '')
+    end;
+    insert into public.tasks (ta_id, section_id, title, instructions, due_at, allow_late, submission_types, file_path, file_name, link_url, is_published)
+    values (p_to, (v_map ->> v_row.section_id::text)::uuid, v_row.title, v_row.instructions, v_row.due_at, v_row.allow_late, v_row.submission_types, v_path, v_row.file_name, v_row.link_url, false);
+    if v_path is not null then
+      v_files := v_files || jsonb_build_object('from', v_row.file_path, 'to', v_path);
+    end if;
+    v_count := v_count + 1;
+  end loop;
+
+  for v_row in
+    select * from public.quizzes
+    where ta_id = p_from and id = any(coalesce(p_quizzes, '{}'))
+    order by created_at
+  loop
+    -- Soal lama dengan 6 pilihan (sebelum R-20) tidak lolos aturan soal baru
+    if exists (
+      select 1 from public.quiz_questions
+      where quiz_id = v_row.id and type = 'pg' and jsonb_array_length(options) > 5
+    ) then
+      raise exception 'Kuis "%" punya soal dengan lebih dari 5 pilihan, jadi tidak bisa disalin', v_row.title;
+    end if;
+    insert into public.quizzes (
+      ta_id, section_id, title, description, duration_minutes, opens_at, closes_at,
+      shuffle_questions, shuffle_options, is_published
+    )
+    values (
+      p_to, (v_map ->> v_row.section_id::text)::uuid, v_row.title, v_row.description, v_row.duration_minutes,
+      v_row.opens_at, v_row.closes_at, v_row.shuffle_questions, v_row.shuffle_options, false
+    )
+    returning id into v_new_id;
+    insert into public.quiz_questions (quiz_id, position, type, prompt, options, correct_index, points)
+    select v_new_id, position, type, prompt, options, correct_index, points
+    from public.quiz_questions where quiz_id = v_row.id;
+    v_count := v_count + 1;
+  end loop;
+
+  return jsonb_build_object('count', v_count, 'files', v_files);
+end;
+$$;
+
+revoke execute on function public.copy_course_content(uuid, uuid, uuid[], uuid[], uuid[], uuid[]) from public, anon;
+grant execute on function public.copy_course_content(uuid, uuid, uuid[], uuid[], uuid[], uuid[]) to authenticated;

@@ -2,7 +2,7 @@
 // Dipakai di formulir guru, formulir pengumpulan siswa, dan Server Action.
 // Trigger submissions_guard di database memeriksa aturan yang sama.
 
-export type SubmissionType = "pdf" | "word" | "ppt" | "gambar" | "tautan";
+export type SubmissionType = "pdf" | "word" | "ppt" | "gambar" | "tautan" | "teks";
 
 export const SUBMISSION_TYPES: { key: SubmissionType; label: string; hint: string; exts: string[] }[] = [
   { key: "pdf", label: "PDF", hint: ".pdf", exts: [".pdf"] },
@@ -10,6 +10,7 @@ export const SUBMISSION_TYPES: { key: SubmissionType; label: string; hint: strin
   { key: "ppt", label: "Presentasi", hint: ".pptx", exts: [".pptx"] },
   { key: "gambar", label: "Gambar", hint: ".jpg, .png", exts: [".jpg", ".jpeg", ".png"] },
   { key: "tautan", label: "Tautan", hint: "Google Drive, dll.", exts: [] },
+  { key: "teks", label: "Teks", hint: "Diketik langsung", exts: [] },
 ];
 
 export const ALL_SUBMISSION_TYPES = SUBMISSION_TYPES.map((t) => t.key);
@@ -25,7 +26,7 @@ export function fileKind(name: string): SubmissionType | null {
 }
 
 export function fileTypesOf(types: SubmissionType[]) {
-  return SUBMISSION_TYPES.filter((t) => t.key !== "tautan" && types.includes(t.key));
+  return SUBMISSION_TYPES.filter((t) => t.exts.length > 0 && types.includes(t.key));
 }
 
 // Nilai atribut accept untuk <input type="file">
@@ -37,7 +38,7 @@ export function acceptFor(types: SubmissionType[]) {
 
 // "PDF atau Gambar (.jpg, .png)" untuk teks bantuan
 export function describeTypes(types: SubmissionType[]) {
-  const list = SUBMISSION_TYPES.filter((t) => types.includes(t.key)).map((t) => (t.key === "tautan" ? "tautan" : t.label));
+  const list = SUBMISSION_TYPES.filter((t) => types.includes(t.key)).map((t) => (t.key === "tautan" ? "tautan" : t.key === "teks" ? "jawaban teks" : t.label));
   if (list.length <= 1) return list.join("");
   return `${list.slice(0, -1).join(", ")} atau ${list.at(-1)}`;
 }

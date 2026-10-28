@@ -19,6 +19,7 @@ import { Panel } from "@/components/ui/panel";
 import { CourseCard } from "@/components/course-card";
 import { StatusChip } from "@/components/ui/status-chip";
 import { Timeline, buildTimeline } from "@/components/student/timeline";
+import { QuizRow, TaskRow } from "@/components/student/rows";
 import { AttendanceDonut } from "@/components/student/attendance-donut";
 import { formatRelative, formatScore, formatTime, wibDay } from "@/lib/format";
 
@@ -26,7 +27,7 @@ export const metadata: Metadata = { title: "Beranda" };
 
 function More({ href, children = "Semua" }: { href: string; children?: ReactNode }) {
   return (
-    <Link href={href} className="text-sm font-medium text-biru hover:underline">
+    <Link href={href} className="inline-flex min-h-11 items-center text-sm font-medium text-biru hover:underline md:min-h-0">
       {children}
     </Link>
   );
@@ -58,9 +59,16 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
   ]);
   const now = new Date();
 
-  const todo = tasks.filter((t) => t.status === "belum" || (t.status === "terlewat" && t.allow_late));
+  // Blok wajib dashboard siswa (US-26): tenggat 7 hari ke depan, tugas belum
+  // dikumpulkan, dan kuis yang sedang dibuka. Nilai tersembunyi tidak pernah tampil.
+  const todo = tasks.filter((t) => t.status === "revisi" || t.status === "belum" || (t.status === "terlewat" && t.allow_late));
   const openQuizzes = quizzes.filter((q) => q.status === "tersedia" || q.status === "berlangsung");
-  const timeline = buildTimeline(todo, openQuizzes);
+  const weekAhead = now.getTime() + 7 * 24 * 3600_000;
+  const within7 = (at: string | null) => at !== null && new Date(at).getTime() >= now.getTime() && new Date(at).getTime() <= weekAhead;
+  const timeline = buildTimeline(
+    todo.filter((t) => within7(t.due_at)),
+    openQuizzes.filter((q) => within7(q.closes_at)),
+  );
   const recent = grades.recent.slice(0, 3);
 
   // Kalender: tenggat tugas dan waktu tutup kuis pada bulan yang dipilih (WIB)
@@ -75,7 +83,7 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
   };
   // Yang sudah dikumpulkan / dikerjakan tidak ditandai lagi
   for (const t of tasks)
-    if (!t.submission) addEvent({ key: `t-${t.id}`, kind: "tugas", title: t.title, time: formatTime(t.due_at), course: t.course.subject.nama, href: `/siswa/tugas/${t.id}` }, t.due_at);
+    if (!t.submission && !t.exempt) addEvent({ key: `t-${t.id}`, kind: "tugas", title: t.title, time: formatTime(t.due_at), course: t.course.subject.nama, href: `/siswa/tugas/${t.id}` }, t.due_at);
   for (const q of quizzes)
     if (q.closes_at && !q.submittedAt) addEvent({ key: `k-${q.id}`, kind: "kuis", title: q.title, time: formatTime(q.closes_at), course: q.course.subject.nama, href: `/siswa/kuis/${q.id}` }, q.closes_at);
   const href = (next: Record<string, string | null>) => {
@@ -104,15 +112,40 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_26rem]">
         <div className="grid min-w-0 gap-6">
-          <Panel title="Linimasa">
+          <Panel title="Tenggat 7 hari ke depan">
             {timeline.length === 0 ? (
               <p className="rounded-kontrol border border-dashed border-garis-kuat px-4 py-6 text-center text-tinta-2">
-                Tidak ada tugas atau kuis yang menunggu. Alhamdulillah, semua sudah beres.
+                Tidak ada tenggat dalam 7 hari ke depan.
               </p>
             ) : (
               <Timeline entries={timeline} now={now} />
             )}
           </Panel>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <Panel title={`Tugas belum dikumpulkan (${todo.length})`} action={<More href="/siswa/tugas" />} flush>
+              {todo.length === 0 ? (
+                <p className="px-4 pb-4 text-tinta-2 sm:px-6">Semua tugas sudah dikumpulkan. Alhamdulillah.</p>
+              ) : (
+                <div className="divide-y divide-garis border-t border-garis">
+                  {todo.slice(0, 6).map((t) => (
+                    <TaskRow key={t.id} task={t} now={now} href={`/siswa/tugas/${t.id}`} />
+                  ))}
+                </div>
+              )}
+            </Panel>
+            <Panel title={`Kuis sedang dibuka (${openQuizzes.length})`} flush>
+              {openQuizzes.length === 0 ? (
+                <p className="px-4 pb-4 text-tinta-2 sm:px-6">Tidak ada kuis yang sedang dibuka.</p>
+              ) : (
+                <div className="divide-y divide-garis border-t border-garis">
+                  {openQuizzes.slice(0, 6).map((q) => (
+                    <QuizRow key={q.id} quiz={q} href={`/siswa/kuis/${q.id}`} />
+                  ))}
+                </div>
+              )}
+            </Panel>
+          </div>
 
           {courses.length ? (
             <Panel title="Mata pelajaranmu" action={<More href="/siswa/mapel">Lihat semua</More>} flush>

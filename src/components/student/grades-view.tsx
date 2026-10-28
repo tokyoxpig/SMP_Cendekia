@@ -4,8 +4,9 @@ import { CaretDown, ChartBar } from "@phosphor-icons/react/dist/ssr";
 import { getStudentGrades } from "@/lib/data/student";
 import { EmptyState, Sheet } from "@/components/ui/misc";
 import { formatScore } from "@/lib/format";
+import { isLate } from "@/lib/types";
 
-// Rekap nilai satu siswa: per mapel tampil nilai akhir; dibuka -> rata-rata tugas
+// Rekap nilai satu siswa: per mapel tampil rata-rata; dibuka -> rata-rata tugas
 // dan rata-rata kuis; masing-masing dibuka lagi -> daftar tugas/kuis dan nilainya.
 // Tampilan berupa daftar bergaris (bukan kartu membulat), seperti Linimasa.
 // Mapel memakai <details name="..."> (akordeon eksklusif): membuka satu mapel
@@ -51,7 +52,7 @@ function AverageRow({ kind, average, items }: { kind: "tugas" | "kuis"; average:
   );
 }
 
-function CourseRow({ name, summary, final, children }: { name: string; summary: string; final: ReactNode; children: ReactNode }) {
+function CourseRow({ name, summary, average, children }: { name: string; summary: string; average: ReactNode; children: ReactNode }) {
   return (
     <details name="nilai-mapel" className="group/mapel">
       <summary className="group/baris flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-biru-muda group-open/mapel:bg-biru-muda/60 sm:px-6 [&::-webkit-details-marker]:hidden">
@@ -60,12 +61,12 @@ function CourseRow({ name, summary, final, children }: { name: string; summary: 
           <span className="angka text-sm text-tinta-2">{summary}</span>
         </span>
         <span className="grid justify-items-end leading-tight">
-          <span className="angka font-display text-2xl font-extrabold">{final}</span>
-          <span className="text-[0.75rem] text-tinta-2">nilai akhir</span>
+          <span className="angka font-display text-2xl font-extrabold">{average}</span>
+          <span className="text-[0.75rem] text-tinta-2">rata-rata</span>
         </span>
         <Caret className="group-open/mapel:rotate-180" />
       </summary>
-      {/* Isi mapel: kotak abu-abu menjorok, berbeda jelas dari baris nilai akhir */}
+      {/* Isi mapel: kotak abu-abu menjorok, berbeda jelas dari baris rata-rata mapel */}
       <div className="px-5 pb-4 pt-2 sm:px-6">
         <div className="grid gap-1 rounded-kontrol border border-garis bg-kertas py-1 sm:ml-6">{children}</div>
       </div>
@@ -91,7 +92,7 @@ export async function GradesView({ studentId, linkItems = false }: { studentId: 
             key={course.id}
             name={course.subject.nama}
             summary={`Tugas ${formatScore(recap?.nilai_tugas)} · Kuis ${formatScore(recap?.nilai_kuis)}`}
-            final={formatScore(recap?.nilai_akhir)}
+            average={formatScore(recap?.rata_rata)}
           >
             <div className="divide-y divide-garis">
               <AverageRow
@@ -102,7 +103,7 @@ export async function GradesView({ studentId, linkItems = false }: { studentId: 
                   title: t.title,
                   // Tugas lewat tenggat yang tidak dikumpulkan dihitung 0 di rekap
                   score: t.status === "terlewat" ? 0 : t.submission?.score ?? null,
-                  note: t.status === "terlewat" ? "tidak dikumpulkan" : t.submission?.is_late ? "terlambat" : undefined,
+                  note: t.status === "terlewat" ? "tidak dikumpulkan" : t.submission && isLate(t.submission, t) ? "terlambat" : undefined,
                   href: linkItems ? `/siswa/tugas/${t.id}` : undefined,
                 }))}
               />
@@ -120,7 +121,7 @@ export async function GradesView({ studentId, linkItems = false }: { studentId: 
             </div>
             {recap ? (
               <p className="px-4 pb-2 pt-1 text-[0.8125rem] text-tinta-2">
-                Nilai akhir = {recap.bobot_tugas}% rata-rata tugas + {100 - recap.bobot_tugas}% rata-rata kuis.
+                Rata-rata semua tugas dan kuis yang sudah dinilai, tanpa bobot. Rekap ini indikatif, bukan nilai rapor.
               </p>
             ) : null}
           </CourseRow>

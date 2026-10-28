@@ -5,7 +5,7 @@ import { Plus, X } from "@phosphor-icons/react";
 import { saveAssignment } from "@/app/admin/actions";
 import { useFormAction } from "@/lib/use-form-action";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
 import { FormMessage } from "@/components/ui/form-message";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { buttonClass } from "@/components/ui/button";
@@ -51,7 +51,7 @@ export function AddAssignment({
       cancelLabel: "Tidak, selesai",
     }).then((again) => {
       if (again) {
-        // Kelas/tingkat, guru, dan bobot dibiarkan; mata pelajaran dipilih ulang
+        // Kelas/tingkat dan guru dibiarkan; mata pelajaran dipilih ulang
         if (subjectRef.current) subjectRef.current.value = "";
         subjectRef.current?.focus();
       } else {
@@ -101,7 +101,7 @@ export function AddAssignment({
               </div>
             </fieldset>
 
-            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.3fr)_9rem]">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1.3fr)]">
               {target === "kelas" ? (
                 <Field label="Kelas" htmlFor="class_id">
                   <Select id="class_id" name="class_id" required defaultValue={defaultClass ?? ""}>
@@ -116,7 +116,7 @@ export function AddAssignment({
                   </Select>
                 </Field>
               ) : (
-                <Field label="Tingkat" htmlFor="tingkat" hint="Kelas yang sudah punya pengampu untuk mapel ini dilewati.">
+                <Field label="Tingkat" htmlFor="tingkat" hint="Kelas yang sudah punya pengampu untuk mapel ini diganti gurunya.">
                   <Select id="tingkat" name="tingkat" required defaultValue={String(levels[0] ?? 7)}>
                     {levels.map((t) => (
                       <option key={t} value={t}>
@@ -149,9 +149,6 @@ export function AddAssignment({
                     </option>
                   ))}
                 </Select>
-              </Field>
-              <Field label="Bobot tugas (%)" htmlFor="bobot_tugas" hint="Sisanya untuk kuis.">
-                <Input id="bobot_tugas" name="bobot_tugas" type="number" min={0} max={100} defaultValue={50} />
               </Field>
             </div>
 

@@ -9,8 +9,7 @@ import { Block } from "@/components/emas/block";
 import { FilterMenu } from "@/components/emas/filter-menu";
 import { StatCard } from "@/components/emas/stat-card";
 import { GradebookTable } from "@/components/gradebook-table";
-import { ClassRadar, ClassTrend, PassDonut, type ClassSeries } from "@/components/charts/compare-charts";
-import { KKM } from "@/lib/grades";
+import { ClassRadar, ClassTrend, ScoreDistribution, type ClassSeries } from "@/components/charts/compare-charts";
 import { formatScore } from "@/lib/format";
 import type { Course } from "@/lib/types";
 
@@ -40,11 +39,9 @@ export default async function TeacherGradesPage({ searchParams }: PageProps<"/gu
   const data = all[courses.indexOf(selected)];
   const name = (c: Course) => `${c.subject.nama} ${c.class.nama}`;
 
-  // Kelas terpilih: jumlah siswa, rata-rata nilai akhir, ketuntasan KKM
-  const finals = data.students.map((s) => s.metrics.akhir);
-  const passed = finals.filter((v) => v !== null && v >= KKM).length;
-  const failed = finals.filter((v) => v !== null && v < KKM).length;
-  const pending = finals.filter((v) => v === null).length;
+  // Kelas terpilih: rata-rata tiap siswa (tanpa bobot, R-24) dan yang belum punya nilai
+  const averages = data.students.map((s) => s.metrics.rata);
+  const pending = averages.filter((v) => v === null).length;
 
   // Perbandingan antarkelas: minggu disamakan untuk semua kelas
   const weeks = [...new Set(all.flatMap((a) => a.classWeekly.map((w) => w.week)))].sort((a, b) => a - b);
@@ -61,8 +58,8 @@ export default async function TeacherGradesPage({ searchParams }: PageProps<"/gu
         {/* Tiga kartu angka sama lebar (total selebar grafik di bawah), pilihan kelas kecil di kanan */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
           <StatCard label="Jumlah siswa" value={String(data.students.length)} />
-          <StatCard label="Rata-rata nilai akhir" value={formatScore(data.average.metrics.akhir)} />
-          <StatCard label={`Tidak lulus KKM ${KKM}`} value={String(failed)} tone={failed ? "merah" : undefined} />
+          <StatCard label="Rata-rata kelas" value={formatScore(data.average.metrics.rata)} />
+          <StatCard label="Belum ada nilai" value={String(pending)} />
           <div className="flex items-start justify-end sm:col-span-3 lg:col-span-1">
             <FilterMenu
               label="Kelas"
@@ -74,12 +71,12 @@ export default async function TeacherGradesPage({ searchParams }: PageProps<"/gu
         </div>
 
         <Block title="Perkembangan nilai" description="Rata-rata nilai tugas dan kuis tiap kelas per minggu semester. Klik nama kelas untuk menyembunyikan garisnya.">
-          <ClassTrend weeks={weeks} classes={classes} kkm={KKM} />
+          <ClassTrend weeks={weeks} classes={classes} />
         </Block>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Block fill title="Ketuntasan KKM" description={`Siswa ${name(selected)} yang nilai akhirnya sudah mencapai KKM ${KKM}.`}>
-            <PassDonut passed={passed} failed={failed} pending={pending} kkm={KKM} />
+          <Block fill title="Sebaran rata-rata" description={`Jumlah siswa ${name(selected)} menurut rentang rata-rata nilainya.`}>
+            <ScoreDistribution values={averages} />
           </Block>
           <Block title="Statistik utama" description="Perbandingan rata-rata tiap kelas pada lima aspek.">
             <ClassRadar classes={classes} />

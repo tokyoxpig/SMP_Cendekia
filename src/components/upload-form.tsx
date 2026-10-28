@@ -3,8 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { useFormAction } from "@/lib/use-form-action";
 import { FileArrowUp, LinkSimple, Paperclip, X } from "@phosphor-icons/react";
-import { createBrowserSupabase } from "@/lib/supabase/browser";
-import { ACCEPT_ATTR, checkFile, safeFileName } from "@/lib/files";
+import { ACCEPT_ATTR, checkFile } from "@/lib/files";
+import { compressImage } from "@/lib/image-compress";
 import { acceptFor, describeTypes, fileKind, fileTypesOf, type SubmissionType } from "@/lib/submission-types";
 import { fail, type ActionState } from "@/lib/action-state";
 import { FormMessage } from "@/components/ui/form-message";
@@ -17,13 +17,14 @@ type ServerAction = (prev: ActionState, formData: FormData) => Promise<ActionSta
 
 export type ExistingFile = { name: string; size?: number | null } | null;
 
-// Formulir yang bisa membawa berkas: berkas diunggah langsung dari browser ke
-// Supabase Storage (tetap dijaga RLS storage), lalu Server Action hanya menerima
-// path-nya. Dengan begitu berkas 10 MB tidak melewati batas body server.
+// Formulir yang bisa membawa berkas: berkas lebih dulu dikirim ke rute unggah
+// server (/api/unggah) yang memeriksa hak akses dan isi berkas lalu menyimpannya.
+// Server Action hanya menerima token bertanda tangan dari rute itu, sehingga
+// berkas 10 MB tidak melewati batas body Server Action dan metadata tidak bisa dipalsukan.
 export function UploadForm({
   action,
   bucket,
-  pathPrefix,
+  targetId,
   children,
   submitLabel,
   submitVariant = "utama",
@@ -34,7 +35,7 @@ export function UploadForm({
 }: {
   action: ServerAction;
   bucket: "materi" | "tugas";
-  pathPrefix: string; // contoh: `${taId}` atau `${taskId}/${studentId}`
+  targetId: string; // materi: id ruang mapel; tugas: id tugas
   children: ReactNode;
   submitLabel: string;
   submitVariant?: ButtonVariant;
@@ -49,25 +50,25 @@ export function UploadForm({
     formData.delete("file");
     const wantsFile = formData.get("mode") !== "tautan";
     if (wantsFile && file instanceof File && file.size > 0) {
-      const problem = checkFile(file);
-      if (problem) return fail(problem);
       setStage("upload");
-      const path = `${pathPrefix}/${crypto.randomUUID().slice(0, 8)}-${safeFileName(file.name)}`;
-      const { error } = await createBrowserSupabase().storage.from(bucket).upload(path, file, {
-        contentType: file.type || undefined,
-        upsert: false,
-      });
-      setStage("idle");
-      if (error) {
-        return fail(
-          /exceeded|too large|size/i.test(error.message)
-            ? "Berkas melebihi batas 10 MB. Kirim tautan sebagai gantinya."
-            : "Berkas belum terunggah. Periksa koneksi internet lalu coba lagi.",
-        );
+      // Foto besar dari HP diperkecil dulu di browser (TR-14)
+      const ready = await compressImage(file);
+      const problem = checkFile(ready);
+      if (problem) {
+        setStage("idle");
+        return fail(problem);
       }
-      formData.set("file_path", path);
-      formData.set("file_name", file.name);
-      formData.set("file_size", String(file.size));
+      const query = new URLSearchParams({ tujuan: bucket, id: targetId, nama: ready.name });
+      let result: { token?: string; error?: string } = {};
+      try {
+        const res = await fetch(`/api/unggah?${query}`, { method: "POST", body: ready, headers: { "Content-Type": "application/octet-stream" } });
+        result = await res.json();
+      } catch {
+        result = { error: "Berkas belum terunggah. Periksa koneksi internet lalu coba lagi." };
+      }
+      setStage("idle");
+      if (!result.token) return fail(result.error ?? "Berkas belum terunggah. Coba lagi.");
+      formData.set("berkas_token", result.token);
     }
     return action(prev, formData);
   });

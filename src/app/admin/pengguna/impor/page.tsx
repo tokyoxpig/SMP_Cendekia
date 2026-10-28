@@ -1,78 +1,106 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireRole } from "@/lib/auth/dal";
 import { BackLink, PageHeader, Sheet } from "@/components/ui/misc";
-import { ActionForm } from "@/components/ui/action-form";
-import { Field, Textarea } from "@/components/ui/field";
-import { importStudents } from "@/app/admin/actions";
 import { DownloadSimple, FileCsv } from "@phosphor-icons/react/dist/ssr";
 import { buttonClass } from "@/components/ui/button";
+import { cn } from "@/lib/cn";
+import type { ImportKind } from "@/lib/import/rows";
+import { ImportForm } from "./import-form";
 
-export const metadata: Metadata = { title: "Impor siswa" };
+export const metadata: Metadata = { title: "Impor akun" };
 
-const EXAMPLE = `nama,username,nis,jenis_kelamin,kelas,kata_sandi
-Rizki Maulana,rizki.maulana,0091234561,L,VIII-A,pena4821
-Cut Nyak Aisyah,cut.aisyah,0091234562,P,VIII-A,buku7310`;
+const EXAMPLE: Record<ImportKind, string> = {
+  siswa: `nama,nisn,kelas,nama_wali,wa_wali,jenis_kelamin
+Rizki Maulana,0091234561,VIII-A,Teuku Maulana,081234567890,L
+Cut Nyak Aisyah,,VIII-A,Cut Rahmah,6281298765432,P`,
+  guru: `nama,nip,jenis_kelamin
+Najwa Amalia,198701012010012001,P
+Hendra Saputra,,L`,
+};
 
-export default async function ImportPage() {
+const COLUMNS: Record<ImportKind, [string, string][]> = {
+  siswa: [
+    ["nama", "Wajib. Nama lengkap siswa."],
+    ["nisn", "Boleh kosong. Hanya angka; nol di depan tetap tersimpan. Bila diisi, NISN menjadi username."],
+    ["kelas", "Boleh kosong. Nama kelas di semester aktif, misalnya VIII-A."],
+    ["nama_wali", "Boleh kosong. Nama orang tua/wali."],
+    ["wa_wali", "Boleh kosong. Nomor WhatsApp wali: 0812..., +62812..., atau 62812...."],
+    ["jenis_kelamin", "Opsional. L atau P."],
+  ],
+  guru: [
+    ["nama", "Wajib. Nama lengkap guru; username dibuat dari nama depan dan belakang."],
+    ["nip", "Boleh kosong. NIP atau NIY."],
+    ["jenis_kelamin", "Opsional. L atau P."],
+  ],
+};
+
+export default async function ImportPage({ searchParams }: PageProps<"/admin/pengguna/impor">) {
   await requireRole("admin");
+  const kind: ImportKind = (await searchParams).jenis === "guru" ? "guru" : "siswa";
+
   return (
     <>
       <PageHeader
         back={<BackLink href="/admin/pengguna">Pengguna</BackLink>}
-        title="Impor siswa dari CSV"
-        description="Buat banyak akun siswa sekaligus dari berkas Excel yang disimpan sebagai CSV."
+        title="Impor akun dari CSV"
+        description="Buat banyak akun sekaligus. Periksa pratinjau dulu; akun baru dibuat setelah kamu menekan Konfirmasi."
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <Sheet className="p-5 sm:p-6">
-          <ActionForm action={importStudents} submitLabel="Impor siswa" pendingLabel="Membuat akun...">
-            <Field label="Berkas CSV" htmlFor="file" hint="Maksimal 1 MB. Pemisah koma atau titik koma.">
-              <input
-                id="file"
-                name="file"
-                type="file"
-                accept=".csv,text/csv"
-                className="block w-full text-sm text-tinta-2 file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-kontrol file:border file:border-garis-kuat file:bg-lembar file:px-4 file:text-tinta hover:file:bg-lembar-2"
-              />
-            </Field>
-            <Field label="Atau tempel isinya di sini" htmlFor="csv">
-              <Textarea id="csv" name="csv" rows={7} className="font-mono text-sm" placeholder={EXAMPLE} spellCheck={false} />
-            </Field>
-          </ActionForm>
+      <nav aria-label="Jenis impor" className="mb-4 flex gap-1.5">
+        {(["siswa", "guru"] as const).map((k) => (
+          <Link
+            key={k}
+            href={k === "siswa" ? "/admin/pengguna/impor" : "/admin/pengguna/impor?jenis=guru"}
+            aria-current={kind === k ? "page" : undefined}
+            className={cn(
+              "inline-flex min-h-11 items-center rounded-full md:min-h-9 border px-3.5 text-sm",
+              kind === k ? "border-biru bg-biru text-on-biru" : "border-garis-kuat bg-lembar text-tinta-2 hover:text-tinta",
+            )}
+          >
+            {k === "siswa" ? "Siswa" : "Guru"}
+          </Link>
+        ))}
+      </nav>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <Sheet className="min-w-0 p-5 sm:p-6">
+          <ImportForm kind={kind} example={EXAMPLE[kind]} />
         </Sheet>
         <div className="grid content-start gap-3 text-sm">
           <div className="grid gap-3 rounded-md border border-garis bg-lembar p-4">
             <div className="flex items-start gap-3">
               <FileCsv aria-hidden className="size-9 shrink-0 text-sukses" weight="duotone" />
               <div className="grid gap-0.5">
-                <p className="font-semibold text-tinta">Template CSV</p>
-                <p className="text-tinta-2">Unduh, isi di Excel atau Google Sheets, lalu simpan sebagai CSV dan unggah di sini.</p>
+                <p className="font-semibold text-tinta">Template CSV {kind}</p>
+                <p className="text-tinta-2">Unduh, isi di Excel atau Google Sheets, lalu simpan sebagai CSV UTF-8 dan unggah di sini.</p>
               </div>
             </div>
             {/* Unduhan biasa, bukan navigasi */}
-            <a href="/admin/pengguna/impor/template" download className={buttonClass("kedua", "sm", "justify-self-start")}>
+            <a href={`/admin/pengguna/impor/template?jenis=${kind}`} download className={buttonClass("kedua", "sm", "justify-self-start")}>
               <DownloadSimple aria-hidden /> Unduh template
             </a>
-            <p className="text-[0.8125rem] text-tinta-2">
-              Tips: format kolom <span className="font-mono">nis</span> sebagai Teks di Excel agar angka 0 di depan tidak hilang.
-            </p>
+            {kind === "siswa" ? (
+              <p className="text-[0.8125rem] text-tinta-2">
+                Tips: format kolom <span className="font-mono">nisn</span> dan <span className="font-mono">wa_wali</span> sebagai Teks di
+                Excel agar angka 0 di depan tidak hilang.
+              </p>
+            ) : null}
           </div>
           <h2 className="mt-2 font-display text-lg font-bold">Format kolom</h2>
-          <p className="text-tinta-2">Baris pertama berisi judul kolom. Urutan kolom bebas. Pemisah koma atau titik koma.</p>
+          <p className="text-tinta-2">Baris pertama berisi judul kolom seperti di template. Pemisah koma atau titik koma.</p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-            <dt className="font-mono font-medium">nama</dt>
-            <dd className="text-tinta-2">Wajib. Nama lengkap siswa.</dd>
-            <dt className="font-mono font-medium">username</dt>
-            <dd className="text-tinta-2">Wajib. Huruf kecil, angka, titik.</dd>
-            <dt className="font-mono font-medium">nis</dt>
-            <dd className="text-tinta-2">NIS atau NISN.</dd>
-            <dt className="font-mono font-medium">jenis_kelamin</dt>
-            <dd className="text-tinta-2">L atau P.</dd>
-            <dt className="font-mono font-medium">kelas</dt>
-            <dd className="text-tinta-2">Nama kelas di semester aktif, misalnya VIII-A.</dd>
-            <dt className="font-mono font-medium">kata_sandi</dt>
-            <dd className="text-tinta-2">Bila kosong, dibuat otomatis: cendekia + 4 digit terakhir NIS.</dd>
+            {COLUMNS[kind].map(([name, info]) => (
+              <div key={name} className="contents">
+                <dt className="font-mono font-medium">{name}</dt>
+                <dd className="text-tinta-2">{info}</dd>
+              </div>
+            ))}
           </dl>
-          <pre className="mt-2 overflow-x-auto rounded-kontrol border border-garis bg-lembar p-3 text-[0.8125rem] leading-relaxed">{EXAMPLE}</pre>
+          <p className="text-tinta-2">
+            Username dibuat otomatis{kind === "siswa" ? " (NISN, atau nama.nama bila NISN kosong)" : " (nama.nama)"} dan diberi angka bila
+            sudah dipakai. Kata sandi awal dibuat acak dan hanya tercetak di PDF daftar akun setelah Konfirmasi; unduh PDF sebelum
+            meninggalkan halaman.
+          </p>
+          <pre className="mt-2 overflow-x-auto rounded-kontrol border border-garis bg-lembar p-3 text-[0.8125rem] leading-relaxed">{EXAMPLE[kind]}</pre>
         </div>
       </div>
     </>

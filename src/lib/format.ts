@@ -110,6 +110,23 @@ export function todayWib(now = new Date()) {
   return wibDay(now);
 }
 
+// Minggu berjalan di WIB, Senin sampai Minggu, sebagai "YYYY-MM-DD"
+export function weekRangeWib(now = new Date()) {
+  const today = new Date(`${wibDay(now)}T00:00:00Z`);
+  const fromMonday = (today.getUTCDay() + 6) % 7;
+  const start = new Date(today.getTime() - fromMonday * DAY);
+  const end = new Date(start.getTime() + 6 * DAY);
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+
+// Batas awal/akhir hari WIB dalam ISO UTC, untuk menyaring kolom timestamptz
+export function wibDayStart(day: string) {
+  return new Date(`${day}T00:00:00${WIB_OFFSET}`).toISOString();
+}
+export function wibDayEnd(day: string) {
+  return new Date(`${day}T23:59:59.999${WIB_OFFSET}`).toISOString();
+}
+
 // "baru saja", "15 menit lalu", "2 jam lalu", "kemarin", "3 hari lalu", lalu tanggal
 export function formatRelative(value: string | Date, now = new Date()) {
   const date = new Date(value);
@@ -141,4 +158,15 @@ export function firstName(fullName: string) {
   const parts = fullName.trim().split(/\s+/);
   if (parts.length > 1 && SAPAAN.test(parts[0])) return `${parts[0]} ${parts[1]}`;
   return parts[0] ?? fullName;
+}
+
+// Lama waktu yang mudah dibaca: "2 hari 3 jam", "5 jam 10 menit", "8 menit"
+export function formatDuration(ms: number) {
+  const minutes = Math.max(1, Math.floor(Math.abs(ms) / 60_000));
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const mins = minutes % 60;
+  if (days) return hours ? `${days} hari ${hours} jam` : `${days} hari`;
+  if (hours) return mins ? `${hours} jam ${mins} menit` : `${hours} jam`;
+  return `${mins} menit`;
 }

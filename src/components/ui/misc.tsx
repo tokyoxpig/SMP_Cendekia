@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="inline-flex min-h-8 items-center gap-1.5 self-start text-sm text-tinta-2 hover:text-tinta">
+    <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm text-tinta-2 hover:text-tinta md:min-h-8">
       <ArrowLeft aria-hidden className="size-4" /> {children}
     </Link>
   );

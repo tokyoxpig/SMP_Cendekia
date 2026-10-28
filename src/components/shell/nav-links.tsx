@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef } from "react";
 import type { Role } from "@/lib/roles";
 import { cn } from "@/lib/cn";
 
-type NavItem = { href: string; label: string };
+export type NavItem = { href: string; label: string };
 
 const NAV: Record<Role, NavItem[]> = {
   siswa: [
@@ -27,6 +27,8 @@ const NAV: Record<Role, NavItem[]> = {
     { href: "/admin/pengampu", label: "Pengampu" },
     { href: "/admin/mapel", label: "Mata pelajaran" },
     { href: "/admin/semester", label: "Semester" },
+    { href: "/admin/tahfiz", label: "Tahfiz" },
+    { href: "/admin/laporan", label: "Laporan" },
     { href: "/admin/log", label: "Log perubahan" },
   ],
 };
@@ -39,20 +41,21 @@ function isActive(pathname: string, href: string, role: Role) {
 // Menu utama berupa tab di bawah header. Di layar kecil bisa digeser.
 // usePathname() harus berada di dalam <Suspense> (Next.js 16 + cacheComponents):
 // fallback menampilkan tab yang sama tanpa penanda aktif.
-export function TopNav({ role, onDark = false }: { role: Role; onDark?: boolean }) {
+// extra: menu yang hanya muncul untuk sebagian pengguna (wali kelas, ustadz, Super Admin)
+export function TopNav({ role, onDark = false, extra = [] }: { role: Role; onDark?: boolean; extra?: NavItem[] }) {
   return (
-    <Suspense fallback={<TopNavView role={role} pathname="" onDark={onDark} />}>
-      <TopNavLive role={role} onDark={onDark} />
+    <Suspense fallback={<TopNavView role={role} pathname="" onDark={onDark} extra={extra} />}>
+      <TopNavLive role={role} onDark={onDark} extra={extra} />
     </Suspense>
   );
 }
 
-function TopNavLive({ role, onDark }: { role: Role; onDark: boolean }) {
-  return <TopNavView role={role} pathname={usePathname()} onDark={onDark} />;
+function TopNavLive({ role, onDark, extra }: { role: Role; onDark: boolean; extra: NavItem[] }) {
+  return <TopNavView role={role} pathname={usePathname()} onDark={onDark} extra={extra} />;
 }
 
 // onDark: bilah menu navy tema EMAS (guru), tab aktif ditandai garis kuning
-function TopNavView({ role, pathname, onDark }: { role: Role; pathname: string; onDark: boolean }) {
+function TopNavView({ role, pathname, onDark, extra }: { role: Role; pathname: string; onDark: boolean; extra: NavItem[] }) {
   const activeRef = useRef<HTMLAnchorElement>(null);
 
   // Di layar kecil, pastikan tab aktif terlihat saat halaman berganti
@@ -62,7 +65,7 @@ function TopNavView({ role, pathname, onDark }: { role: Role; pathname: string; 
 
   return (
     <nav aria-label="Menu utama" className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {NAV[role].map((item) => {
+      {[...NAV[role], ...extra].map((item) => {
         const active = isActive(pathname, item.href, role);
         return (
           <Link

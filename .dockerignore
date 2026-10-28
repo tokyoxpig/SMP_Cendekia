@@ -1,0 +1,10 @@
+# Jangan ikut ke image: dependensi lokal, hasil build, rahasia, data, cadangan
+node_modules
+.next
+src/generated
+.env*
+!.env.example
+data
+backups
+.git
+*.log

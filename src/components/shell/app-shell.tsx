@@ -2,13 +2,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { TopNav } from "@/components/shell/nav-links";
+import { TopNav, type NavItem } from "@/components/shell/nav-links";
 import { AccountMenu } from "@/components/shell/account-menu";
+import { PasswordReminder } from "@/components/shell/password-reminder";
 import { Skeleton } from "@/components/ui/misc";
-import { getViewer } from "@/lib/auth/dal";
+import { getViewer, type Viewer } from "@/lib/auth/dal";
 import { getActiveSemester, getStudentClass } from "@/lib/data/queries";
+import { getWaliClasses } from "@/lib/data/homeroom";
+import { getUstadzClasses } from "@/lib/data/tahfiz";
 import { firstName, formatLongDate } from "@/lib/format";
-import { ROLE_LABEL, type Role } from "@/lib/roles";
+import { roleLabel, type Role } from "@/lib/roles";
 
 // Lebar isi yang sama untuk header, tab, dan halaman agar semuanya sejajar
 // Lebar seperti EMAS3: hampir selebar layar, dengan batas agar tidak terlalu melar di monitor sangat lebar
@@ -44,18 +47,43 @@ async function Account({ role, onDark = false }: { role: Role; onDark?: boolean 
   if (!viewer) return null;
   // Siswa: tanggal · kelas. Peran lain: tanggal · nama peran.
   const kelas = viewer.role === "siswa" ? await getStudentClass(viewer.id) : null;
-  const context = kelas ? `Kelas ${kelas.nama}` : ROLE_LABEL[viewer.role];
+  const label = roleLabel(viewer.role, viewer.isSuperAdmin);
+  const context = kelas ? `Kelas ${kelas.nama}` : label;
   return (
     <AccountMenu
       greeting={`Assalamu'alaikum, ${firstName(viewer.fullName)}`}
       subtitle={`${formatLongDate(new Date())} · ${context}`}
       initials={initials(viewer.fullName)}
       fullName={viewer.fullName}
-      roleLabel={ROLE_LABEL[viewer.role]}
+      roleLabel={label}
       profileHref={`/${role}/akun`}
       onDark={onDark}
     />
   );
+}
+
+// Menu yang hanya muncul untuk sebagian pengguna: wali kelas, ustadz tahfiz, Super Admin
+async function extraNav(viewer: Viewer): Promise<NavItem[]> {
+  if (viewer.role === "admin") return viewer.isSuperAdmin ? [{ href: "/admin/akun-admin", label: "Akun Admin" }] : [];
+  if (viewer.role !== "guru") return [];
+  const [wali, tahfiz] = await Promise.all([getWaliClasses(viewer.id), getUstadzClasses(viewer.id)]);
+  return [
+    ...(wali.length ? [{ href: "/guru/wali", label: "Perwalian" }] : []),
+    ...(tahfiz.length ? [{ href: "/guru/tahfiz", label: "Tahfiz" }] : []),
+  ];
+}
+
+async function Nav({ role }: { role: Role }) {
+  await connection();
+  const viewer = await getViewer();
+  return <TopNav role={role} onDark extra={viewer ? await extraNav(viewer) : []} />;
+}
+
+// Pengguna yang belum pernah mengganti kata sandi awal (US-15)
+async function Reminder({ role }: { role: Role }) {
+  await connection();
+  const viewer = await getViewer();
+  return viewer?.mustChangePassword ? <PasswordReminder href={`/${role}/akun`} /> : null;
 }
 
 // Tahun ajaran aktif di kaki halaman
@@ -89,12 +117,17 @@ function EmasShell({ role, children }: { role: Role; children: ReactNode }) {
         </div>
         <div className="bg-(--emas-navy-2)">
           <div className={CONTAINER}>
-            <TopNav role={role} onDark />
+            <Suspense fallback={<TopNav role={role} onDark />}>
+              <Nav role={role} />
+            </Suspense>
           </div>
         </div>
       </header>
 
       <main id="isi" className={`${CONTAINER} flex-1 pb-16 pt-5 lg:pt-6`}>
+        <Suspense fallback={null}>
+          <Reminder role={role} />
+        </Suspense>
         {children}
       </main>
 

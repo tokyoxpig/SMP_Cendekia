@@ -1,0 +1,2 @@
+# Dikelola Prisma Migrate. Jangan diubah manual.
+provider = "postgresql"

@@ -16,11 +16,13 @@ export default async function StudentTasksPage() {
   const groups = [
     {
       title: "Harus dikumpulkan",
-      items: tasks.filter((t) => t.status === "belum" || (t.status === "terlewat" && t.allow_late)),
+      items: tasks.filter((t) => t.status === "revisi" || t.status === "belum" || (t.status === "terlewat" && t.allow_late)),
     },
+    { title: "Belum dibuka", items: tasks.filter((t) => t.status === "belum-dibuka") },
     { title: "Menunggu nilai", items: tasks.filter((t) => t.status === "dikumpulkan").reverse() },
     { title: "Sudah dinilai", items: tasks.filter((t) => t.status === "dinilai").reverse() },
     { title: "Terlewat", items: tasks.filter((t) => t.status === "terlewat" && !t.allow_late).reverse() },
+    { title: "Dibebaskan", items: tasks.filter((t) => t.status === "dibebaskan") },
   ].filter((g) => g.items.length);
 
   return (

@@ -26,7 +26,7 @@ export default async function NewTaskPage({ params, searchParams }: PageProps<"/
       <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
       <EditorHeading icon={<ClipboardText weight="duotone" />} title="Tugas baru" note="Siswa mengumpulkan jawaban sebelum batas waktu." />
       <Sheet className="p-5 sm:p-6">
-        <TaskForm taId={taId} defaultDue={defaultDue()} sections={sections} defaultSection={fromWeek} />
+        <TaskForm taId={taId} defaultOpen={toWibInputValue(new Date())} defaultDue={defaultDue()} sections={sections} defaultSection={fromWeek} />
       </Sheet>
     </section>
   );

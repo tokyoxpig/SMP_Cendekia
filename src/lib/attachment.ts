@@ -1,5 +1,7 @@
 import "server-only";
 import { isHttpUrl } from "@/lib/files";
+import { verifyUpload } from "@/lib/storage/token";
+import type { Bucket } from "@/lib/storage";
 
 export type Attachment = {
   file_path: string | null;
@@ -9,28 +11,31 @@ export type Attachment = {
 };
 
 // Membaca lampiran dari FormData yang dikirim UploadForm.
-// `prefix` memastikan path berkas memang berada di folder yang benar
-// (mis. siswa tidak bisa menautkan berkas milik siswa lain).
-export function readAttachment(
+// Berkas baru hanya diterima lewat token dari rute unggah (/api/unggah): token itu
+// membuktikan berkas sudah diperiksa server, milik pengguna ini, dan berada di
+// folder yang benar (`prefix`), sehingga lokasi, nama, dan ukurannya tidak bisa
+// dipalsukan dari browser.
+export async function readAttachment(
   formData: FormData,
+  bucket: Bucket,
   prefix: string,
+  userId: string,
   existing: Attachment | null,
-): { value: Attachment; removedPath: string | null } | { error: string } {
+): Promise<{ value: Attachment; removedPath: string | null } | { error: string }> {
   const mode = String(formData.get("mode") ?? "berkas");
   const rawLink = String(formData.get("link_url") ?? "").trim();
-  const newPath = String(formData.get("file_path") ?? "");
+  const token = String(formData.get("berkas_token") ?? "");
   const keep = formData.get("keep_file") === "1";
 
   if (rawLink && !isHttpUrl(rawLink)) return { error: "Tautan harus diawali https://" };
-  if (newPath && !newPath.startsWith(`${prefix}/`)) return { error: "Lokasi berkas tidak valid." };
 
   let file: Pick<Attachment, "file_path" | "file_name" | "file_size"> = { file_path: null, file_name: null, file_size: null };
-  if (newPath) {
-    file = {
-      file_path: newPath,
-      file_name: String(formData.get("file_name") ?? "").slice(0, 200) || null,
-      file_size: Number(formData.get("file_size")) || null,
-    };
+  if (token) {
+    const upload = await verifyUpload(token);
+    if (!upload || upload.userId !== userId || upload.bucket !== bucket || !upload.key.startsWith(`${prefix}/`)) {
+      return { error: "Berkas tidak valid. Unggah ulang berkasnya." };
+    }
+    file = { file_path: upload.key, file_name: upload.name, file_size: upload.size };
   } else if (keep && existing?.file_path) {
     file = { file_path: existing.file_path, file_name: existing.file_name, file_size: existing.file_size };
   }

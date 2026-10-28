@@ -30,9 +30,9 @@ function Groups({ groups, pathname }: { groups: DrawerGroup[]; pathname: string 
     <div className="grid grid-cols-[minmax(0,1fr)] gap-1">
       {groups.map((g) => (
         <details key={g.id} open data-spy={`minggu-${g.id}`} className="group/minggu">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1.5 rounded-kontrol pr-2 transition-colors duration-150 hover:bg-lembar-2 group-data-[aktif=true]/minggu:bg-(--emas-kuning-muda) [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-kontrol pr-2 md:min-h-10 transition-colors duration-150 hover:bg-lembar-2 group-data-[aktif=true]/minggu:bg-(--emas-kuning-muda) [&::-webkit-details-marker]:hidden">
             <CaretDown aria-hidden className="ml-1.5 size-3.5 shrink-0 -rotate-90 text-tinta-2 transition-transform duration-150 group-open/minggu:rotate-0" />
-            <Link href={g.href} title={g.title} className={cn("min-w-0 flex-1 truncate py-2 text-sm font-bold text-tinta hover:underline", g.draft && "text-tinta-2")}>
+            <Link href={g.href} title={g.title} className={cn("min-w-0 flex-1 truncate py-3 text-sm font-bold text-tinta hover:underline md:py-2", g.draft && "text-tinta-2")}>
               {g.title}
             </Link>
           </summary>
@@ -48,7 +48,7 @@ function Groups({ groups, pathname }: { groups: DrawerGroup[]; pathname: string 
                       aria-current={active ? "page" : undefined}
                       title={`${LABEL[e.kind]}: ${e.title}${e.draft ? " (draf)" : ""}`}
                       className={cn(
-                        "flex min-h-9 items-center gap-2 rounded-kontrol px-2.5 text-[0.8125rem] transition-colors duration-150",
+                        "flex min-h-11 items-center gap-2 rounded-kontrol px-2.5 text-[0.8125rem] transition-colors duration-150 md:min-h-9",
                         active
                           ? "bg-(--emas-kuning) font-semibold text-(--emas-on-kuning)"
                           : "text-tinta-2 hover:bg-lembar-2 hover:text-tinta",

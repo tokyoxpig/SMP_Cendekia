@@ -17,7 +17,7 @@ export function MaterialForm({
     <UploadForm
       action={saveMaterial.bind(null, taId, material?.id ?? null)}
       bucket="materi"
-      pathPrefix={taId}
+      targetId={taId}
       submitLabel={material ? "Simpan perubahan" : "Simpan materi"}
       footer={
         <ButtonLink href={`/guru/kelas/${taId}/minggu`} variant="polos">

@@ -7,6 +7,13 @@ export const ROLE_LABEL: Record<Role, string> = {
   siswa: "Siswa",
 };
 
+export const SUPER_ADMIN_LABEL = "Super Admin";
+
+// Label peran yang ditampilkan; Super Admin tetap ber-peran admin
+export function roleLabel(role: Role, isSuperAdmin = false) {
+  return role === "admin" && isSuperAdmin ? SUPER_ADMIN_LABEL : ROLE_LABEL[role];
+}
+
 export function isRole(value: unknown): value is Role {
   return typeof value === "string" && (ROLES as readonly string[]).includes(value);
 }

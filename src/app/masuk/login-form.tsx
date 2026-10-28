@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useFormAction } from "@/lib/use-form-action";
 import { Eye, EyeSlash } from "@phosphor-icons/react";
 import { signIn } from "@/lib/auth/actions";
@@ -11,10 +11,16 @@ import { SubmitButton } from "@/components/ui/submit-button";
 export function LoginForm() {
   const { state, pending, onSubmit } = useFormAction(signIn);
   const [showPassword, setShowPassword] = useState(false);
+  const home = state?.data;
+
+  // Pindah ke beranda dengan muat halaman penuh agar cookie sesi yang baru ikut terkirim
+  useEffect(() => {
+    if (home) window.location.assign(home);
+  }, [home]);
 
   return (
     <form onSubmit={onSubmit} className="mt-6 grid gap-5" noValidate>
-      <FormMessage state={state} />
+      {home ? null : <FormMessage state={state} />}
       <Field label="Username" htmlFor="username">
         <Input
           id="username"

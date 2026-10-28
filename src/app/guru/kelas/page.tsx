@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ChalkboardTeacher, UsersThree } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { getTeacherQueue } from "@/lib/data/teacher";
 import { EmptyState, PageHeader } from "@/components/ui/misc";
@@ -15,13 +14,10 @@ export default async function TeacherClassesPage() {
   const viewer = await requireRole("guru");
   const [{ courses, items }, semester] = await Promise.all([getTeacherQueue(viewer.id), getActiveSemester()]);
 
-  const supabase = await createClient();
   const classIds = [...new Set(courses.map((c) => c.class.id))];
-  const { data: members } = classIds.length
-    ? await supabase.from("class_students").select("class_id").in("class_id", classIds)
-    : { data: [] as { class_id: string }[] };
+  const members = await db((tx) => tx.class_students.findMany({ where: { class_id: { in: classIds } }, select: { class_id: true } }));
   const count = new Map<string, number>();
-  for (const m of members ?? []) count.set(m.class_id, (count.get(m.class_id) ?? 0) + 1);
+  for (const m of members) count.set(m.class_id, (count.get(m.class_id) ?? 0) + 1);
   const pending = new Map<string, number>();
   for (const i of items) pending.set(i.course.id, (pending.get(i.course.id) ?? 0) + i.pending);
 

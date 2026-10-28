@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Check, X } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { namesById } from "@/lib/data/queries";
 import { BackLink, Sheet } from "@/components/ui/misc";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -10,7 +9,8 @@ import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input } from "@/components/ui/field";
 import { gradeEssay } from "@/app/guru/actions";
 import { formatScore } from "@/lib/format";
-import type { QuizAttempt, QuizQuestion } from "@/lib/types";
+import { getQuizQuestions } from "@/lib/data/quiz";
+import type { QuizAttempt } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Jawaban siswa" };
 
@@ -21,17 +21,20 @@ type Answer = { question_id: string; choice_index: number | null; essay_text: st
 export default async function AttemptPage({ params }: PageProps<"/guru/kelas/[taId]/kuis/[id]/hasil/[attemptId]">) {
   await requireRole("guru");
   const { taId, id, attemptId } = await params;
-  const supabase = await createClient();
-  const { data } = await supabase.from("quiz_attempts").select("*").eq("id", attemptId).eq("quiz_id", id).maybeSingle();
+  const [data] = await db((tx) => tx.quiz_attempts.findMany({ where: { id: attemptId, quiz_id: id } }));
   if (!data) notFound();
-  const attempt = data as QuizAttempt;
-  const [{ data: qs }, { data: ans }, names] = await Promise.all([
-    supabase.from("quiz_questions").select("*").eq("quiz_id", id).order("position").order("created_at"),
-    supabase.from("quiz_answers").select("question_id, choice_index, essay_text, is_correct, score, graded_at").eq("attempt_id", attemptId),
+  const attempt = data as unknown as QuizAttempt;
+  const [questions, ans, names] = await Promise.all([
+    getQuizQuestions(id),
+    db((tx) =>
+      tx.quiz_answers.findMany({
+        where: { attempt_id: attemptId },
+        select: { question_id: true, choice_index: true, essay_text: true, is_correct: true, score: true, graded_at: true },
+      }),
+    ),
     namesById([attempt.student_id]),
   ]);
-  const questions = (qs ?? []) as QuizQuestion[];
-  const answers = new Map(((ans ?? []) as Answer[]).map((a) => [a.question_id, a]));
+  const answers = new Map((ans as Answer[]).map((a) => [a.question_id, a]));
 
   return (
     <section className="grid gap-6">

@@ -5,7 +5,7 @@ import { PageTitle } from "@/components/emas/page-title";
 import { notFound } from "next/navigation";
 import { Timer } from "@phosphor-icons/react/dist/ssr";
 import { requireRole } from "@/lib/auth/dal";
-import { getStudentQuizzes, quizReviewState } from "@/lib/data/student";
+import { getStudentQuizzes } from "@/lib/data/student";
 import { Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
@@ -22,7 +22,11 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
   const sp = await searchParams;
   const quiz = (await getStudentQuizzes(viewer.id)).find((q) => q.id === id);
   if (!quiz) notFound();
-  const review = quizReviewState(quiz);
+  // Waktu efektif (US-09): kuis yang hampir ditutup memberi waktu lebih singkat dari durasinya
+  const now = new Date();
+  const untilClose = quiz.closes_at ? Math.floor((new Date(quiz.closes_at).getTime() - now.getTime()) / 60_000) : Infinity;
+  const minutes = Math.max(0, Math.min(quiz.duration_minutes, untilClose));
+  const shortened = minutes < quiz.duration_minutes;
 
   return (
     <div className="grid gap-6">
@@ -60,6 +64,12 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
 
         {quiz.status === "tersedia" ? (
           <div className="grid gap-3 border-t border-garis pt-4">
+            {shortened ? (
+              <p className="rounded-kontrol bg-(--emas-kuning-muda) px-4 py-3 text-sm">
+                Kuis ditutup {formatDateTime(quiz.closes_at!)}, jadi bila mulai sekarang waktumu hanya <strong>{minutes} menit</strong>, bukan{" "}
+                {quiz.duration_minutes} menit.
+              </p>
+            ) : null}
             <ul className="grid list-disc gap-1 pl-5 text-sm text-tinta-2">
               <li>Kuis hanya bisa dikerjakan satu kali.</li>
               <li>Waktu mulai berjalan saat kamu menekan tombol di bawah, dan tidak berhenti walau halaman ditutup.</li>
@@ -70,7 +80,7 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
               submitLabel="Mulai kerjakan"
               pendingLabel="Menyiapkan soal..."
               confirmTitle="Mulai kuis sekarang?"
-              confirmText={`Waktumu ${quiz.duration_minutes} menit dan langsung berjalan begitu kuis dimulai. Kuis hanya bisa dikerjakan satu kali.`}
+              confirmText={`Waktumu ${minutes} menit${shortened ? " karena kuis segera ditutup" : ""} dan langsung berjalan begitu kuis dimulai. Kuis hanya bisa dikerjakan satu kali.`}
               confirmLabel="Mulai"
             />
           </div>
@@ -86,30 +96,20 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
           <p className="border-t border-garis pt-4 text-tinta-2">Kuis belum dibuka. Kembali lagi pada {formatDateTime(quiz.opens_at!)}.</p>
         ) : null}
 
-        {quiz.status === "selesai" ? (
+        {quiz.status === "selesai" && quiz.nilai_tampil ? (
           <div className="flex items-baseline justify-between gap-3 border-t border-garis pt-4">
             <span className="text-tinta-2">Nilaimu</span>
             <span className="angka font-display text-3xl font-extrabold">{formatScore(quiz.score)}</span>
           </div>
         ) : null}
 
+        {quiz.status === "selesai" && !quiz.nilai_tampil ? (
+          <p className="border-t border-garis pt-4 text-tinta-2">Sudah dikerjakan. Nilai kuis belum ditampilkan guru.</p>
+        ) : null}
+
         {quiz.status === "menunggu-nilai" ? (
           <p className="border-t border-garis pt-4 text-tinta-2">
-            Sudah dikerjakan. Nilai akhir muncul setelah guru menilai jawaban esai.
-          </p>
-        ) : null}
-
-        {(quiz.status === "selesai" || quiz.status === "menunggu-nilai") && review === "terbuka" ? (
-          <div className="border-t border-garis pt-4">
-            <ButtonLink href={`/siswa/kuis/${quiz.id}/pembahasan`} variant="kedua">
-              Lihat pembahasan
-            </ButtonLink>
-          </div>
-        ) : null}
-
-        {(quiz.status === "selesai" || quiz.status === "menunggu-nilai") && review === "nanti" ? (
-          <p className="border-t border-garis pt-4 text-sm text-tinta-2">
-            Pembahasan bisa dilihat setelah kuis ditutup, {formatDateTime(quiz.closes_at!)}.
+            Sudah dikerjakan. Status nilai: Menunggu penilaian esai oleh guru.
           </p>
         ) : null}
 

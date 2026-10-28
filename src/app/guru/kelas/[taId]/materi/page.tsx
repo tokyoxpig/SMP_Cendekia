@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpenText, LinkSimple, Paperclip } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { EmptyState, Sheet } from "@/components/ui/misc";
 import { ButtonLink } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -16,13 +15,13 @@ export default async function TeacherMaterialsPage({ params, searchParams }: Pag
   await requireRole("guru");
   const { taId } = await params;
   const sp = await searchParams;
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("materials")
-    .select("id, title, file_path, file_name, link_url, is_published, created_at")
-    .eq("ta_id", taId)
-    .order("created_at", { ascending: false });
-  const materials = (data ?? []) as Material[];
+  const materials = (await db((tx) =>
+    tx.materials.findMany({
+      where: { ta_id: taId },
+      select: { id: true, title: true, file_path: true, file_name: true, link_url: true, is_published: true, created_at: true },
+      orderBy: { created_at: "desc" },
+    }),
+  )) as Material[];
 
   return (
     <section>

@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { getActiveSemester } from "@/lib/data/queries";
 import { PageHeader, Sheet } from "@/components/ui/misc";
-import { isRole } from "@/lib/roles";
 import { NewUserForm } from "./new-user-form";
 
 export const metadata: Metadata = { title: "Tambah pengguna" };
@@ -14,10 +12,9 @@ export default async function NewUserPage({ searchParams }: PageProps<"/admin/pe
   await requireRole("admin");
   const params = await searchParams;
   const semester = await getActiveSemester();
-  const supabase = await createClient();
-  const { data: classes } = semester
-    ? await supabase.from("classes").select("id, nama").eq("semester_id", semester.id).is("deleted_at", null).order("nama")
-    : { data: [] };
+  const classes = semester
+    ? await db((tx) => tx.classes.findMany({ where: { semester_id: semester.id, deleted_at: null }, select: { id: true, nama: true }, orderBy: { nama: "asc" } }))
+    : [];
 
   return (
     <>
@@ -28,12 +25,12 @@ export default async function NewUserPage({ searchParams }: PageProps<"/admin/pe
           </Link>
         }
         title="Tambah pengguna"
-        description="Pengguna masuk dengan username dan kata sandi awal ini. Minta mereka mengganti kata sandi setelah masuk pertama kali."
+        description="Kata sandi awal dibuat acak oleh sistem dan hanya tampil sekali setelah akun dibuat, beserta PDF daftar akunnya."
       />
       <Sheet className="p-5 sm:p-6">
         <NewUserForm
           classes={classes ?? []}
-          defaultRole={typeof params.peran === "string" && isRole(params.peran) ? params.peran : "siswa"}
+          defaultRole={params.peran === "guru" ? "guru" : "siswa"}
         />
       </Sheet>
     </>

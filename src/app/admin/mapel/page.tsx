@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { BookBookmark } from "@phosphor-icons/react/dist/ssr";
-import { requireRole } from "@/lib/auth/dal";
-import { createClient } from "@/lib/supabase/server";
+import { db, requireRole } from "@/lib/auth/dal";
 import { EmptyState, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc";
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input, Select } from "@/components/ui/field";
@@ -38,9 +37,9 @@ function SubjectFields({ subject }: { subject?: Subject }) {
 
 export default async function SubjectsPage() {
   await requireRole("admin");
-  const supabase = await createClient();
-  const { data } = await supabase.from("subjects").select("id, kode, nama, color").is("deleted_at", null).order("nama");
-  const subjects = (data ?? []) as Subject[];
+  const subjects = (await db((tx) =>
+    tx.subjects.findMany({ where: { deleted_at: null }, select: { id: true, kode: true, nama: true, color: true }, orderBy: { nama: "asc" } }),
+  )) as Subject[];
 
   return (
     <>

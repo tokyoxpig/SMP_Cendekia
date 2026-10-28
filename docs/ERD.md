@@ -104,7 +104,6 @@ erDiagram
         uuid class_id FK
         uuid subject_id FK
         uuid teacher_id FK
-        smallint bobot_tugas "bobot kuis = 100 - ini"
         timestamptz deleted_at
         timestamptz created_at
         timestamptz updated_at
@@ -180,7 +179,6 @@ erDiagram
         timestamptz closes_at
         boolean shuffle_questions
         boolean shuffle_options
-        text review_mode "nilai | setelah_tutup | langsung"
         boolean is_published
         uuid created_by FK
         timestamptz created_at
@@ -274,12 +272,12 @@ erDiagram
 | `subjects` | Mata pelajaran beserta kode dan warna penanda. |
 | `classes` | Rombongan belajar per semester (VII–IX) dengan wali kelas. |
 | `class_students` | Siswa anggota tiap kelas. |
-| `teaching_assignments` | Kelas-mapel: mata pelajaran di satu kelas, guru pengampu, dan bobot nilai. |
+| `teaching_assignments` | Kelas-mapel: mata pelajaran di satu kelas, dan guru pengampu. |
 | `course_sections` | Minggu/topik di outline kelas-mapel. |
 | `materials` | Materi (teks, berkas, tautan). |
 | `tasks` | Tugas beserta tenggat, aturan terlambat, dan format pengumpulan. |
 | `submissions` | Pengumpulan tugas siswa dan nilainya. |
-| `quizzes` | Kuis beserta durasi, jadwal, acak soal, dan mode pembahasan. |
+| `quizzes` | Kuis beserta durasi, jadwal, dan acak soal. Siswa hanya melihat nilai, tanpa pembahasan atau kunci jawaban. |
 | `quiz_questions` | Soal pilihan ganda dan esai. |
 | `quiz_attempts` | Pengerjaan kuis (satu kali per siswa) dan skor totalnya. |
 | `quiz_answers` | Jawaban per soal dan skornya. |
@@ -289,4 +287,4 @@ erDiagram
 | `activity_log` | Aktivitas pengguna sendiri (beranda siswa). |
 | `audit_logs` | Riwayat perubahan data untuk admin. |
 
-Tampilan rekap nilai `v_rekap_nilai` adalah *view* (bukan tabel) yang menghitung nilai tugas, kuis, dan nilai akhir per siswa per kelas-mapel.
+Tampilan rekap nilai `v_rekap_nilai` adalah *view* (bukan tabel) yang menghitung rata-rata tugas, rata-rata kuis, dan rata-rata gabungan tanpa bobot per siswa per kelas-mapel.
