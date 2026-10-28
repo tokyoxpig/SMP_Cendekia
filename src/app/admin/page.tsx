@@ -45,7 +45,7 @@ export default async function AdminHome() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard label="Siswa aktif" value={String(counts.siswa)} href="/admin/pengguna?peran=siswa" />
           <StatCard label="Guru aktif" value={String(counts.guru)} href="/admin/pengguna?peran=guru" />
-          <StatCard label="Admin aktif" value={String(counts.admin)} href="/admin/pengguna?peran=admin" />
+                    <StatCard label="Admin aktif" value={String(counts.admin)} href="/admin/akun-admin" />
         </div>
 
         <Block
