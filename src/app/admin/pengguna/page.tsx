@@ -62,7 +62,7 @@ type Row = {
 };
 
 export default async function UsersPage({ searchParams }: PageProps<"/admin/pengguna">) {
-  await requireRole("admin");
+  const viewer = await requireRole("admin");
   const params = await searchParams;
   const perlu = typeof params.perlu === "string" && params.perlu in PERLU ? params.perlu : "";
   const peran = perlu ? "siswa" : typeof params.peran === "string" && isRole(params.peran) ? params.peran : "";
@@ -170,7 +170,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <nav aria-label="Saring menurut peran" className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
+          {FILTERS.filter(f=> f.value!=='admin' || viewer.isSuperAdmin).map((f) => (
             <Link
               key={f.value}
               href={href({ peran: f.value })}
