@@ -18,14 +18,24 @@ export default async function StudentMaterialPage({ params }: PageProps<"/siswa/
   const [data] = await db((tx) => tx.materials.findMany({ where: { id } }));
   if (!data) notFound();
   const material = data as Material;
-  const course = await getCourse(material.ta_id);
+  const [course, section] = await Promise.all([
+    getCourse(material.ta_id),
+    material.section_id
+      ? db((tx) => tx.course_sections.findMany({ where: { id: material.section_id! }, select: { id: true, title: true } })).then((r) => r[0] ?? null)
+      : Promise.resolve(null),
+  ]);
 
   return (
     <article className="grid max-w-3xl gap-5">
       <PageTitle
         icon={<BookOpenText aria-hidden weight="fill" />}
         title={material.title}
-        crumbs={[{ href: "/siswa/mapel", label: "Mata pelajaran" }, { href: `/siswa/mapel/${course.id}`, label: course.subject.nama }, { label: "Materi" }]}
+        crumbs={[
+          { href: "/siswa/mapel", label: "Mata pelajaran" },
+          { href: `/siswa/mapel/${course.id}`, label: course.subject.nama },
+          ...(section ? [{ href: `/siswa/mapel/${course.id}#minggu-${section.id}`, label: section.title }] : []),
+          { label: "Materi" },
+        ]}
         description={<span className="angka">{course.teacherName ?? "Guru"} · {formatDate(material.created_at)}</span>}
       />
       {material.body ? <div className="max-w-[68ch] whitespace-pre-line leading-relaxed">{material.body}</div> : null}
