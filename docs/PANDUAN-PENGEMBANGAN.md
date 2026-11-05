@@ -276,11 +276,24 @@ ditolak, tampilan HP, dan pesan galat saat isian salah.
 - Cabang utama `main`. Setiap orang bekerja di cabang sendiri (contoh: `Fredy_branch`, `dev-b-qalam`),
   lalu digabung ke `main` lewat pull request.
 - Tarik perubahan `main` secara berkala agar tidak jauh tertinggal, terutama migrasi database.
-- Satu commit untuk satu kumpulan perubahan yang utuh. Pesan commit Bahasa Indonesia: judul ringkas,
-  lalu poin perubahan dengan ID PRD bila ada:
+- Satu commit untuk satu kumpulan perubahan yang utuh. **Jangan menggabungkan semua perubahan ke satu
+  commit.** Pecah per jenis atau per fitur, misalnya:
+
+  | Urutan | Isi commit | Awalan judul |
+  |---|---|---|
+  | 1 | Perubahan bersama yang dipakai fitur lain (komponen UI, helper) | `feat:` / `refactor:` |
+  | 2 | Fitur itu sendiri (halaman, Server Action, pengurai, uji unit fitur) | `feat:` |
+  | 3 | Migrasi database dan uji `tests/db` | `db:` / `test:` |
+  | 4 | Perbaikan bug yang ditemukan di tengah jalan | `fix:` |
+  | 5 | Dokumen (README, `docs/`) | `docs:` |
+
+  Setiap commit sebaiknya tetap bisa di-build sendiri. Bila satu berkas berisi dua jenis perubahan,
+  stage sebagian saja (`git add -p` di terminal sendiri), jangan dicampur ke satu commit.
+- Pesan commit Bahasa Indonesia: awalan seperti tabel di atas, judul ringkas, lalu poin perubahan
+  dengan ID PRD bila ada:
 
 ```
-Tugas v1.3: jadwal buka, batas berkas, nilai tersembunyi
+feat: tugas v1.3 dengan jadwal buka, batas berkas, nilai tersembunyi
 
 - Setelan per tugas: tanggal buka, batas 1-10 berkas dan 1-10 MB (US-06)
 - Siswa membaca pengumpulan lewat view v_pengumpulan_siswa (T-06, R-18)
@@ -300,3 +313,4 @@ Tugas v1.3: jadwal buka, batas berkas, nilai tersembunyi
 - [ ] `npm run typecheck`, `npm run lint`, `npm run test:db`, `npm run build` lulus
 - [ ] Tidak ada `.env.local`, cadangan, atau kredensial yang ikut di-commit
 - [ ] README atau dokumen di `docs/` diperbarui bila ada perintah, variabel, atau alur baru
+- [ ] Perubahan dipecah menjadi beberapa commit per jenis/fitur (lihat bagian 10), bukan satu commit besar

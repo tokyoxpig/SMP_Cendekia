@@ -114,6 +114,15 @@ User Story di dokumen PRD v1.3 (US-1 sampai US-16). Contoh: login adalah US-01 d
 | US-23 Ringkasan laporan PDF | Admin > **Laporan**, Guru > Perwalian > **Laporan** | Satu siswa = PDF, satu kelas = ZIP berisi satu PDF per siswa. Seksi: presensi, tugas dan kuis, hafalan, catatan wali kelas. Dibuat di server dengan `pdf-lib`; pembuatan laporan tercatat di log. |
 | US-24 WhatsApp wali | Halaman laporan | Tombol `wa.me` membuka percakapan; PDF dilampirkan manual. Nama dan nomor WA wali diisi Admin di halaman detail siswa, tidak pernah terbaca siswa. |
 
+### Impor soal kuis (tambahan, di luar PRD)
+Guru > ruang mapel > Kuis > **Impor soal** (juga lewat tautan di halaman Kuis baru). Guru menempel teks
+atau memilih berkas `.docx`/`.txt`, melihat pratinjau, lalu menyimpannya sebagai kuis draf baru (tanpa
+jadwal). Format: nomor soal `1.`, pilihan `A.` sampai `E.`, baris `KUNCI: B`, dan `POIN: 2` (opsional);
+soal tanpa pilihan menjadi esai. Penomoran otomatis Word ikut terbaca. PDF tidak didukung: salin isinya
+lalu tempel. Pengurai ada di `src/lib/quiz-import.ts` (diuji di `tests/unit/kuis-impor.test.mts`), dan
+server mengurai ulang teks sebelum menyimpan soal beserta kuncinya dalam satu transaksi. Pembuatan soal
+manual tidak berubah.
+
 Menandai Super Admin di project Supabase yang sudah ada (hanya bisa lewat SQL, bukan dari aplikasi):
 
 ```sql
