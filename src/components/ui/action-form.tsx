@@ -12,6 +12,7 @@ type ServerAction = (prev: ActionState, formData: FormData) => Promise<ActionSta
 
 // Formulir umum untuk Server Action: pesan sukses/galat di atas,
 // tombol kirim dengan status "sedang menyimpan", konfirmasi opsional.
+// toast=true: tampilkan notifikasi floating (pojok kanan bawah) alih-alih pesan inline.
 export function ActionForm({
   action,
   children,
@@ -24,6 +25,7 @@ export function ActionForm({
   confirmLabel,
   resetOnSuccess = false,
   hideMessage = false,
+  toast = false,
   className = "grid gap-4",
   footer,
 }: {
@@ -38,16 +40,21 @@ export function ActionForm({
   confirmLabel?: string; // label tombol "ya" di dialog; bawaan = submitLabel
   resetOnSuccess?: boolean;
   hideMessage?: boolean;
+  /** Tampilkan notifikasi floating alih-alih pesan inline */
+  toast?: boolean;
   className?: string;
   footer?: ReactNode;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const { confirm, dialog } = useConfirm();
-  const { state, pending, onSubmit, readForm, submit } = useFormAction(async (prev, formData) => {
-    const result = await action(prev, formData);
-    if (resetOnSuccess && result?.success && !result.error) formRef.current?.reset();
-    return result;
-  });
+  const { state, pending, onSubmit, readForm, submit } = useFormAction(
+    async (prev, formData) => {
+      const result = await action(prev, formData);
+      if (resetOnSuccess && result?.success && !result.error) formRef.current?.reset();
+      return result;
+    },
+    { showToast: toast },
+  );
 
   return (
     <form
@@ -66,7 +73,7 @@ export function ActionForm({
       }}
     >
       {dialog}
-      {hideMessage ? null : <FormMessage state={state} />}
+      {hideMessage || toast ? null : <FormMessage state={state} />}
       {children}
       {submitLabel ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -76,7 +83,7 @@ export function ActionForm({
           {footer}
         </div>
       ) : null}
-      {hideMessage && state?.error ? (
+      {(hideMessage || toast) && state?.error ? (
         <p role="alert" className="text-sm text-merah">
           {state.error}
         </p>

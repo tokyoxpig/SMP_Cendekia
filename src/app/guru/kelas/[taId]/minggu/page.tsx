@@ -128,7 +128,7 @@ export default async function TeacherOutlinePage({ params, searchParams }: PageP
                     <>
                       <ActivityChooser base={base} sectionId={s.id} sectionTitle={s.title} />
                       <span className="ml-auto flex flex-wrap items-center gap-1">
-                        <ActionForm
+                        <ActionForm toast
                           action={setItemPublished.bind(null, taId, "minggu", s.id, !s.is_published)}
                           hideMessage
                           className="contents"
@@ -139,7 +139,7 @@ export default async function TeacherOutlinePage({ params, searchParams }: PageP
                           </button>
                         </ActionForm>
                         {i > 0 ? (
-                          <ActionForm
+                          <ActionForm toast
                             action={moveSection.bind(null, taId, s.id, "naik")}
                             hideMessage
                             className="contents"
@@ -149,7 +149,7 @@ export default async function TeacherOutlinePage({ params, searchParams }: PageP
                           />
                         ) : null}
                         {i < sections.length - 1 ? (
-                          <ActionForm
+                          <ActionForm toast
                             action={moveSection.bind(null, taId, s.id, "turun")}
                             hideMessage
                             className="contents"

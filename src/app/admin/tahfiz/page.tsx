@@ -64,7 +64,7 @@ export default async function TahfizAdminPage() {
                   {ustadz.map((u) => (
                     <span key={u.id} className="inline-flex items-center gap-1 rounded-full border border-garis-kuat bg-lembar py-0.5 pl-3 pr-1 text-sm">
                       {u.name}
-                      <ActionForm
+                      <ActionForm toast
                         action={removeUstadz.bind(null, c.id, u.id)}
                         submitLabel="Lepas"
                         submitVariant="polos"
@@ -76,7 +76,7 @@ export default async function TahfizAdminPage() {
                   ))}
                 </div>
                 {available.length ? (
-                  <ActionForm action={assignUstadz.bind(null, c.id)} className="grid gap-2" submitLabel="Tugaskan" submitVariant="kedua">
+                  <ActionForm toast action={assignUstadz.bind(null, c.id)} className="grid gap-2" submitLabel="Tugaskan" submitVariant="kedua">
                     <label htmlFor={`ustadz-${c.id}`} className="sr-only">
                       Guru untuk tahfiz {c.nama}
                     </label>

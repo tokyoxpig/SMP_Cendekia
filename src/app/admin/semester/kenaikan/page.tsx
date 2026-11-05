@@ -110,7 +110,7 @@ export default async function PromotionPage({ searchParams }: PageProps<"/admin/
             Kelas dari {label(source)} yang belum ada di semester aktif dibuat ulang dengan nama, tingkat, dan wali kelas yang sama.
             Guru pengampu tiap mata pelajaran ikut disalin dan masih bisa diubah di menu Pengampu. Yang sudah ada tidak ditimpa.
           </p>
-          <ActionForm
+          <ActionForm toast
             action={copySemesterSetup}
             submitLabel={`Salin dari ${label(source)}`}
             confirmText={`Salin kelas dan pengampu dari ${label(source)} ke ${label(active)}?`}
@@ -164,7 +164,7 @@ export default async function PromotionPage({ searchParams }: PageProps<"/admin/
                     {roster.length === 0 ? (
                       <p className="text-sm text-tinta-2">Tidak ada siswa aktif di kelas ini.</p>
                     ) : (
-                      <ActionForm
+                      <ActionForm toast
                         action={promoteClass.bind(null, c.id)}
                         submitLabel="Jalankan kenaikan"
                         submitVariant="kedua"
@@ -221,7 +221,7 @@ export default async function PromotionPage({ searchParams }: PageProps<"/admin/
                           Setelah kenaikan dengan pilihan Lulus, nonaktifkan akun siswa yang lulus sekaligus. Siswa yang tidak naik dan
                           sudah punya kelas di semester aktif tidak ikut dinonaktifkan.
                         </p>
-                        <ActionForm
+                        <ActionForm toast
                           action={deactivateGraduates.bind(null, c.id)}
                           submitLabel="Nonaktifkan siswa lulus"
                           submitVariant="polos"

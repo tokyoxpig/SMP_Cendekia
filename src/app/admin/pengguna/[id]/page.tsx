@@ -79,7 +79,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
       <div className="grid gap-6 lg:grid-cols-2">
         <Sheet className="p-5">
           <SectionTitle>Data pengguna</SectionTitle>
-          <ActionForm action={updateProfile.bind(null, user.id)} submitLabel="Simpan perubahan">
+          <ActionForm toast action={updateProfile.bind(null, user.id)} submitLabel="Simpan perubahan">
             <Field label="Nama lengkap" htmlFor="full_name">
               <Input id="full_name" name="full_name" defaultValue={user.full_name} required maxLength={120} />
             </Field>
@@ -139,7 +139,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
                   Dipakai bila pengguna lupa kata sandi. Sistem membuat kata sandi acak yang hanya tampil sekali; sampaikan langsung ke
                   pengguna.
                 </p>
-                <ActionForm
+                <ActionForm toast
                   action={resetPassword.bind(null, user.id)}
                   submitLabel="Buat kata sandi baru"
                   submitVariant="kedua"
@@ -159,13 +159,13 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
                   : "Akun ini tidak bisa masuk. Aktifkan kembali bila diperlukan."}
               </p>
               <div className="flex flex-wrap gap-3">
-                <ActionForm
+                <ActionForm toast
                   action={setUserActive.bind(null, user.id, !user.is_active)}
                   submitLabel={user.is_active ? "Nonaktifkan akun" : "Aktifkan akun"}
                   submitVariant={user.is_active ? "bahaya" : "utama"}
                   confirmText={user.is_active ? `Nonaktifkan akun ${user.full_name}?` : undefined}
                 />
-                <ActionForm
+                <ActionForm toast
                   action={softDeleteUser.bind(null, user.id)}
                   submitLabel="Hapus pengguna"
                   submitVariant="polos"
@@ -189,7 +189,7 @@ async function GuardianCard({ studentId }: { studentId: string }) {
       <p className="mb-3 text-sm text-tinta-2">
         Dipakai wali kelas dan Admin untuk membuka WhatsApp wali saat membagikan ringkasan laporan. Siswa tidak bisa melihatnya.
       </p>
-      <ActionForm action={saveGuardian.bind(null, studentId)} submitLabel="Simpan data wali" submitVariant="kedua">
+      <ActionForm toast action={saveGuardian.bind(null, studentId)} submitLabel="Simpan data wali" submitVariant="kedua">
         <Field label="Nama wali" htmlFor="nama_wali">
           <Input id="nama_wali" name="nama_wali" defaultValue={data?.nama_wali ?? ""} maxLength={120} />
         </Field>
@@ -219,7 +219,7 @@ async function StudentClassCard({ studentId, semesterId }: { studentId: string; 
   return (
     <Sheet className="p-5">
       <SectionTitle>Kelas semester ini</SectionTitle>
-      <ActionForm action={setStudentClass.bind(null, studentId)} submitLabel="Simpan kelas" submitVariant="kedua">
+      <ActionForm toast action={setStudentClass.bind(null, studentId)} submitLabel="Simpan kelas" submitVariant="kedua">
         <Field label="Kelas" htmlFor="class_id">
           <Select id="class_id" name="class_id" defaultValue={current?.class_id ?? ""}>
             <option value="">Belum ditentukan</option>

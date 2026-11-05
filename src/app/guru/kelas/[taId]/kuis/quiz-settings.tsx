@@ -95,7 +95,7 @@ export function QuizSettings({
   );
 
   return (
-    <ActionForm
+    <ActionForm toast
       action={saveQuiz.bind(null, taId, quiz?.id ?? null)}
       submitLabel={quiz ? "Simpan pengaturan" : "Lanjut susun soal"}
       submitVariant={quiz ? "kedua" : "utama"}

@@ -29,7 +29,7 @@ export default async function EditSectionPage({ params }: PageProps<"/guru/kelas
         <SectionForm taId={taId} section={section} />
       </Sheet>
       <div className="max-w-2xl">
-        <ActionForm
+        <ActionForm toast
           action={deleteSection.bind(null, taId, sectionId)}
           submitLabel="Hapus minggu"
           submitVariant="bahaya"

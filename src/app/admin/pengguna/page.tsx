@@ -224,8 +224,8 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
                 </span>
                 <span className="angka text-sm text-tinta-2">{u.deleted_at ? `Dihapus ${formatDateTime(u.deleted_at)}` : null}</span>
                 <span className="flex flex-wrap gap-2">
-                  <ActionForm action={restoreUser.bind(null, u.id)} submitLabel="Pulihkan" submitVariant="kedua" submitSize="sm" className="grid gap-1" />
-                  <ActionForm
+                  <ActionForm toast action={restoreUser.bind(null, u.id)} submitLabel="Pulihkan" submitVariant="kedua" submitSize="sm" className="grid gap-1" />
+                  <ActionForm toast
                     action={hardDeleteUser.bind(null, u.id)}
                     submitLabel="Hapus permanen"
                     submitVariant="bahaya"

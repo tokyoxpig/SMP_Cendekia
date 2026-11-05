@@ -52,7 +52,7 @@ export default async function MeetingPage({ params, searchParams }: PageProps<"/
         />
       )}
       {Object.keys(initial).length === 0 ? (
-        <ActionForm
+        <ActionForm toast
           action={deleteMeeting.bind(null, taId, meetingId)}
           submitLabel="Hapus pertemuan ini"
           submitVariant="polos"

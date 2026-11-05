@@ -28,7 +28,7 @@ export default async function EditMaterialPage({ params }: PageProps<"/guru/kela
         <MaterialForm taId={taId} material={material} sections={sections} />
       </Sheet>
       <div>
-        <ActionForm
+        <ActionForm toast
           action={deleteMaterial.bind(null, taId, id)}
           submitLabel="Hapus materi"
           submitVariant="bahaya"

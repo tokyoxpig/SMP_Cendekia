@@ -80,7 +80,7 @@ export default async function AttemptPage({ params }: PageProps<"/guru/kelas/[ta
                           {a?.essay_text?.trim() ? a.essay_text : <span className="text-tinta-2">Tidak dijawab.</span>}
                         </blockquote>
                         {a?.essay_text?.trim() ? (
-                          <ActionForm
+                          <ActionForm toast
                             action={gradeEssay.bind(null, attemptId, q.id)}
                             submitLabel={a.graded_at ? "Perbarui nilai" : "Simpan nilai"}
                             submitVariant={a.graded_at ? "kedua" : "utama"}

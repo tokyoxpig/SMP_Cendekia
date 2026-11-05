@@ -68,7 +68,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
                       {s.full_name}
                       {s.nomor_induk ? <span className="angka ml-2 text-sm text-tinta-2">{s.nomor_induk}</span> : null}
                     </span>
-                    <ActionForm
+                    <ActionForm toast
                       action={removeStudentFromClass.bind(null, id, s.id)}
                       submitLabel="Keluarkan"
                       submitVariant="polos"
@@ -86,7 +86,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
             <Sheet className="p-5">
               <SectionTitle>Tambah siswa</SectionTitle>
               <p className="mb-3 text-sm text-tinta-2">Siswa aktif yang belum punya kelas di semester ini.</p>
-              <ActionForm action={addStudentsToClass.bind(null, id)} submitLabel="Tambahkan ke kelas" resetOnSuccess>
+              <ActionForm toast action={addStudentsToClass.bind(null, id)} submitLabel="Tambahkan ke kelas" resetOnSuccess>
                 <fieldset className="grid max-h-80 gap-0.5 overflow-y-auto rounded-kontrol border border-garis px-3 py-1 sm:grid-cols-2">
                   <legend className="sr-only">Pilih siswa</legend>
                   {available.map((s) => (
@@ -128,7 +128,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
 
           <Sheet className="p-5">
             <SectionTitle>Ubah kelas</SectionTitle>
-            <ActionForm action={saveClass.bind(null, id)} submitLabel="Simpan" submitVariant="kedua">
+            <ActionForm toast action={saveClass.bind(null, id)} submitLabel="Simpan" submitVariant="kedua">
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Nama kelas" htmlFor="nama">
                   <Input id="nama" name="nama" defaultValue={kelas.nama} required maxLength={10} />
@@ -153,7 +153,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
               </Field>
             </ActionForm>
             <div className="mt-5 border-t border-garis pt-4">
-              <ActionForm
+              <ActionForm toast
                 action={deleteClass.bind(null, id)}
                 submitLabel="Hapus kelas"
                 submitVariant="bahaya"

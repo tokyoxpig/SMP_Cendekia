@@ -75,7 +75,7 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
               <li>Waktu mulai berjalan saat kamu menekan tombol di bawah, dan tidak berhenti walau halaman ditutup.</li>
               <li>Jawaban tersimpan otomatis. Saat waktu habis, jawaban terkirim sendiri.</li>
             </ul>
-            <ActionForm
+            <ActionForm toast
               action={startQuiz.bind(null, quiz.id)}
               submitLabel="Mulai kerjakan"
               pendingLabel="Menyiapkan soal..."

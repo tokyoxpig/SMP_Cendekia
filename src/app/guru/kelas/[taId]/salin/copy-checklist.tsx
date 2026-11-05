@@ -42,7 +42,7 @@ export function CopyChecklist({
   ].filter((g) => g.id !== null || g.items.length);
 
   return (
-    <ActionForm action={action} submitLabel="Salin ke kelas ini" pendingLabel="Menyalin..." confirmText="Isi yang dicentang akan disalin sebagai draf. Lanjutkan?" confirmLabel="Salin">
+    <ActionForm toast action={action} submitLabel="Salin ke kelas ini" pendingLabel="Menyalin..." confirmText="Isi yang dicentang akan disalin sebagai draf. Lanjutkan?" confirmLabel="Salin">
       <div className="grid gap-3">
         {groups.map((g) => (
           <fieldset key={g.id ?? "umum"} className="rounded-panel border border-garis bg-lembar">

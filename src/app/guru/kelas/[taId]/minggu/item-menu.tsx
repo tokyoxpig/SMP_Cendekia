@@ -74,7 +74,7 @@ export function ItemMenu({
           <Link href={editHref} className="flex min-h-10 items-center gap-2.5 rounded-kontrol px-3 text-sm hover:bg-lembar-2">
             <PencilSimple aria-hidden className="size-4 text-tinta-2" /> Ubah
           </Link>
-          <ActionForm
+          <ActionForm toast
             action={setItemPublished.bind(null, taId, kind, id, !published)}
             hideMessage
             className="grid"
@@ -84,7 +84,7 @@ export function ItemMenu({
               {published ? "Sembunyikan dari siswa" : "Tampilkan ke siswa"}
             </button>
           </ActionForm>
-          <ActionForm
+          <ActionForm toast
             action={moveItemToSection.bind(null, taId, kind, id)}
             hideMessage
             className="grid gap-2 border-t border-garis px-1 pb-1 pt-3"

@@ -113,7 +113,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                 {c.nama} <span className="angka text-sm font-normal text-tinta-2">· {list.length} mata pelajaran</span>
                               </h3>
                               {list.length && siblings.length ? (
-                                <ActionForm
+                                <ActionForm toast
                                   action={duplicateAssignments.bind(null, c.id)}
                                   submitLabel="Salin ke kelas setingkat"
                                   submitVariant="kedua"
@@ -148,7 +148,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                         </span>
                                       </summary>
                                       <div className="mb-4 rounded-md border border-garis bg-lembar-2 px-4 py-4">
-                                        <ActionForm action={saveAssignment.bind(null, a.id)} submitLabel="Simpan" submitSize="sm">
+                                        <ActionForm toast action={saveAssignment.bind(null, a.id)} submitLabel="Simpan" submitSize="sm">
                                           <div className="grid gap-4">
                                             <Field label="Guru pengampu" htmlFor={`teacher-${a.id}`}>
                                               <Select id={`teacher-${a.id}`} name="teacher_id" defaultValue={a.teacher_id}>
@@ -162,7 +162,7 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                           </div>
                                         </ActionForm>
                                         <div className="mt-3">
-                                          <ActionForm
+                                          <ActionForm toast
                                             action={deleteAssignment.bind(null, a.id)}
                                             submitLabel="Lepas mata pelajaran dari kelas"
                                             submitVariant="polos"

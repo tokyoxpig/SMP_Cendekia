@@ -142,7 +142,7 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
             <span className="text-sm">
               Nilai & komentar: <strong>{task.nilai_tampil ? "terlihat siswa" : "disembunyikan"}</strong>
             </span>
-            <ActionForm
+            <ActionForm toast
               action={setTaskScoresVisible.bind(null, taId, id, !task.nilai_tampil)}
               submitLabel={task.nilai_tampil ? "Sembunyikan" : "Tampilkan ke siswa"}
               submitVariant="kedua"
@@ -192,7 +192,7 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
                     {st === "revisi" ? <StatusChip tone="stabilo">Menunggu revisi siswa</StatusChip> : null}
                     {st === "dinilai" && s ? <StatusChip tone="sukses">Nilai {formatScore(s.score)}</StatusChip> : null}
                     {st === "belum-dinilai" ? <StatusChip tone="stabilo">Belum dinilai</StatusChip> : null}
-                    <ActionForm
+                    <ActionForm toast
                       action={setTaskExemption.bind(null, id, student.id, st !== "dibebaskan")}
                       submitLabel={st === "dibebaskan" ? "Batalkan pembebasan" : "Bebaskan"}
                       submitVariant="polos"
@@ -223,7 +223,7 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
                         {s.note ? <p className="text-sm">Catatan siswa: {s.note}</p> : null}
                       </div>
                       <div className="grid content-start gap-3">
-                        <ActionForm
+                        <ActionForm toast
                           action={gradeSubmission.bind(null, s.id)}
                           submitLabel={s.graded_at ? "Perbarui nilai" : "Simpan nilai"}
                           submitVariant={s.graded_at ? "kedua" : "utama"}
@@ -241,7 +241,7 @@ export default async function TeacherTaskPage({ params, searchParams }: PageProp
                           </div>
                         </ActionForm>
                         {st !== "revisi" ? (
-                          <ActionForm
+                          <ActionForm toast
                             action={returnSubmission.bind(null, s.id)}
                             submitLabel="Kembalikan untuk revisi"
                             submitVariant="polos"

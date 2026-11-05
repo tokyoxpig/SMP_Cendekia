@@ -51,14 +51,14 @@ export default async function AdminAccountsPage() {
                     <p className="text-sm text-tinta-2">Akun Anda. Ganti kata sandi lewat menu Akun di kanan atas.</p>
                   ) : (
                     <div className="flex flex-wrap gap-3">
-                      <ActionForm
+                      <ActionForm toast
                         action={resetAdminPassword.bind(null, a.id)}
                         submitLabel="Reset kata sandi"
                         submitVariant="kedua"
                         submitSize="sm"
                         confirmText={`Buat kata sandi baru untuk ${a.full_name}? Kata sandi lama tidak berlaku lagi.`}
                       />
-                      <ActionForm
+                      <ActionForm toast
                         action={setUserActive.bind(null, a.id, !a.is_active)}
                         submitLabel={a.is_active ? "Nonaktifkan" : "Aktifkan"}
                         submitVariant={a.is_active ? "bahaya" : "utama"}
@@ -75,7 +75,7 @@ export default async function AdminAccountsPage() {
 
         <Sheet className="h-fit p-5">
           <SectionTitle>Buat akun Admin</SectionTitle>
-          <ActionForm action={createAdminAccount} submitLabel="Buat akun" resetOnSuccess>
+          <ActionForm toast action={createAdminAccount} submitLabel="Buat akun" resetOnSuccess>
             <Field label="Nama lengkap" htmlFor="full_name">
               <Input id="full_name" name="full_name" required maxLength={120} autoComplete="off" />
             </Field>

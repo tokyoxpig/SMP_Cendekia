@@ -64,11 +64,11 @@ export default async function SubjectsPage() {
                     <span className="hidden text-sm text-tinta-2 group-open:inline">Tutup</span>
                   </summary>
                   <div className="border-t border-garis bg-kertas px-5 py-4">
-                    <ActionForm action={saveSubject.bind(null, s.id)} submitLabel="Simpan" submitVariant="kedua">
+                    <ActionForm toast action={saveSubject.bind(null, s.id)} submitLabel="Simpan" submitVariant="kedua">
                       <SubjectFields subject={s} />
                     </ActionForm>
                     <div className="mt-4">
-                      <ActionForm
+                      <ActionForm toast
                         action={deleteSubject.bind(null, s.id)}
                         submitLabel="Hapus mapel"
                         submitVariant="polos"
@@ -85,7 +85,7 @@ export default async function SubjectsPage() {
 
         <Sheet className="h-fit p-5">
           <SectionTitle>Tambah mapel</SectionTitle>
-          <ActionForm action={saveSubject.bind(null, null)} submitLabel="Tambah mapel" resetOnSuccess>
+          <ActionForm toast action={saveSubject.bind(null, null)} submitLabel="Tambah mapel" resetOnSuccess>
             <SubjectFields />
           </ActionForm>
           <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 border-t border-garis pt-4 text-sm text-tinta-2">

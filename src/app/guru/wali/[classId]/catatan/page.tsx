@@ -28,7 +28,7 @@ export default async function HomeroomNotesPage({ params }: PageProps<"/guru/wal
         Kosongkan kolom untuk menghapus catatan.
       </p>
       <Sheet className="p-4 sm:p-5">
-        <ActionForm action={saveWaliNotes.bind(null, classId)} submitLabel="Simpan semua catatan" className="grid gap-5">
+        <ActionForm toast action={saveWaliNotes.bind(null, classId)} submitLabel="Simpan semua catatan" className="grid gap-5">
           <ul className="grid gap-4">
             {students.map((s) => (
               <li key={s.id} className="grid gap-1.5">

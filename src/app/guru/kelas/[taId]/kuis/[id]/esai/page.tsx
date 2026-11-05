@@ -92,7 +92,7 @@ export default async function EssayByQuestionPage({ params, searchParams }: Page
                   {a.graded_at ? <StatusChip tone="sukses">Dinilai {formatScore(a.score)}</StatusChip> : <StatusChip tone="stabilo">Belum dinilai</StatusChip>}
                 </div>
                 <blockquote className="whitespace-pre-line rounded-kontrol border-l-4 border-garis-kuat bg-kertas px-3 py-2">{a.essay_text}</blockquote>
-                <ActionForm
+                <ActionForm toast
                   action={gradeEssay.bind(null, a.attempt_id, current.id)}
                   submitLabel={a.graded_at ? "Perbarui nilai" : "Simpan nilai"}
                   submitVariant={a.graded_at ? "kedua" : "utama"}

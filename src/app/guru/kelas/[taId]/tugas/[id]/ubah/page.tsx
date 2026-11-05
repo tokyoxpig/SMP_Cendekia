@@ -27,7 +27,7 @@ export default async function EditTaskPage({ params }: PageProps<"/guru/kelas/[t
         <TaskForm taId={taId} task={task} defaultOpen="" defaultDue="" sections={sections} />
       </Sheet>
       <div>
-        <ActionForm
+        <ActionForm toast
           action={deleteTask.bind(null, taId, id)}
           submitLabel="Hapus tugas"
           submitVariant="bahaya"

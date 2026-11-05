@@ -62,13 +62,13 @@ export default async function QuizBuilderPage({ params, searchParams }: PageProp
           <ButtonLink href={`/guru/kelas/${taId}/kuis/${id}/hasil`} variant="kedua">
             Lihat hasil{attemptCount ? ` (${attemptCount})` : ""}
           </ButtonLink>
-          <ActionForm
+          <ActionForm toast
             action={setQuizScoresVisible.bind(null, taId, id, !quiz.nilai_tampil)}
             submitLabel={quiz.nilai_tampil ? "Sembunyikan nilai" : "Tampilkan nilai"}
             submitVariant="kedua"
             className="grid gap-2"
           />
-          <ActionForm
+          <ActionForm toast
             action={setQuizPublished.bind(null, id, !quiz.is_published)}
             submitLabel={quiz.is_published ? "Sembunyikan" : "Terbitkan ke siswa"}
             submitVariant={quiz.is_published ? "kedua" : "utama"}
@@ -84,7 +84,7 @@ export default async function QuizBuilderPage({ params, searchParams }: PageProp
             Sudah ada siswa yang mengerjakan, jadi soal, kunci, durasi, dan jadwal terkunci agar penilaian tetap adil. Untuk membuat versi
             baru, salin kuis ini.
           </p>
-          <ActionForm action={duplicateQuiz.bind(null, taId, id)} submitLabel="Salin Kuis" submitVariant="kedua" submitSize="sm" className="grid gap-1" />
+          <ActionForm toast action={duplicateQuiz.bind(null, taId, id)} submitLabel="Salin Kuis" submitVariant="kedua" submitSize="sm" className="grid gap-1" />
         </div>
       ) : null}
 
@@ -129,7 +129,7 @@ export default async function QuizBuilderPage({ params, searchParams }: PageProp
                     </div>
                     {!locked ? (
                       <div className="mt-2 flex justify-end">
-                        <ActionForm
+                        <ActionForm toast
                           action={deleteQuestion.bind(null, id, q.id)}
                           submitLabel="Hapus soal"
                           submitVariant="polos"
@@ -158,7 +158,7 @@ export default async function QuizBuilderPage({ params, searchParams }: PageProp
             <QuizSettings taId={taId} quiz={quiz} sections={sections} locked={locked} />
           </Sheet>
           {!locked ? (
-            <ActionForm
+            <ActionForm toast
               action={deleteQuiz.bind(null, taId, id)}
               submitLabel="Hapus kuis"
               submitVariant="bahaya"

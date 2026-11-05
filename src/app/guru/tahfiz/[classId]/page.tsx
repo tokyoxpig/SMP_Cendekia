@@ -70,7 +70,7 @@ export default async function UstadzClassPage({ params, searchParams }: PageProp
                   <Link href={`/guru/tahfiz/${classId}?ubah=${e.id}`} className={buttonClass("kedua", "sm")}>
                     Ubah
                   </Link>
-                  <ActionForm
+                  <ActionForm toast
                     action={deleteHafalan.bind(null, classId, e.id)}
                     submitLabel="Hapus"
                     submitVariant="polos"

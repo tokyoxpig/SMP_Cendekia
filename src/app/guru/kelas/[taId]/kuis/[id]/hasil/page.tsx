@@ -87,7 +87,7 @@ export default async function QuizResultsPage({ params, searchParams }: PageProp
           );
           // Reset untuk siswa yang terputus atau bermasalah teknis (US-19)
           const reset = a ? (
-            <ActionForm
+            <ActionForm toast
               action={resetQuizAttempt.bind(null, taId, id, a.id)}
               submitLabel="Reset"
               submitVariant="polos"

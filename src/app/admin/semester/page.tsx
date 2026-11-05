@@ -66,7 +66,7 @@ export default async function SemesterPage() {
                   {s.is_active ? (
                     <StatusChip tone="sukses">Aktif</StatusChip>
                   ) : (
-                    <ActionForm
+                    <ActionForm toast
                       action={activateSemester.bind(null, s.id)}
                       submitLabel="Aktifkan"
                       submitVariant="kedua"
@@ -83,7 +83,7 @@ export default async function SemesterPage() {
 
         <Sheet className="h-fit p-5">
           <SectionTitle>Buat semester</SectionTitle>
-          <ActionForm action={createSemester} submitLabel="Buat semester" resetOnSuccess>
+          <ActionForm toast action={createSemester} submitLabel="Buat semester" resetOnSuccess>
             <div className="grid grid-cols-2 gap-4">
               <Field label="Tahun ajaran" htmlFor="tahun_ajaran">
                 <Input id="tahun_ajaran" name="tahun_ajaran" required placeholder={`${year}/${year + 1}`} pattern="\d{4}/\d{4}" />

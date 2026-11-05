@@ -5,7 +5,7 @@ import type { CourseSection } from "@/lib/types";
 
 export function SectionForm({ taId, section, suggestedTitle }: { taId: string; section?: CourseSection; suggestedTitle?: string }) {
   return (
-    <ActionForm action={saveSection.bind(null, taId, section?.id ?? null)} submitLabel={section ? "Simpan perubahan" : "Simpan minggu"}>
+    <ActionForm toast action={saveSection.bind(null, taId, section?.id ?? null)} submitLabel={section ? "Simpan perubahan" : "Simpan minggu"}>
       <Field label="Judul minggu" htmlFor="title" hint="Contoh: Minggu ke-1 & 2 – Identifikasi Masalah dan Kebutuhan">
         <Input id="title" name="title" defaultValue={section?.title ?? suggestedTitle} required maxLength={160} />
       </Field>
