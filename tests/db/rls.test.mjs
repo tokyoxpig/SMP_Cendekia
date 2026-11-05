@@ -614,6 +614,27 @@ await expect("Salin Kuis: draf tanpa jadwal, soal dan kunci ikut", async () => {
   return { q: qz.rows[0], keys: keys.rows };
 }, (r) => r && r.q.is_published === false && r.q.opens_at === null && r.q.closes_at === null && r.keys.length === 1 && r.keys[0].correct_index === 1);
 await expect("guru lain tidak bisa menyalin kuis guru1", () => as("guru2", `select duplicate_quiz('${QZ}', '40000000-0000-0000-0000-000000000002')`), err);
+// Impor soal (importQuiz): kuis draf, semua soal dulu lalu semua kunci, satu transaksi
+const IMP = "60000000-0000-0000-0000-0000000000b1";
+const impor = (quiz, q1, q2, keys) => `insert into quizzes (id, ta_id, title, duration_minutes, is_published) values ('${quiz}','40000000-0000-0000-0000-000000000001','Impor', 30, false);
+  insert into quiz_questions (id, quiz_id, type, prompt, options, points, position) values
+    ('${q1}','${quiz}','pg','Ibu kota Aceh?','["Medan","Banda Aceh"]', 2, 1),
+    ('${q2}','${quiz}','esai','Jelaskan!', null, 5, 2);
+  ${keys}`;
+await expect("impor: soal tanpa kunci membatalkan seluruh kuis", async () => {
+  try {
+    await asTx("guru1", impor(IMP, "70000000-0000-0000-0000-0000000000b1", "70000000-0000-0000-0000-0000000000b2", "select 1"));
+  } catch {
+    return as("guru1", `select * from quizzes where id = '${IMP}'`);
+  }
+  return null;
+}, rows(0));
+await expect("impor: guru pengampu menyimpan kuis draf, soal, dan kunci", async () => {
+  await asTx("guru1", impor(IMP, "70000000-0000-0000-0000-0000000000b1", "70000000-0000-0000-0000-0000000000b2", "insert into quiz_answer_keys (question_id, correct_index) values ('70000000-0000-0000-0000-0000000000b1', 1)"));
+  return as("guru1", `select q.type, k.correct_index from quiz_questions q left join quiz_answer_keys k on k.question_id = q.id where q.quiz_id = '${IMP}' order by q.position`);
+}, (r) => r && r.rows.length === 2 && r.rows[0].correct_index === 1 && r.rows[1].correct_index === null);
+await expect("impor: guru lain tidak bisa mengimpor ke ruang mapel guru1", () =>
+  asTx("guru2", impor("60000000-0000-0000-0000-0000000000b2", "70000000-0000-0000-0000-0000000000b3", "70000000-0000-0000-0000-0000000000b4", "insert into quiz_answer_keys (question_id, correct_index) values ('70000000-0000-0000-0000-0000000000b3', 0)")), err);
 await expect("perubahan setelan kuis tercatat di log", () => as("admin", `select new_data from audit_logs where table_name = 'quizzes' and action = 'UPDATE' and record_id = '${QZ}'`), (r) => r && r.rows.some((x) => x.new_data.nilai_tampil === false));
 
 // =============================================================================
