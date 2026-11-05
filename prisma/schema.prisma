@@ -342,7 +342,6 @@ model semesters {
   is_active    Boolean   @default(false)
   starts_on    DateTime? @db.Date
   ends_on      DateTime? @db.Date
-  default_minggu Int?     // jumlah minggu default per semester (dihitung dari kurikulum)
   created_at   DateTime  @default(now()) @db.Timestamptz(6)
   updated_at   DateTime  @default(now()) @db.Timestamptz(6)
   classes      classes[]
