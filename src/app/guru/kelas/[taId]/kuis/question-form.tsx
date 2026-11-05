@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useState } from "react";
 import { useFormAction } from "@/lib/use-form-action";
 import { Plus, X } from "@phosphor-icons/react";
 import type { ActionState } from "@/lib/action-state";
@@ -15,18 +15,21 @@ const LETTERS = ["A", "B", "C", "D", "E"];
 export function QuestionForm({ action }: { action: (prev: ActionState, formData: FormData) => Promise<ActionState> }) {
   const [type, setType] = useState<"pg" | "esai">("pg");
   const [optionCount, setOptionCount] = useState(4);
-  const formRef = useRef<HTMLFormElement>(null);
+  // Isian dikosongkan dengan merender ulang bagian isian (ganti key), bukan form.reset():
+  // reset() mengembalikan radio "Jenis soal" ke pilihan awal di DOM padahal state masih
+  // "esai", sehingga soal berikutnya terkirim sebagai pilihan ganda tanpa opsi.
+  const [round, setRound] = useState(0);
   const { state, pending, onSubmit } = useFormAction(async (prev, formData) => {
     const result = await action(prev, formData);
     if (result?.success) {
-      formRef.current?.reset();
+      setRound((n) => n + 1);
       setOptionCount(4);
     }
     return result;
   });
 
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="grid gap-4">
+    <form onSubmit={onSubmit} className="grid gap-4">
       <FormMessage state={state} />
       <div role="radiogroup" aria-label="Jenis soal" className="flex gap-1 rounded-kontrol bg-lembar-2 p-1 sm:w-80">
         {(
@@ -48,6 +51,7 @@ export function QuestionForm({ action }: { action: (prev: ActionState, formData:
         ))}
       </div>
 
+      <Fragment key={round}>
       <Field label="Pertanyaan" htmlFor="prompt">
         <Textarea id="prompt" name="prompt" rows={3} required />
       </Field>
@@ -91,6 +95,7 @@ export function QuestionForm({ action }: { action: (prev: ActionState, formData:
       <Field label="Poin" htmlFor="points" className="w-32">
         <Input id="points" name="points" type="number" min={0.5} max={100} step={0.5} defaultValue={type === "esai" ? 5 : 1} key={type} />
       </Field>
+      </Fragment>
       <div>
         <SubmitButton pending={pending}>Tambah soal</SubmitButton>
       </div>
