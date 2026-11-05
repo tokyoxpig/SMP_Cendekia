@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -81,4 +81,20 @@ export async function tanpaGulirSamping(page: Page) {
 // Next.js tetap mengirim 200 walau halaman not-found yang dirender.
 export async function harusTidakDitemukan(page: Page) {
   await expect(page.getByRole("heading", { name: /tidak ditemukan|could not be found/i })).toBeVisible();
+}
+
+// Foto bukti diambil tepat pada saat hasil yang diharapkan terlihat (bukan di akhir tes),
+// dengan bingkai merah pada elemen yang membuktikan hasilnya. Disimpan sebagai lampiran
+// "bukti" sehingga siapkan_data.py dapat menyalinnya ke folder 05-pengujian/bukti.
+let urutBukti = 0;
+export async function bukti(page: Page, sorot?: Locator) {
+  const info = test.info();
+  if (sorot) {
+    await sorot.scrollIntoViewIfNeeded();
+    await sorot.evaluate((el) => { (el as HTMLElement).style.outline = "3px solid #e11d48"; (el as HTMLElement).style.outlineOffset = "3px"; });
+  }
+  const file = info.outputPath(`bukti-${++urutBukti}.png`);
+  await page.screenshot({ path: file });
+  await info.attach("bukti", { path: file, contentType: "image/png" });
+  if (sorot) await sorot.evaluate((el) => { (el as HTMLElement).style.outline = ""; (el as HTMLElement).style.outlineOffset = ""; });
 }

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { GURU, LABEL, login, readState } from "./bersama";
+import { GURU, LABEL, login, readState, bukti } from "./bersama";
 
 test.describe("Guru - menilai dan melapor", () => {
   test("TC-GR-26 guru menilai pengumpulan tugas dan menampilkan nilai ke siswa", async ({ page }) => {
@@ -13,6 +13,7 @@ test.describe("Guru - menilai dan melapor", () => {
     await expect(page.getByText(/tersimpan|disimpan|Nilai/i).filter({ visible: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Tampilkan ke siswa" }).first().click();
     await expect(page.getByRole("button", { name: "Sembunyikan" }).first()).toBeVisible();
+    await bukti(page, page.getByRole("button", { name: "Sembunyikan" }).first());
   });
 
   test("TC-GR-27 guru menilai jawaban esai kuis sehingga nilai menjadi final", async ({ page }) => {
@@ -23,6 +24,7 @@ test.describe("Guru - menilai dan melapor", () => {
     await baris.locator('input[name="score"]').fill("7");
     await baris.getByRole("button", { name: /Simpan/ }).click();
     await expect(page.getByText(/Dinilai 7/).filter({ visible: true }).first()).toBeVisible();
+    await bukti(page, page.getByText(/Dinilai 7/).filter({ visible: true }).first());
   });
 
   test("TC-GR-28 guru melihat rekap nilai dan mengekspornya ke CSV", async ({ page }) => {
@@ -30,6 +32,7 @@ test.describe("Guru - menilai dan melapor", () => {
     const { taId } = readState();
     await page.goto(`/guru/kelas/${taId}/nilai`);
     await expect(page.getByText("Rizki Maulana").filter({ visible: true }).first()).toBeVisible();
+    await bukti(page, page.getByText("Rizki Maulana").filter({ visible: true }).first());
     const [unduh] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: /CSV|Unduh/ }).first().click()]);
     expect(unduh.suggestedFilename()).toMatch(/\.csv$/);
   });
@@ -41,6 +44,7 @@ test.describe("Guru - menilai dan melapor", () => {
     const kelas = href!.split("/").slice(0, 4).join("/");
     await page.goto(`${kelas}/nilai`);
     await expect(page.getByText("Rizki Maulana").filter({ visible: true }).first()).toBeVisible();
+    await bukti(page, page.getByText("Rizki Maulana").filter({ visible: true }).first());
   });
 
   test("TC-GR-30 wali kelas mengunduh ringkasan laporan PDF siswa", async ({ page }) => {
@@ -58,5 +62,6 @@ test.describe("Guru - menilai dan melapor", () => {
     expect(unduh.suggestedFilename()).toMatch(/rizki-maulana\.pdf$/);
     const isi = await unduh.createReadStream().then(async (st) => { const c: Buffer[] = []; for await (const x of st) c.push(x as Buffer); return Buffer.concat(c); });
     expect(isi.subarray(0, 5).toString()).toBe("%PDF-");
+    await bukti(page, tautan);
   });
 });
