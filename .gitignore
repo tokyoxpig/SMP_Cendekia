@@ -11,6 +11,8 @@
 !.yarn/versions
 
 # testing
+# hasil uji black box per peran (video, foto, laporan); bukti disalin ke folder 05-pengujian
+/test-results/uji/
 /coverage
 
 # next.js
