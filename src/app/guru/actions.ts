@@ -12,6 +12,7 @@ import { fromWibInputValue, todayWib } from "@/lib/format";
 import { isSubmissionType } from "@/lib/submission-types";
 import { JENIS_HAFALAN, PREDIKAT } from "@/lib/tahfiz";
 import { PG_MAX_OPTIONS, type AttendanceStatus } from "@/lib/types";
+import { IMPORT_MAX_CHARS, IMPORT_MAX_QUESTIONS, parseQuizText } from "@/lib/quiz-import";
 
 // Aksi guru. RLS memastikan guru hanya bisa mengubah kelas-mapel yang diampunya
 // (fungsi teaches()), jadi pemeriksaan di sini fokus pada validasi isian.
@@ -549,6 +550,55 @@ export async function duplicateQuiz(taId: string, quizId: string, _prev: ActionS
     return dbError(error, "Kuis belum bisa disalin.");
   }
   redirect(`/guru/kelas/${target}/kuis/${newId}?salinan=1`);
+}
+
+// Impor soal dari teks (.txt, .docx, atau tempel): tambahan untuk soal manual.
+// Teks diurai ulang di server; kuis baru selalu draf tanpa jadwal, jadi guru
+// memeriksa soal dan mengisi jadwal sebelum menerbitkan.
+export async function importQuiz(taId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireRole("guru");
+  const title = text(formData, "title");
+  const raw = String(formData.get("raw_text") ?? "");
+  if (!title) return fail("Judul kuis wajib diisi.", { title: "Wajib diisi." });
+  if (title.length > 160) return fail("Judul kuis paling panjang 160 karakter.", { title: "Maksimal 160 karakter." });
+  if (!raw.trim()) return fail("Tempel teks soal atau pilih berkas .txt/.docx terlebih dahulu.");
+  if (raw.length > IMPORT_MAX_CHARS) return fail("Teks soal terlalu panjang. Bagi menjadi beberapa kuis.");
+
+  const questions = parseQuizText(raw);
+  if (!questions.length) return fail("Belum ada soal yang terbaca. Awali setiap soal dengan nomor, misalnya \"1. \".");
+  if (questions.length > IMPORT_MAX_QUESTIONS) return fail(`Paling banyak ${IMPORT_MAX_QUESTIONS} soal sekali impor.`);
+  const broken = questions.filter((q) => q.errors.length);
+  if (broken.length) {
+    const first = broken[0];
+    return fail(`${broken.length} soal masih bermasalah. Soal ${first.number}: ${first.errors[0]}`);
+  }
+
+  let quizId: string;
+  try {
+    // Kuis, soal, dan kunci dalam satu transaksi; database memeriksa di akhir transaksi bahwa soal PG punya kunci
+    quizId = await db(async (tx) => {
+      const quiz = await tx.quizzes.create({
+        data: { ta_id: taId, title, duration_minutes: 30, section_id: sectionOf(formData), is_published: false },
+        select: { id: true },
+      });
+      const rows = questions.map((q, i) => ({
+        id: crypto.randomUUID(),
+        quiz_id: quiz.id,
+        type: q.type,
+        prompt: q.prompt,
+        options: q.type === "pg" ? q.options : Prisma.DbNull,
+        points: q.points,
+        position: i + 1,
+      }));
+      await tx.quiz_questions.createMany({ data: rows });
+      const keys = rows.flatMap((row, i) => (questions[i].correct === null ? [] : [{ question_id: row.id, correct_index: questions[i].correct! }]));
+      if (keys.length) await tx.quiz_answer_keys.createMany({ data: keys });
+      return quiz.id;
+    });
+  } catch (error) {
+    return dbError(error, "Soal belum bisa diimpor.");
+  }
+  redirect(`/guru/kelas/${taId}/kuis/${quizId}?impor=${questions.length}`);
 }
 
 // Tampilkan atau sembunyikan nilai kuis dari siswa (US-09)

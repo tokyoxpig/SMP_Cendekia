@@ -36,6 +36,9 @@ export default async function QuizBuilderPage({ params, searchParams }: PageProp
     <section className="grid gap-6">
       <BackLink href={`/guru/kelas/${taId}/minggu`}>Beranda kelas</BackLink>
       {sp.salinan ? <FormMessage state={{ success: "Kuis disalin sebagai draf. Isi jadwal buka dan tutup sebelum menerbitkannya." }} /> : null}
+      {typeof sp.impor === "string" ? (
+        <FormMessage state={{ success: `${sp.impor} soal diimpor sebagai kuis draf. Periksa soalnya, atur durasi, lalu isi jadwal buka dan tutup sebelum menerbitkan.` }} />
+      ) : null}
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">

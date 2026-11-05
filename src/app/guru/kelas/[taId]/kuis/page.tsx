@@ -32,11 +32,15 @@ export default async function TeacherQuizzesPage({ params }: PageProps<"/guru/ke
     <section>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <p className="text-tinta-2">{quizzes.length ? `${quizzes.length} kuis` : "Belum ada kuis"}</p>
-        <ButtonLink href={`/guru/kelas/${taId}/kuis/baru`}>Buat kuis</ButtonLink>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink href={`/guru/kelas/${taId}/kuis/impor`} variant="kedua">Impor soal</ButtonLink>
+          <ButtonLink href={`/guru/kelas/${taId}/kuis/baru`}>Buat kuis</ButtonLink>
+        </div>
       </div>
       {quizzes.length === 0 ? (
         <EmptyState icon={<Exam />} title="Belum ada kuis" action={<ButtonLink href={`/guru/kelas/${taId}/kuis/baru`}>Buat kuis</ButtonLink>}>
-          Susun soal pilihan ganda dan esai. Pilihan ganda dinilai otomatis.
+          Susun soal pilihan ganda dan esai. Pilihan ganda dinilai otomatis. Soal yang sudah diketik di Word bisa
+          dimuat sekaligus lewat Impor soal.
         </EmptyState>
       ) : (
         <Sheet className="divide-y divide-garis overflow-hidden">
