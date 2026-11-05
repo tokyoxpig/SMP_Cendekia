@@ -62,6 +62,7 @@ Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<na
 | `npm run lint` / `npm run typecheck` | Pemeriksaan kode |
 | `npm run test:db` | Menjalankan semua migrasi di Postgres lokal (PGlite) lalu menguji RLS dan aturan bisnis per peran. Tidak butuh Supabase. |
 | `npm run test:unit` | Menguji aturan tanpa database, misalnya pembacaan CSV impor, username otomatis, dan pratinjau baris. |
+| `npx playwright test` | Uji E2E di browser (login, halaman Admin/Guru/Siswa, unggah materi, performansi). Menyalakan `npm run dev` sendiri bila belum berjalan dan memakai akun di [docs/AKUN-UJI.md](docs/AKUN-UJI.md). Hasil terakhir: [docs/test-report.md](docs/test-report.md). |
 | `npm run seed` | Mengisi data dummy |
 | `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
 | `npm run db:pull` / `db:generate` | Membaca skema dari database / membuat klien Prisma |
@@ -80,6 +81,8 @@ lihat [docs/SERAH-TERIMA.md](docs/SERAH-TERIMA.md). Daftar cek tampilan HP: [doc
 ```
 prisma/migrations/     skema, RLS, logika kuis/tugas, log audit, storage (SQL, Prisma Migrate)
 tests/db/              uji RLS per peran (bahan Black Box Testing)
+tests/unit/            uji aturan tanpa database (impor CSV, username)
+tests/e2e/             uji E2E Playwright per peran
 src/proxy.ts           cek sesi & peran sebelum halaman dirender (TR-02)
 src/lib/auth/dal.ts    requireRole(): dipanggil di setiap halaman dan aksi
 src/app/admin|guru|siswa/        halaman per peran
@@ -87,7 +90,7 @@ src/app/*/actions.ts   Server Actions (semua perubahan data)
 src/components/        komponen UI bersama
 scripts/               seed, Super Admin, cadangan/pemulihan, salin data & berkas ke VPS
 docker/, Dockerfile, docker-compose.yml   menjalankan di VPS (T-09)
-docs/                  serah terima, cek tampilan HP, ERD
+docs/                  panduan pengembangan, serah terima, akun uji, ERD, cek tampilan HP, laporan uji E2E
 ```
 
 ## Keamanan berlapis
@@ -98,6 +101,9 @@ docs/                  serah terima, cek tampilan HP, ERD
 5. **Log audit**: setiap perubahan data master, nilai, dan presensi tercatat (TR-04).
 
 ## Fitur PRD v1.3
+Nomor US di README dan komentar kode (US-01 sampai US-27) mengikuti Product Backlog v1.3, bukan nomor
+User Story di dokumen PRD v1.3 (US-1 sampai US-16). Contoh: login adalah US-01 di kode, US-2 di PRD.
+
 | User story | Di mana | Catatan |
 |---|---|---|
 | US-16 Super Admin mengelola akun Admin | Admin > **Akun Admin** (hanya Super Admin) | Super Admin = akun admin dengan penanda `is_super_admin`, tetap di area `/admin`. Kata sandi Admin dibuat acak dan tampil sekali; reset tercatat di log. Admin biasa tidak bisa membuat, mengubah, atau mereset akun Admin. |
