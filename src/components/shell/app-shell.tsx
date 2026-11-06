@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { TopNav, type NavItem } from "@/components/shell/nav-links";
+import { BottomNav, HeaderNav, type NavItem } from "@/components/shell/nav-links";
 import { AccountMenu } from "@/components/shell/account-menu";
 import { PasswordReminder } from "@/components/shell/password-reminder";
 import { Skeleton } from "@/components/ui/misc";
@@ -10,22 +10,22 @@ import { getViewer, type Viewer } from "@/lib/auth/dal";
 import { getActiveSemester, getStudentClass } from "@/lib/data/queries";
 import { getWaliClasses } from "@/lib/data/homeroom";
 import { getUstadzClasses } from "@/lib/data/tahfiz";
-import { firstName, formatLongDate } from "@/lib/format";
 import { roleLabel, type Role } from "@/lib/roles";
 
-// Lebar isi yang sama untuk header, tab, dan halaman agar semuanya sejajar
-// Lebar seperti EMAS3: hampir selebar layar, dengan batas agar tidak terlalu melar di monitor sangat lebar
-export const CONTAINER = "mx-auto w-full max-w-[120rem] px-4 sm:px-6 lg:px-10 xl:px-14";
+// Lebar isi halaman: di HP rapat ke tepi, di layar lebar dibatasi agar baris tidak melar
+export const CONTAINER = "mx-auto w-full max-w-[90rem] px-4 sm:px-6 lg:px-10";
 
 export function Brand({ href = "/", onDark = false }: { href?: string; onDark?: boolean }) {
   return (
     <Link href={href} className="flex shrink-0 items-center gap-2.5 rounded-kontrol">
-      <Image src="/brand/emblem.png" alt="Logo SMP Islam Cendekia Darussalam" width={onDark ? 44 : 36} height={onDark ? 44 : 36} priority />
+      <span className={onDark ? "grid size-9 place-items-center rounded-full bg-white" : ""}>
+        <Image src="/brand/emblem.png" alt="Logo SMP Islam Cendekia Darussalam" width={32} height={32} priority />
+      </span>
       <span className="grid leading-tight">
-        <span className={onDark ? "font-display text-lg font-extrabold text-(--emas-kuning)" : "font-display text-[0.9375rem] font-extrabold text-tinta"}>
-          Cendekia
+        <span className={onDark ? "text-[1.0625rem] font-black tracking-[-0.01em] text-white" : "text-[1.0625rem] font-black text-tinta"}>Cendekia</span>
+        <span className={onDark ? "hidden text-[0.75rem] text-(--emas-on-navy-2) sm:block" : "hidden text-[0.75rem] text-tinta-2 sm:block"}>
+          SMP Islam Cendekia Darussalam
         </span>
-        <span className={onDark ? "text-[0.75rem] text-(--emas-on-navy-2)" : "text-[0.75rem] text-tinta-2"}>SMP Darussalam Aceh</span>
       </span>
     </Link>
   );
@@ -41,7 +41,7 @@ function initials(name: string) {
 }
 
 async function Account({ role, onDark = false }: { role: Role; onDark?: boolean }) {
-  // Salam memakai tanggal hari ini (new Date()), jadi harus dirender saat permintaan
+  // Data akun dibaca saat permintaan
   await connection();
   const viewer = await getViewer();
   if (!viewer) return null;
@@ -51,8 +51,8 @@ async function Account({ role, onDark = false }: { role: Role; onDark?: boolean 
   const context = kelas ? `Kelas ${kelas.nama}` : label;
   return (
     <AccountMenu
-      greeting={`Assalamu'alaikum, ${firstName(viewer.fullName)}`}
-      subtitle={`${formatLongDate(new Date())} · ${context}`}
+      greeting={viewer.fullName}
+      subtitle={context}
       initials={initials(viewer.fullName)}
       fullName={viewer.fullName}
       roleLabel={label}
@@ -64,19 +64,22 @@ async function Account({ role, onDark = false }: { role: Role; onDark?: boolean 
 
 // Menu yang hanya muncul untuk sebagian pengguna: wali kelas, ustadz tahfiz, Super Admin
 async function extraNav(viewer: Viewer): Promise<NavItem[]> {
-  if (viewer.role === "admin") return viewer.isSuperAdmin ? [{ href: "/admin/akun-admin", label: "Akun Admin" }] : [];
+  if (viewer.role === "admin") return viewer.isSuperAdmin ? [{ href: "/admin/akun-admin", label: "Akun Admin", icon: "admin" }] : [];
   if (viewer.role !== "guru") return [];
   const [wali, tahfiz] = await Promise.all([getWaliClasses(viewer.id), getUstadzClasses(viewer.id)]);
   return [
-    ...(wali.length ? [{ href: "/guru/wali", label: "Perwalian" }] : []),
-    ...(tahfiz.length ? [{ href: "/guru/tahfiz", label: "Tahfiz" }] : []),
+    ...(wali.length ? [{ href: "/guru/wali", label: "Perwalian", icon: "wali" as const }] : []),
+    ...(tahfiz.length ? [{ href: "/guru/tahfiz", label: "Tahfiz", icon: "tahfiz" as const }] : []),
   ];
 }
 
-async function Nav({ role }: { role: Role }) {
+// Menu tambahan dibaca saat permintaan; menu atas dan menu bawah sama-sama memakainya
+async function Nav({ role, kind }: { role: Role; kind: "header" | "bottom" }) {
   await connection();
   const viewer = await getViewer();
-  return <TopNav role={role} onDark extra={viewer ? await extraNav(viewer) : []} />;
+  const extra = viewer ? await extraNav(viewer) : [];
+  if (kind === "bottom") return <BottomNav role={role} extra={extra} />;
+  return <HeaderNav role={role} extra={extra} />;
 }
 
 // Pengguna yang belum pernah mengganti kata sandi awal (US-15)
@@ -94,55 +97,69 @@ async function ActiveSemester() {
   return <span>{semester ? `Tahun ajaran ${semester.tahun_ajaran} · Semester ${semester.periode}` : "Belum ada semester aktif"}</span>;
 }
 
-// Semua peran memakai susunan ala EMAS3 UI: header navy dua lapis dengan garis
-// kuning di atas, isi di latar abu muda, dan footer navy.
-function EmasShell({ role, children }: { role: Role; children: ReactNode }) {
+// Satu kerangka untuk semua peran (sistem "Kalender Sekolah"). UI desktop dan HP sengaja berbeda:
+// - desktop: bilah atas navy berisi lambang, menu sejajar (garis bawah kuning), dan akun
+// - HP siswa dan guru: bilah atas ramping + navigasi bawah berikon
+// - admin (desktop-first): menu di baris kedua bilah atas, bisa digeser di layar kecil
+export function AppShell({ role, children }: { role: Role; children: ReactNode }) {
+  const mobileFirst = role !== "admin";
   return (
-    <div data-tema="emas" className="flex min-h-[100dvh] flex-col">
+    <div className="flex min-h-[100dvh] flex-col bg-kertas">
       <a
         href="#isi"
-        className="sr-only z-50 rounded bg-(--emas-kuning) px-3 py-2 text-(--emas-on-kuning) focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+        className="sr-only z-50 rounded bg-stabilo px-3 py-2 text-stabilo-tinta focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
         Lewati ke isi
       </a>
 
-      <header className="sticky top-0 z-30 border-t-[3px] border-(--emas-kuning) shadow-[0_2px_10px_-4px_rgb(4_20_60/0.4)]">
-        <div className="bg-(--emas-navy)">
-          <div className={`${CONTAINER} flex h-[4.5rem] items-center justify-between gap-4`}>
-            <Brand href={`/${role}`} onDark />
-            <Suspense fallback={<Skeleton className="h-10 w-48 max-w-[50vw] opacity-30" />}>
+      <header className="sticky top-0 z-30 bg-biru text-white shadow-[0_2px_10px_-4px_rgb(4_20_60/0.45)]">
+        <div className={`${CONTAINER} flex h-16 items-center gap-6`}>
+          <Brand href={`/${role}`} onDark />
+          {mobileFirst ? (
+            <div className="hidden h-full min-w-0 flex-1 lg:block">
+              <Suspense fallback={<HeaderNav role={role} />}>
+                <Nav role={role} kind="header" />
+              </Suspense>
+            </div>
+          ) : null}
+          <div className="ml-auto">
+            <Suspense fallback={<Skeleton className="h-10 w-40 max-w-[50vw] opacity-30" />}>
               <Account role={role} onDark />
             </Suspense>
           </div>
         </div>
-        <div className="bg-(--emas-navy-2)">
-          <div className={CONTAINER}>
-            <Suspense fallback={<TopNav role={role} onDark />}>
-              <Nav role={role} />
-            </Suspense>
+        {mobileFirst ? null : (
+          <div className="border-t border-white/10">
+            <div className={CONTAINER}>
+              <Suspense fallback={<HeaderNav role={role} />}>
+                <Nav role={role} kind="header" />
+              </Suspense>
+            </div>
           </div>
-        </div>
+        )}
       </header>
 
-      <main id="isi" className={`${CONTAINER} flex-1 pb-16 pt-5 lg:pt-6`}>
+      <main id="isi" className={`${CONTAINER} min-w-0 flex-1 pt-5 lg:pb-16 lg:pt-8 ${mobileFirst ? "pb-28" : "pb-16"}`}>
         <Suspense fallback={null}>
           <Reminder role={role} />
         </Suspense>
         {children}
       </main>
 
-      <footer className="border-t-[3px] border-(--emas-kuning) bg-(--emas-navy) text-sm text-(--emas-on-navy-2)">
-        <div className={`${CONTAINER} flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-5`}>
-          <span>SMP Islam Cendekia Darussalam Aceh</span>
+      <footer className={`border-t border-garis bg-lembar ${mobileFirst ? "hidden lg:block" : ""}`}>
+        <div className={`${CONTAINER} flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-5 text-[0.875rem] text-tinta-2`}>
+          <span>SMP Islam Cendekia Darussalam, Aceh</span>
           <Suspense fallback={null}>
             <ActiveSemester />
           </Suspense>
         </div>
       </footer>
+
+      {mobileFirst ? (
+        <Suspense fallback={<BottomNav role={role} />}>
+          <Nav role={role} kind="bottom" />
+        </Suspense>
+      ) : null}
     </div>
   );
-}
-
-export function AppShell({ role, children }: { role: Role; children: ReactNode }) {
-  return <EmasShell role={role}>{children}</EmasShell>;
 }
