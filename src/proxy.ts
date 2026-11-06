@@ -3,7 +3,7 @@ import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 import { homeFor, ROLES } from "@/lib/roles";
 
 // Pemeriksaan cepat di sisi server sebelum halaman dirender (TR-02):
-// - belum login  -> /masuk
+// - belum login  -> /masuk (kecuali halaman publik)
 // - sudah login  -> tidak bisa membuka area role lain
 // Hanya memeriksa tanda tangan token. Status akun diperiksa penuh di setiap
 // halaman/aksi (requireRole) dan di RLS.
@@ -12,8 +12,8 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const session = await verifySession(request.cookies.get(SESSION_COOKIE)?.value);
 
-  // /canvas adalah pratinjau tampilan statis (mock data), boleh diakses tanpa login.
-  const publicPath = pathname === "/masuk" || pathname === "/keluar" || pathname.startsWith("/canvas");
+  // "/" adalah halaman awal publik; /canvas pratinjau tampilan statis (mock data). Keduanya boleh dibuka tanpa login.
+  const publicPath = pathname === "/" || pathname === "/masuk" || pathname === "/keluar" || pathname.startsWith("/canvas");
   const area = pathname.split("/")[1];
 
   const go = (path: string) => {
@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
   };
 
   if (!session) return publicPath ? response : go("/masuk");
-  if (pathname === "/" || pathname === "/masuk") return go(homeFor(session.role));
+  if (pathname === "/masuk") return go(homeFor(session.role));
   if ((ROLES as readonly string[]).includes(area) && area !== session.role) return go(homeFor(session.role));
   return response;
 }
