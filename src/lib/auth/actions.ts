@@ -55,7 +55,7 @@ export async function signIn(_prev: ActionState<string>, formData: FormData): Pr
 
 export async function signOut() {
   (await cookies()).delete(SESSION_COOKIE);
-  redirect("/masuk");
+  redirect("/");
 }
 
 // Ganti kata sandi sendiri (US-15, R-04): boleh sama dengan yang lama, tidak boleh

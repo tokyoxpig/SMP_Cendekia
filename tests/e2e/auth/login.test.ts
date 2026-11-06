@@ -30,6 +30,6 @@ test.describe("Auth - login", () => {
   test("Logout berhasil", async ({ page }) => {
     await login(page, AKUN.guru.username, AKUN.guru.role);
     await page.goto("/keluar");
-    await expect(page).toHaveURL("/masuk");
+    await expect(page).toHaveURL("/");
   });
 });
