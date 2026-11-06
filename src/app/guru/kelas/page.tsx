@@ -35,18 +35,17 @@ export default async function TeacherClassesPage() {
           {sorted.map((c) => (
             <CourseCard
               key={c.id}
-              variant="emas"
               course={c}
               href={`/guru/kelas/${c.id}/minggu`}
-              tag={c.subject.kode}
-              overlay={`Kelas ${c.class.nama}`}
+              tag={`${c.subject.kode} · ${c.class.nama}`}
               meta={
                 <span className="inline-flex items-center gap-1.5">
                   <UsersThree aria-hidden className="size-4 shrink-0" />
-                  <span className="angka">{count.get(c.class.id) ?? 0} siswa</span>
+                  <span className="angka">Kelas {c.class.nama} · {count.get(c.class.id) ?? 0} siswa</span>
                 </span>
               }
               aside={pending.get(c.id) ? <StatusChip tone="stabilo">{pending.get(c.id)} perlu dinilai</StatusChip> : null}
+              actionLabel="Buka kelas"
             />
           ))}
         </CourseGrid>

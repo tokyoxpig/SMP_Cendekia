@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookOpenText, CaretRight } from "@phosphor-icons/react/dist/ssr";
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { getClassRoster } from "@/lib/data/queries";
 import { getHafalan, getUstadzClasses } from "@/lib/data/tahfiz";
-import { EmptyState, Sheet } from "@/components/ui/misc";
+import { Sheet } from "@/components/ui/misc";
 import { PageTitle } from "@/components/emas/page-title";
 import { StatusChip } from "@/components/ui/status-chip";
 import { weekRangeWib } from "@/lib/format";
@@ -19,16 +20,8 @@ export default async function UstadzHomePage() {
   const classes = await getUstadzClasses(viewer.id);
   const week = weekRangeWib();
 
-  if (classes.length === 0) {
-    return (
-      <>
-        <PageTitle icon={<BookOpenText aria-hidden weight="fill" />} title="Tahfiz" crumbs={crumbs} />
-        <EmptyState icon={<BookOpenText />} title="Belum ditugaskan">
-          Admin sekolah menugaskan ustadz tahfiz ke kelas. Hubungi Tata Usaha bila kelas Anda belum muncul.
-        </EmptyState>
-      </>
-    );
-  }
+  // Guru yang bukan ustadz tahfiz tidak punya menu Tahfiz; bila alamatnya dibuka langsung, kembali ke beranda
+  if (classes.length === 0) redirect("/guru");
 
   const summary = await Promise.all(
     classes.map(async (c) => {

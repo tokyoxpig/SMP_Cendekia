@@ -42,18 +42,18 @@ export default async function CourseLayout({ children, params }: LayoutProps<"/g
 
   return (
     <div data-spy-root className="grid grid-cols-1 gap-5 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      <div className="lg:col-span-2">
+        <CourseHero
+          course={course}
+          crumbs={[{ href: "/guru", label: "Beranda" }, { href: "/guru/kelas", label: "Kelas saya" }, { label: `${course.subject.kode} · Kelas ${course.class.nama}` }]}
+        />
+      </div>
       {/* Dibungkus agar daftar lipat (HP) dan kolom kiri (desktop) menjadi satu sel grid */}
       <div>
         <CourseDrawer groups={groups} copyHref={`${base}/salin`} />
       </div>
       {/* Tinggi minimal setinggi layar agar panel Isi kelas yang menempel tidak menimpa kaki halaman */}
       <div className="min-w-0 lg:min-h-[calc(100dvh-9.5rem)]">
-        <div className="mb-4">
-          <CourseHero
-            course={course}
-            crumbs={[{ href: "/guru", label: "Beranda" }, { href: "/guru/kelas", label: "Kelas saya" }, { label: `${course.subject.kode} · Kelas ${course.class.nama}` }]}
-          />
-        </div>
         <CourseTabs base={base} tabs={TABS} />
         {children}
       </div>

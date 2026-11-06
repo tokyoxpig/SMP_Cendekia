@@ -36,7 +36,7 @@ export default async function CourseGradingPage({ params }: PageProps<"/guru/kel
           Pengumpulan tugas dan esai kuis baru akan muncul di sini.
         </EmptyState>
       ) : (
-        <div className="rounded-md border border-garis bg-lembar px-4 sm:px-5">
+        <div className="rounded-panel bg-lembar px-4 sm:px-5">
           <GradingList rows={rows} now={new Date()} showCourse={false} />
         </div>
       )}

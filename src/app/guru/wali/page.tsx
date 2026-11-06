@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CaretRight, UsersThree } from "@phosphor-icons/react/dist/ssr";
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/dal";
 import { getClassRoster } from "@/lib/data/queries";
 import { getWaliClasses } from "@/lib/data/homeroom";
@@ -15,6 +16,8 @@ const crumbs = [{ href: "/guru", label: "Beranda" }, { label: "Perwalian" }];
 export default async function HomeroomListPage() {
   const viewer = await requireRole("guru");
   const classes = await getWaliClasses(viewer.id);
+  // Guru yang bukan wali kelas tidak punya menu Perwalian; bila alamatnya dibuka langsung, kembali ke beranda
+  if (classes.length === 0) redirect("/guru");
   const rosters = await Promise.all(classes.map((c) => getClassRoster(c.id)));
 
   return (

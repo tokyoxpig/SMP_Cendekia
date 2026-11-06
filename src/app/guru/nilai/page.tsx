@@ -7,10 +7,9 @@ import { EmptyState } from "@/components/ui/misc";
 import { PageTitle } from "@/components/emas/page-title";
 import { Block } from "@/components/emas/block";
 import { FilterMenu } from "@/components/emas/filter-menu";
-import { StatCard } from "@/components/emas/stat-card";
 import { GradebookTable } from "@/components/gradebook-table";
-import { ClassRadar, ClassTrend, ScoreDistribution, type ClassSeries } from "@/components/charts/compare-charts";
-import { formatScore } from "@/lib/format";
+import { ClassRadar, ScoreDistribution, type ClassSeries } from "@/components/charts/compare-charts";
+import { StatCard } from "@/components/emas/stat-card";
 import type { Course } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Nilai" };
@@ -52,27 +51,26 @@ export default async function TeacherGradesPage({ searchParams }: PageProps<"/gu
 
   return (
     <>
-      <PageTitle icon={<ChartLineUp aria-hidden weight="fill" />} title="Nilai" crumbs={crumbs} />
+      {/* Pilihan kelas di samping judul */}
+      <PageTitle
+        title="Nilai"
+        crumbs={crumbs}
+        actions={
+          <FilterMenu
+            label="Kelas"
+            value={selected.id}
+            align="right"
+            options={courses.map((c) => ({ value: c.id, label: `${c.subject.kode} ${c.class.nama}`, href: `/guru/nilai?kelas=${c.id}` }))}
+          />
+        }
+      />
 
       <div className="grid gap-5">
-        {/* Tiga kartu angka sama lebar (total selebar grafik di bawah), pilihan kelas kecil di kanan */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto]">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard label="Jumlah siswa" value={String(data.students.length)} />
-          <StatCard label="Rata-rata kelas" value={formatScore(data.average.metrics.rata)} />
+          <StatCard label="Kehadiran kelas" value={data.average.metrics.hadir === null ? "–" : `${Math.round(data.average.metrics.hadir)}%`} />
           <StatCard label="Belum ada nilai" value={String(pending)} />
-          <div className="flex items-start justify-end sm:col-span-3 lg:col-span-1">
-            <FilterMenu
-              label="Kelas"
-              value={selected.id}
-              align="right"
-              options={courses.map((c) => ({ value: c.id, label: `${c.subject.kode} ${c.class.nama}`, href: `/guru/nilai?kelas=${c.id}` }))}
-            />
-          </div>
         </div>
-
-        <Block title="Perkembangan nilai" description="Rata-rata nilai tugas dan kuis tiap kelas per minggu semester. Klik nama kelas untuk menyembunyikan garisnya.">
-          <ClassTrend weeks={weeks} classes={classes} />
-        </Block>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Block fill title="Sebaran rata-rata" description={`Jumlah siswa ${name(selected)} menurut rentang rata-rata nilainya.`}>
