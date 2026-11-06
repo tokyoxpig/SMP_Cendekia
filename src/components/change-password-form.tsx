@@ -17,7 +17,7 @@ export function ChangePasswordForm() {
 
   const fe = state?.fieldErrors ?? {};
   return (
-    <form ref={formRef} onSubmit={onSubmit} className="mt-4 grid gap-4">
+    <form ref={formRef} method="post" onSubmit={onSubmit} className="mt-4 grid gap-4">
       <FormMessage state={state} />
       <Field label="Kata sandi lama" htmlFor="current" error={fe.current}>
         <Input id="current" name="current" type="password" autoComplete="current-password" required aria-invalid={Boolean(fe.current) || undefined} />

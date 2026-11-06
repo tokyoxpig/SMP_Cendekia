@@ -19,7 +19,7 @@ export function LoginForm() {
   }, [home]);
 
   return (
-    <form onSubmit={onSubmit} className="mt-6 grid gap-5" noValidate>
+    <form method="post" onSubmit={onSubmit} className="mt-6 grid gap-5" noValidate>
       {home ? null : <FormMessage state={state} />}
       <Field label="Username" htmlFor="username">
         <Input
