@@ -83,7 +83,7 @@ export function CourseDrawer({ groups, copyHref }: { groups: DrawerGroup[]; copy
   return (
     <>
       {/* HP & tablet: panel lipat di atas isi */}
-      <details className="group/menu rounded-panel border border-garis bg-lembar lg:hidden">
+      <details className="group/menu rounded-panel bg-lembar lg:hidden">
         <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 font-semibold [&::-webkit-details-marker]:hidden">
           <ListBullets aria-hidden className="size-5 text-tinta-2" />
           <span className="flex-1">Isi kelas</span>
@@ -101,7 +101,7 @@ export function CourseDrawer({ groups, copyHref }: { groups: DrawerGroup[]; copy
       {/* h-0 + min-h-full: menu tidak ikut menentukan tinggi baris, hanya mengikuti tinggi isi kelas */}
       <aside aria-label="Isi kelas" className="hidden lg:block lg:h-0 lg:min-h-full">
         {/* Menempel di bawah header, tingginya pas sampai bawah layar; daftar digulir sendiri */}
-        <FitViewport className="sticky top-36 flex flex-col overflow-hidden rounded-md border border-garis bg-lembar">
+        <FitViewport className="sticky top-36 flex flex-col overflow-hidden rounded-panel bg-lembar">
           <h2 className="shrink-0 border-b border-garis px-4 py-3 font-display text-base font-bold text-tinta">Isi kelas</h2>
           <div data-spy-scroll className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-2 [scrollbar-gutter:stable] [scrollbar-width:thin]">
             {list}

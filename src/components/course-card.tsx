@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import { subjectStyle } from "@/components/subject";
 import type { Course } from "@/lib/types";
 
@@ -52,108 +51,122 @@ export function Motif({ id, kind }: { id: string; kind: (typeof PATTERNS)[number
   );
 }
 
+// Kartu mapel ala LMS (seperti course card Moodle/CeLOE): sampul warna mapel bermotif dengan
+// label kecil di kiri bawah, nama mapel, guru (avatar inisial), kemajuan aktivitas, dan tombol Buka.
+// Seluruh kartu bisa diklik; tombol Buka hanya penanda visual.
 export function CourseCard({
   course,
   href,
   tag,
+  person,
   meta,
   progress,
   aside,
-  variant = "buku",
-  overlay,
+  actionLabel = "Buka mapel",
+  sampul = "tinggi",
+  kunci = "",
 }: {
   course: Course;
   href: string;
   tag: string;
-  meta: ReactNode;
+  person?: string | null;
+  meta?: ReactNode;
   progress?: { done: number; total: number } | null;
   aside?: ReactNode;
-  // "emas": kartu ala "Course overview" EMAS3 (judul di tengah, label di atas sampul)
+  actionLabel?: string;
+  /** "pendek" untuk beranda agar kartu tidak memakan banyak tempat */
+  sampul?: "tinggi" | "pendek";
+  /** Pembeda id pola motif bila kartu yang sama dirender dua kali di satu halaman (mis. versi HP dan desktop) */
+  kunci?: string;
+  /** Diterima demi kompatibilitas; tidak dipakai lagi */
   variant?: "buku" | "emas";
   overlay?: ReactNode;
 }) {
-  if (variant === "emas") {
-    return (
-      <article
-        className="group relative flex flex-col overflow-hidden rounded-md border border-garis bg-lembar shadow-[0_1px_3px_rgb(15_26_51/0.12)] transition-[box-shadow,transform] duration-150 hover:-translate-y-0.5 hover:shadow-[0_8px_20px_-8px_rgb(15_26_51/0.35)] has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-(--emas-kuning-tekan)"
-        style={subjectStyle(course.subject.color)}
-      >
-        {/* Sampul mengikuti lebar kartu (16:10) sehingga kartu kurang lebih persegi */}
-        <div className="relative aspect-[16/10] bg-(--warna-mapel)">
-          <Motif id={`motif-${course.id}`} kind={pickPattern(course.subject.kode)} />
-          <span className="absolute left-3 top-3 rounded-md bg-white/90 px-2 py-0.5 text-xs font-bold text-tinta">{tag}</span>
-          {overlay ? (
-            <span className="angka absolute inset-x-0 bottom-0 bg-black/55 px-3 py-1 text-xs font-medium text-white">{overlay}</span>
-          ) : null}
-        </div>
-        <div className="flex min-h-24 flex-1 flex-col items-center gap-1 px-4 pb-4 pt-3 text-center">
-          <h2 className="font-display text-[0.9375rem] font-bold leading-snug text-tinta">
-            <Link href={href} className="outline-none after:absolute after:inset-0 after:content-[''] group-hover:underline">
-              {course.subject.nama}
-            </Link>
-          </h2>
-          <div className="text-[0.8125rem] text-tinta-2">{meta}</div>
-          {aside ? <div className="mt-2 flex flex-wrap justify-center gap-2">{aside}</div> : null}
-        </div>
-      </article>
-    );
-  }
-  const percent = progress && progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const percent = progress ? (progress.total ? Math.round((progress.done / progress.total) * 100) : 0) : null;
   return (
     <article
-      className="group relative flex flex-col overflow-hidden rounded-panel border border-garis bg-lembar transition-[border-color,transform] duration-150 hover:-translate-y-0.5 hover:border-garis-kuat has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-biru"
+      className="group relative flex flex-col overflow-hidden rounded-panel bg-lembar shadow-[0_1px_2px_rgb(15_26_51/0.06)] transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_28px_-14px_rgb(15_26_51/0.4)] has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-biru"
       style={subjectStyle(course.subject.color)}
     >
-      <div className="relative h-28 bg-(--warna-mapel) sm:h-32">
-        <Motif id={`motif-${course.id}`} kind={pickPattern(course.subject.kode)} />
-        <span className="angka absolute bottom-0 left-4 translate-y-1/2 rounded-kontrol border border-garis bg-lembar px-2 py-0.5 text-xs font-semibold text-tinta">
+      <div className={`relative bg-(--warna-mapel) ${sampul === "pendek" ? "aspect-[16/7]" : "aspect-[16/7] sm:aspect-[3/2]"}`}>
+        <Motif id={`motif-${course.id}${kunci ? `-${kunci}` : ""}`} kind={pickPattern(course.subject.kode)} />
+        <span className="absolute bottom-3 left-3 rounded-[6px] bg-white px-2 py-0.5 text-[0.75rem] font-bold text-tinta shadow-[0_1px_2px_rgb(0_0_0/0.15)]">
           {tag}
         </span>
       </div>
-
-      <div className="flex flex-1 flex-col gap-3 px-4 pb-4 pt-6">
-        <div className="grid gap-1">
-          <h2 className="font-display text-[0.9375rem] font-bold uppercase leading-snug tracking-wide text-tinta">
-            <Link href={href} className="outline-none after:absolute after:inset-0 after:content-['']">
-              {course.subject.nama}
-            </Link>
-          </h2>
-          <div className="text-sm text-tinta-2">{meta}</div>
-        </div>
-
+      <div className="flex flex-1 flex-col gap-2 px-4 pb-4 pt-3.5">
+        <h2 className="text-[1.0625rem] font-extrabold leading-snug text-tinta">
+          <Link href={href} className="outline-none after:absolute after:inset-0 after:content-[''] group-hover:text-biru">
+            {course.subject.nama}
+          </Link>
+        </h2>
+        {person ? (
+          <p className="flex min-w-0 items-center gap-2 text-[0.875rem] text-tinta-2">
+            <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-biru-muda text-[0.625rem] font-black text-biru">
+              {initialsOf(person)}
+            </span>
+            <span className="truncate">{person}</span>
+          </p>
+        ) : null}
+        {meta ? <div className="text-[0.875rem] text-tinta-2">{meta}</div> : null}
         {aside ? <div className="flex flex-wrap gap-2">{aside}</div> : null}
 
-        {progress ? (
-          <div className="mt-auto grid gap-1.5 pt-1">
-            <p className="angka text-xs text-tinta-2">
-              {progress.total ? `${progress.done} dari ${progress.total} aktivitas selesai` : "Belum ada tugas atau kuis"}
-            </p>
-            <div
-              role="progressbar"
-              aria-label={`Kemajuan ${course.subject.nama}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={percent}
-              className="h-1.5 overflow-hidden rounded-full bg-lembar-2"
-            >
-              <div className="h-full rounded-full bg-sukses" style={{ width: `${percent}%` }} />
+        <div className="mt-auto grid gap-3 pt-2">
+          {progress && progress.total === 0 ? (
+            <p className="text-[0.8125rem] text-tinta-2">Belum ada tugas atau kuis</p>
+          ) : progress ? (
+            <div className="grid gap-1.5">
+              <p className="angka text-[0.8125rem] text-tinta-2">
+                {progress.done} dari {progress.total} aktivitas selesai
+              </p>
+              <div
+                role="progressbar"
+                aria-label={`Kemajuan ${course.subject.nama}`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent ?? 0}
+                className="h-1.5 overflow-hidden rounded-full bg-lembar-3"
+              >
+                <div className="h-full rounded-full bg-sukses" style={{ width: `${percent}%` }} />
+              </div>
+              <p className="angka text-[0.9375rem] font-bold text-tinta">{percent}% selesai</p>
             </div>
-            <p className="angka text-sm font-semibold text-tinta">{percent}% selesai</p>
-          </div>
-        ) : null}
-
-        <span
-          aria-hidden
-          className="mt-auto inline-flex items-center gap-1.5 self-end text-sm font-semibold text-biru group-hover:underline"
-        >
-          Buka <ArrowRight className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" />
-        </span>
+          ) : null}
+          <span
+            aria-hidden
+            className="inline-flex min-h-9 items-center justify-self-end rounded-kontrol border border-biru px-3.5 text-[0.875rem] font-semibold text-biru transition-colors duration-150 group-hover:bg-biru group-hover:text-white"
+          >
+            {actionLabel}
+          </span>
+        </div>
       </div>
     </article>
   );
 }
 
+function initialsOf(name: string) {
+  return name
+    .replace(/^(Ustad|Ustaz|Ustazah|Ustadzah|Bu|Pak)\s+/i, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join("");
+}
+
 export function CourseGrid({ children }: { children: ReactNode }) {
-  // Kartu kurang lebih persegi: lebar minimal 15rem, kolom bertambah mengikuti layar
-  return <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-5">{children}</div>;
+  return <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">{children}</div>;
+}
+
+// Deret kartu yang bisa digeser ke samping (beranda): kartu menempel ke tepi layar di HP
+export function CourseStrip({ children }: { children: ReactNode }) {
+  return (
+    <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:mx-0 lg:scroll-px-0 lg:px-0 [scrollbar-width:thin]">
+      {children}
+    </ul>
+  );
+}
+
+export function CourseStripItem({ children }: { children: ReactNode }) {
+  return <li className="flex w-[min(72vw,15rem)] shrink-0 snap-start [&>article]:w-full">{children}</li>;
 }

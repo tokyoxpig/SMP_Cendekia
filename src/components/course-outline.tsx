@@ -118,10 +118,10 @@ function SectionShell({
   children: ReactNode;
 }) {
   return (
-    <details id={id} open className="group/minggu scroll-mt-32 rounded-panel border border-garis bg-lembar">
+    <details id={id} open className="group/minggu scroll-mt-32 rounded-panel bg-lembar">
       <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
         <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="font-display text-base font-bold uppercase leading-snug tracking-wide text-tinta sm:text-[1.0625rem]">
+          <span className="text-[1.0625rem] font-extrabold leading-snug text-tinta sm:text-[1.125rem]">
             {title}
           </span>
           {subtitle ? <span className="text-sm text-tinta-2">{subtitle}</span> : null}
@@ -155,7 +155,7 @@ function EntryList({ entries, actions }: { entries: OutlineEntry[]; actions?: (e
             <EntryLink
               entry={e}
               className={cn(
-                "flex items-start gap-3 rounded-panel border border-garis px-4 py-3.5 transition-colors duration-150 hover:border-garis-kuat hover:bg-lembar-2",
+                "flex items-start gap-3 rounded-kontrol bg-lembar-2 px-4 py-3.5 transition-colors duration-150 hover:bg-lembar-3",
                 extra ? "min-w-0 flex-1" : null,
                 e.draft && "border-dashed",
               )}
