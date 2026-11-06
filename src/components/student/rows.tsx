@@ -32,7 +32,8 @@ export function TaskDetail({ task, now }: { task: TaskItem; now: Date }) {
   const due = describeDue(task.due_at, now);
   const urgent = task.status === "belum" && isUrgent(task.due_at, now);
   if (task.status === "belum-dibuka") return <>Dibuka {formatDateTime(task.opens_at)}</>;
-  if (!task.submission) return <>Tenggat {urgent ? <Stabilo>{due}</Stabilo> : due}</>;
+  // Satu kesatuan agar "Tenggat besok 21.20" tidak patah di tengah
+  if (!task.submission) return <span className="whitespace-nowrap">Tenggat {urgent ? <Stabilo>{due}</Stabilo> : due}</span>;
   return <>Terakhir diubah {formatDateTime(task.submission.submitted_at)}</>;
 }
 

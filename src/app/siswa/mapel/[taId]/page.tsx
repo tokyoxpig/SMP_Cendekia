@@ -93,19 +93,18 @@ export default async function StudentCoursePage({ params, searchParams }: PagePr
 
   return (
     <div data-spy-root className="grid grid-cols-1 gap-5 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
+      <div className="lg:col-span-2">
+        <CourseHero
+          course={course}
+          crumbs={[{ href: "/siswa", label: "Beranda" }, { href: "/siswa/mapel", label: "Mata pelajaran" }, { label: `${course.subject.kode} · Kelas ${course.class.nama}` }]}
+        />
+      </div>
       {/* Dibungkus agar daftar lipat (HP) dan kolom kiri (desktop) menjadi satu sel grid */}
       <div>
         <CourseDrawer groups={groups} />
       </div>
       {/* Tinggi minimal setinggi layar agar panel Isi kelas yang menempel tidak menimpa kaki halaman */}
       <div className="min-w-0 lg:min-h-[calc(100dvh-9.5rem)]">
-        <div className="mb-4">
-          <CourseHero
-            course={course}
-            crumbs={[{ href: "/siswa", label: "Beranda" }, { href: "/siswa/mapel", label: "Mata pelajaran" }, { label: `${course.subject.kode} · Kelas ${course.class.nama}` }]}
-          />
-        </div>
-
         <nav aria-label="Bagian mata pelajaran" className="-mx-4 mb-6 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <div className="flex min-w-max gap-1 border-b border-garis">
             {tabs.map((t) => (

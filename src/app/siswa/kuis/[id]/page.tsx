@@ -29,7 +29,7 @@ export default async function StudentQuizPage({ params, searchParams }: PageProp
   const shortened = minutes < quiz.duration_minutes;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid max-w-3xl gap-6">
       {sp.selesai ? <FormMessage state={{ success: "Jawabanmu sudah terkirim. Jazakallahu khairan." }} /> : null}
 
       <PageTitle

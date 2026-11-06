@@ -52,16 +52,34 @@ function AverageRow({ kind, average, items }: { kind: "tugas" | "kuis"; average:
   );
 }
 
-function CourseRow({ name, summary, average, children }: { name: string; summary: string; average: ReactNode; children: ReactNode }) {
+function CourseRow({
+  name,
+  summary,
+  average,
+  value,
+  children,
+}: {
+  name: string;
+  summary: string;
+  average: ReactNode;
+  /** Rata-rata 0-100 untuk batang kecil di bawah nama; null bila belum ada nilai */
+  value: number | null;
+  children: ReactNode;
+}) {
   return (
     <details name="nilai-mapel" className="group/mapel">
       <summary className="group/baris flex min-h-16 cursor-pointer list-none items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-biru-muda group-open/mapel:bg-biru-muda/60 sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold text-tinta group-hover/baris:text-biru group-open/mapel:text-biru">{name}</span>
-          <span className="angka text-sm text-tinta-2">{summary}</span>
+          <span className="angka text-sm text-tinta-2">{value === null ? "Belum ada nilai" : summary}</span>
+          {value !== null ? (
+            <span aria-hidden className="mt-2 block h-1.5 max-w-64 overflow-hidden rounded-full bg-lembar-3">
+              <span className="block h-full rounded-full bg-biru" style={{ width: `${Math.max(Math.min(value, 100), 1)}%` }} />
+            </span>
+          ) : null}
         </span>
         <span className="grid justify-items-end leading-tight">
-          <span className="angka font-display text-2xl font-extrabold">{average}</span>
+          <span className={value === null ? "angka font-display text-2xl font-extrabold text-tinta-3" : "angka font-display text-2xl font-extrabold"}>{average}</span>
           <span className="text-[0.75rem] text-tinta-2">rata-rata</span>
         </span>
         <Caret className="group-open/mapel:rotate-180" />
@@ -93,6 +111,7 @@ export async function GradesView({ studentId, linkItems = false }: { studentId: 
             name={course.subject.nama}
             summary={`Tugas ${formatScore(recap?.nilai_tugas)} · Kuis ${formatScore(recap?.nilai_kuis)}`}
             average={formatScore(recap?.rata_rata)}
+            value={recap?.rata_rata ?? null}
           >
             <div className="divide-y divide-garis">
               <AverageRow

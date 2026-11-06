@@ -99,7 +99,7 @@ function Item({ entry: e, now }: { entry: Entry; now: Date }) {
           href={e.href}
           tabIndex={-1}
           aria-hidden
-          className={buttonClass("kedua", "sm", "col-span-3 col-start-1 w-full uppercase tracking-wide text-[0.75rem] sm:col-span-1 sm:col-start-4 sm:w-auto")}
+          className={buttonClass("kedua", "sm", "col-span-3 col-start-1 w-full sm:col-span-1 sm:col-start-4 sm:w-auto")}
         >
           {e.action}
         </Link>

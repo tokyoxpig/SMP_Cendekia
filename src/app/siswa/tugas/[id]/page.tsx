@@ -22,9 +22,9 @@ export const metadata: Metadata = { title: "Tugas" };
 // Satu baris tabel status: label di kiri, isi di kanan (bertumpuk di layar kecil)
 function StatusRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 px-4 py-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-0 sm:p-0">
-      <dt className="text-sm text-tinta-2 sm:border-r sm:border-garis sm:px-4 sm:py-3.5">{label}</dt>
-      <dd className="text-[0.9375rem] sm:px-4 sm:py-3.5">{children}</dd>
+    <div className="grid gap-0.5 py-3 sm:grid-cols-[13rem_minmax(0,1fr)] sm:gap-4">
+      <dt className="text-sm text-tinta-2">{label}</dt>
+      <dd className="font-semibold">{children}</dd>
     </div>
   );
 }
@@ -69,7 +69,7 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
   else timing = <span>Sisa waktu {formatDuration(new Date(task.due_at).getTime() - now.getTime())}</span>;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid max-w-4xl gap-6">
       {sp.terkirim ? (
         <FormMessage
           state={{
@@ -101,7 +101,7 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
       <Sheet className="grid gap-5 p-4 sm:p-6">
         {editing ? (
           <section className="grid gap-4">
-            <h2 className="font-display text-xl font-bold">{sub ? "Ubah kiriman" : "Kirim tugas"}</h2>
+            <h2 className="text-[1.1875rem] font-extrabold">{sub ? "Ubah kiriman" : "Kirim tugas"}</h2>
             {revision ? (
               <p className="rounded-kontrol bg-(--emas-kuning-muda) px-4 py-3 text-sm">Guru mengembalikan jawabanmu untuk direvisi. Kirim ulang jawaban yang sudah diperbaiki.</p>
             ) : duePassed ? (
@@ -125,19 +125,15 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
               }
             />
           </section>
-        ) : canSubmit ? (
-          <ButtonLink href={`${base}?kirim=1`} className="justify-self-start">
-            <UploadSimple aria-hidden /> {revision ? "Kirim revisi" : sub ? "Ubah kiriman" : "Kirim tugas"}
-          </ButtonLink>
-        ) : notOpen ? (
+        ) : canSubmit ? null : notOpen ? (
           <p className="text-tinta-2">Tugas ini belum dibuka. Tombol kirim tersedia mulai {formatDateTime(task.opens_at)}.</p>
         ) : task.exempt ? (
           <p className="text-tinta-2">Kamu dibebaskan dari tugas ini oleh guru. Tugas ini tidak dihitung di rekap nilaimu.</p>
         ) : null}
 
         <section className="grid gap-3">
-          <h2 className="font-display text-xl font-bold">Status pengumpulan</h2>
-          <dl className="divide-y divide-garis overflow-hidden rounded-panel border border-garis">
+          <h2 className="text-[1.1875rem] font-extrabold">Status pengumpulan</h2>
+          <dl className="divide-y divide-garis border-y border-garis">
             <StatusRow label="Status pengumpulan">
               {task.exempt ? (
                 <span>Dibebaskan</span>
@@ -210,6 +206,13 @@ export default async function StudentTaskPage({ params, searchParams }: PageProp
             </StatusRow>
           </dl>
         </section>
+
+        {/* Tombol kirim sesudah status: siswa membaca keadaan tugas dulu, lalu bertindak */}
+        {canSubmit && !editing ? (
+          <ButtonLink href={`${base}?kirim=1`} className="w-full sm:w-auto sm:justify-self-start">
+            <UploadSimple aria-hidden /> {revision ? "Kirim revisi" : sub ? "Ubah kiriman" : "Kirim tugas"}
+          </ButtonLink>
+        ) : null}
       </Sheet>
     </div>
   );
