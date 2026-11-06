@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 
-// Judul halaman: breadcrumb di atas, lalu judul besar dengan ikon mutl, dan garis rambut di bawah.
+// Judul halaman: breadcrumb di atas, lalu judul besar. Ikon tidak ditampilkan;
+// judul cukup dibawa oleh ukuran dan tebal huruf.
 
 export type Crumb = { href?: string; label: string };
 
@@ -14,7 +15,7 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
           return (
             <li key={`${c.label}-${i}`} className="flex min-w-0 items-center gap-1.5">
               {c.href && !last ? (
-                <Link href={c.href} className="inline-flex min-h-11 items-center truncate text-(--emas-tautan) hover:underline md:min-h-0">
+                <Link href={c.href} className="inline-flex min-h-11 items-center truncate font-semibold text-biru hover:underline md:min-h-0">
                   {c.label}
                 </Link>
               ) : (
@@ -37,13 +38,13 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
 
 export function PageTitle({
   title,
-  icon,
   crumbs,
   description,
   actions,
   as: Tag = "h1",
 }: {
   title: ReactNode;
+  /** Diabaikan pada sistem baru; tetap diterima agar pemanggil lama tidak perlu diubah */
   icon?: ReactNode;
   crumbs?: Crumb[];
   description?: ReactNode;
@@ -51,12 +52,11 @@ export function PageTitle({
   as?: "h1" | "h2";
 }) {
   return (
-    <header className="mb-6 grid gap-2.5 border-b border-garis pb-5">
+    <header className="mb-6 grid gap-1.5 [.grid>&]:mb-0">
       {crumbs?.length ? <Breadcrumb items={crumbs} /> : null}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div className="grid min-w-0 gap-1">
-          <Tag className="flex min-w-0 items-center gap-2.5 font-display text-2xl font-bold leading-tight text-tinta sm:text-[1.75rem] [&_svg]:size-[1.15em] [&_svg]:shrink-0 [&_svg]:text-biru">
-            {icon}
+        <div className="grid min-w-0 grow basis-[min(100%,24rem)] gap-1">
+          <Tag className="min-w-0 text-[1.75rem] font-black leading-[1.1] tracking-[-0.025em] text-tinta sm:text-[2rem]">
             <span className="min-w-0">{title}</span>
           </Tag>
           {description ? <div className="max-w-[68ch] text-tinta-2">{description}</div> : null}

@@ -28,7 +28,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-start gap-3 rounded-panel border border-dashed border-garis-kuat px-5 py-8 sm:items-center sm:text-center">
+    <div className="flex flex-col items-start gap-3 rounded-panel bg-lembar px-5 py-8 sm:items-center sm:text-center">
       {icon ? <div className="text-tinta-2 [&_svg]:size-8">{icon}</div> : null}
       <div className="grid gap-1">
         <p className="font-display text-base font-bold text-tinta">{title}</p>
@@ -40,7 +40,7 @@ export function EmptyState({
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("animate-pulse rounded-kontrol bg-lembar-2", className)} />;
+  return <div aria-hidden className={cn("animate-pulse rounded-kontrol bg-lembar-3", className)} />;
 }
 
 // Kerangka halaman standar: judul + beberapa baris
@@ -72,11 +72,11 @@ export function PageHeader({
   back?: ReactNode;
 }) {
   return (
-    <header className="mb-6 grid gap-2.5 border-b border-garis pb-5">
+    <header className="mb-6 grid gap-2">
       {back}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="grid min-w-0 gap-1">
-          <h1 className="min-w-0 font-display text-2xl font-bold leading-tight text-tinta sm:text-[1.75rem]">
+          <h1 className="min-w-0 text-[1.75rem] font-black leading-[1.1] tracking-[-0.025em] text-tinta sm:text-[2rem]">
             {title}
           </h1>
           {description ? <div className="mt-0.5 max-w-[68ch] text-tinta-2">{description}</div> : null}
@@ -91,7 +91,7 @@ export function PageHeader({
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-4">
-      <h2 className="font-display text-[0.9375rem] font-bold uppercase tracking-[0.06em] text-tinta-2">
+      <h2 className="text-[1.0625rem] font-extrabold leading-snug text-tinta">
         {children}
       </h2>
       {action}
@@ -102,7 +102,7 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 // Permukaan "lembar": dipakai hanya bila elevasi memberi arti (daftar, formulir)
 export function Sheet({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn("rounded-panel border border-garis bg-lembar shadow-bayang", className)}>
+    <div className={cn("rounded-panel bg-lembar", className)}>
       {children}
     </div>
   );

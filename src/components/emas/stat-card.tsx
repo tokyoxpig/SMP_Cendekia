@@ -15,7 +15,7 @@ export function StatCard({ label, value, tone, href }: { label: string; value: s
     </>
   );
   const cls =
-    "grid content-center justify-items-start gap-0.5 rounded-panel border border-garis bg-lembar px-4 py-4 shadow-bayang";
+    "grid content-center justify-items-start gap-0.5 rounded-panel bg-lembar px-4 py-4";
   return href ? (
     <Link href={href} className={`${cls} transition-colors duration-150 hover:border-garis-kuat hover:bg-lembar-2`}>
       {body}

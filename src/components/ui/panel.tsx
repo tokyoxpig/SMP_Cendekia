@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-// Judul panel: label huruf kecil + garis rambut di bawahnya, lalu isi.
-// Tanpa kartu层层 supaya halaman tidak terlihat seperti tumpukan kotak.
+// Lembar isi: judul kalimat biasa (bukan label huruf kapital), lalu isi.
+// Lembar putih di atas dasar biru muda, tanpa bayangan; elevasi cukup dari warna dasar.
 // `flush`: isi menempel ke tepi (untuk daftar tabel/geser), judul tetap ber-padding
 // `fill`: panel setinggi barisnya dan isinya boleh memanjang mengisi sisa ruang
 export function Panel({
@@ -21,12 +21,12 @@ export function Panel({
 }) {
   return (
     <section
-      className={`min-w-0 rounded-panel border border-garis bg-lembar shadow-bayang ${
+      className={`min-w-0 rounded-panel bg-lembar ${
         flush ? "py-4 sm:py-5" : "p-4 sm:p-5"
       } ${fill ? "flex h-full flex-col" : ""}`}
     >
       <div className={`flex items-center justify-between gap-4 ${flush ? "px-4 sm:px-5" : ""}`}>
-        <h2 className="font-display text-[0.8125rem] font-bold uppercase tracking-[0.07em] text-tinta-2">
+        <h2 className="text-[1.0625rem] font-extrabold leading-snug text-tinta">
           {title}
         </h2>
         {action}

@@ -1,30 +1,31 @@
 @import "tailwindcss";
 
 /* =============================================================
-   Sistem desain "Buku Tulis"
-   Warna dari logo sekolah: biru navy sebagai aksen tunggal, kuning
-   sebagai stabilo untuk tenggat, merah seperti margin buku untuk masalah.
+   Sistem desain "Kalender Sekolah"
+   Aplikasi berjangkar ke tanggal: kepala navy pekat dari logo sekolah,
+   kuning hanya untuk hari ini, pilihan, dan yang mendesak; dasar biru
+   sangat muda dengan lembar putih; warna mapel sebagai seri data.
    ============================================================= */
 
 :root {
   color-scheme: light;
 
-  /* Latar aplikasi putih polos; struktur dipisahkan garis rambut, bukan kotak bertumpuk */
-  --kertas: #ffffff;
+  /* Dasar biru sangat muda; isi duduk di lembar putih, dipisah garis rambut */
+  --kertas: #f3f6fb;
   --lembar: #ffffff;
-  --lembar-2: #f6f7f9;
-  --lembar-3: #eef0f4;
-  --tinta: #111726;
-  --tinta-2: #5b6478;
-  --tinta-3: #8b94a7;
-  --garis: #e6e8ee;
-  --garis-kuat: #d3d7e0;
+  --lembar-2: #f1f4f9;
+  --lembar-3: #e6ecf5;
+  --tinta: #0f1a33;
+  --tinta-2: #536079;
+  --tinta-3: #8792a8;
+  --garis: #e2e8f1;
+  --garis-kuat: #c9d2e0;
   --bayang: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
 
   /* Biru navy dan kuning dari logo sekolah */
   --biru: #04296d;
   --biru-tekan: #031f54;
-  --biru-muda: #eef2f9;
+  --biru-muda: #e8eefa;
   --on-biru: #ffffff;
 
   --stabilo: #fde930;
@@ -79,11 +80,11 @@
   --color-merah: var(--merah);
   --color-merah-muda: var(--merah-muda);
 
-  --font-sans: var(--font-lexend), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-jakarta), var(--font-lexend), ui-sans-serif, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
 
-  --radius-kontrol: 6px;
-  --radius-panel: 10px;
+  --radius-kontrol: 10px;
+  --radius-panel: 16px;
 }
 
 html {
@@ -94,8 +95,8 @@ body {
   background: var(--kertas);
   color: var(--tinta);
   font-family: var(--font-sans);
-  font-size: 0.9375rem;
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -104,7 +105,7 @@ h1,
 h2,
 h3 {
   font-family: var(--font-display);
-  letter-spacing: -0.022em;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 
@@ -143,72 +144,118 @@ h3 {
 }
 
 
-/* =============================================================
-   Tema "EMAS" untuk halaman guru: susunan mengikuti EMAS3 UI
-   (Moodle + tema Lambda2), warna tetap dari logo sekolah.
-   - Header dua lapis navy dengan garis kuning di atas
-   - Judul halaman berupa blok kuning, breadcrumb di atasnya
-   - Tombol utama kuning, tombol kedua slate gelap
-   Aktif lewat atribut data-tema="emas" pada pembungkus AppShell guru.
-   ============================================================= */
+/* Nama variabel lama tema EMAS masih dipakai beberapa komponen; diarahkan ke sistem baru */
 :root {
-  --emas-navy: #04296d;
+  --emas-navy: var(--biru);
   --emas-navy-2: #12387d;
   --emas-on-navy: #ffffff;
-  --emas-on-navy-2: #c9d5ee;
-  --emas-kuning: #f5c518;
-  --emas-kuning-tekan: #e0b107;
-  --emas-kuning-muda: #fdf4cf;
-  --emas-on-kuning: #04296d;
-  --emas-tautan: #8a6500; /* kuning tua agar terbaca di latar terang */
+  --emas-on-navy-2: #c3d0ea;
+  --emas-kuning: var(--stabilo);
+  --emas-kuning-tekan: #f0d800;
+  --emas-kuning-muda: var(--stabilo-muda);
+  --emas-on-kuning: var(--stabilo-tinta);
+  --emas-tautan: var(--biru);
   --emas-slate: #46536b;
   --emas-slate-tekan: #36415a;
-  --emas-latar: #ffffff;
+  --emas-latar: var(--kertas);
 }
 
-[data-tema="emas"] {
-  background: var(--emas-latar);
+/* =============================================================
+   Halaman awal publik: satu binder sekolah
+   - lubang ring di kiri, margin merah, lembar bergaris di sampul
+   - tab pembatas warna mapel di tepi kanan (strip atas di HP)
+   ============================================================= */
+.binder-isi {
+  padding-inline: 2.75rem 1.25rem;
+}
+@media (min-width: 640px) {
+  .binder-isi { padding-inline: 4.5rem 2.5rem; }
+}
+@media (min-width: 1024px) {
+  .binder-isi { padding-inline: 8rem 4.5rem; }
+}
+.binder-margin {
+  position: absolute;
+  inset-block: 0;
+  left: 1.75rem;
+  width: 1.5px;
+  background: color-mix(in oklab, var(--merah) 30%, transparent);
+  pointer-events: none;
+}
+@media (min-width: 640px) {
+  .binder-margin { left: 3rem; }
+}
+@media (min-width: 1024px) {
+  .binder-margin { left: 5.5rem; }
+}
+.binder-ring {
+  display: none;
+}
+@media (min-width: 1024px) {
+  /* Lubang ring map: lingkaran berwarna meja yang menembus lembar */
+  .binder-ring {
+    display: block;
+    position: absolute;
+    inset-block: 2.5rem;
+    left: 1.5rem;
+    width: 1.75rem;
+    background: radial-gradient(circle at 50% 50%, var(--lembar-3) 0 0.7rem, color-mix(in oklab, var(--tinta) 14%, var(--lembar-3)) 0.75rem, transparent 0.8rem)
+      0 0 / 1.75rem 15rem repeat-y;
+    pointer-events: none;
+  }
+}
+/* Sampul memakai garis buku tulis, seperti halaman masuk */
+.sampul {
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, color-mix(in oklab, var(--garis) 75%, transparent) 31px 32px);
+}
+/* Stabilo di judul besar: sapuan lebih rapat agar tanda baca sesudahnya tidak terpisah */
+h1 .stabilo,
+h2 .stabilo {
+  padding-inline: 0.12em;
+  margin-inline: -0.1em -0.06em;
+}
+/* Kepala tiap bagian: garis tebal berwarna tab-nya, seperti lembar pembatas */
+.bagian-lembar {
+  border-top: 3px solid var(--tab);
+}
+.bagian-lembar + .penutup {
+  border-top: 3px solid var(--biru);
 }
 
-[data-tema="emas"] .tombol-utama {
-  background-color: var(--emas-kuning);
-  color: var(--emas-on-kuning);
-  font-weight: 600;
+.tab-pembatas {
+  background: color-mix(in oklab, var(--tab) 82%, #000);
+  box-shadow: 0 1px 2px rgb(16 24 40 / 0.12);
+  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease, padding 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-[data-tema="emas"] .tombol-utama:hover {
-  background-color: var(--emas-kuning-tekan);
+.tab-pembatas:hover {
+  background: color-mix(in oklab, var(--tab) 70%, #000);
 }
-
-[data-tema="emas"] .tombol-kedua {
-  background-color: var(--emas-slate);
-  border-color: transparent;
-  color: #ffffff;
+.tab-pembatas:focus-visible {
+  outline-color: var(--tinta);
 }
-[data-tema="emas"] .tombol-kedua:hover {
-  background-color: var(--emas-slate-tekan);
+.tab-pembatas.is-aktif {
+  padding-bottom: 0.25rem;
 }
-
-/* Judul bagian dengan garis kuning pendek, seperti "Course overview" di EMAS */
-[data-tema="emas"] .judul-bagian::after {
-  content: "";
-  display: block;
-  width: 2.5rem;
-  height: 3px;
-  margin-top: 0.375rem;
-  border-radius: 9999px;
-  background: var(--emas-kuning);
+@media (max-width: 1023.98px) {
+  .tab-pembatas { transform: translateY(4px); }
+  .tab-pembatas.is-aktif { transform: translateY(0); }
+}
+@media (min-width: 1024px) {
+  .tab-pembatas { transform: translateX(-10px); }
+  .tab-pembatas:hover { transform: translateX(-4px); }
+  .tab-pembatas.is-aktif { transform: translateX(6px); padding-bottom: 0; }
 }
 
-/* Tab di dalam kelas: penanda aktif kuning */
-[data-tema="emas"] nav[aria-label="Bagian kelas"] a[aria-current="page"],
-[data-tema="emas"] nav[aria-label="Bagian mata pelajaran"] a[aria-current="page"] {
-  border-color: var(--emas-kuning);
+/* Sapuan stabilo di judul sampul, sekali saat halaman dibuka */
+.stabilo-sapu {
+  animation: sapu-stabilo 900ms cubic-bezier(0.16, 1, 0.3, 1) 250ms both;
 }
-
-[data-tema="emas"] :focus-visible {
-  outline-color: var(--emas-kuning-tekan);
+@keyframes sapu-stabilo {
+  from { background-size: 0% 72%; }
+  to { background-size: 100% 72%; }
 }
-
 
 @media (prefers-reduced-motion: reduce) {
   *,

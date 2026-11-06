@@ -1,20 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Lexend, Plus_Jakarta_Sans } from "next/font/google";
+import { Figtree } from "next/font/google";
 import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
-// Lexend: dirancang untuk keterbacaan, dipakai untuk teks isi
-const lexend = Lexend({
-  variable: "--font-lexend",
+// Figtree: satu keluarga huruf untuk seluruh aplikasi (sistem "Kalender Sekolah").
+// Tebal 900 untuk angka tanggal dan judul, 400/600 untuk isi.
+const figtree = Figtree({
+  variable: "--font-figtree",
   subsets: ["latin"],
-  display: "swap",
-});
-
-// Plus Jakarta Sans: font buatan Indonesia, dipakai untuk judul
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["600", "700", "800"],
   display: "swap",
 });
 
@@ -33,7 +26,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="id" className={`${lexend.variable} ${jakarta.variable} antialiased`}>
+    <html lang="id" className={`${figtree.variable} antialiased`}>
       <body className="min-h-[100dvh]">
           <ToastProvider>{children}</ToastProvider>
         </body>
