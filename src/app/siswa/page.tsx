@@ -111,7 +111,7 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
   const todayKey = wibDay(now);
 
   // Blok wajib dashboard siswa (US-26): tenggat 7 hari ke depan, tugas belum
-  // dikumpulkan, kuis yang sedang dibuka, dan mapel saya. Nilai tersembunyi tidak pernah tampil.
+  // dikumpulkan, dan mapel saya. Kuis yang dibuka tampil lewat tenggatnya di daftar 7 hari. Nilai tersembunyi tidak pernah tampil.
   const todo = tasks.filter((t) => t.status === "revisi" || t.status === "belum" || (t.status === "terlewat" && t.allow_late));
   const openQuizzes = quizzes.filter((q) => q.status === "tersedia" || q.status === "berlangsung");
   const weekAhead = now.getTime() + 7 * 24 * 3600_000;
@@ -225,42 +225,6 @@ export default async function StudentHome({ searchParams }: PageProps<"/siswa">)
                         {t.status === "revisi" ? (
                           <span className="mt-1 sm:mt-0">
                             <StatusChip tone="stabilo">Perlu revisi</StatusChip>
-                          </span>
-                        ) : null}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section aria-labelledby="judul-kuis">
-            <JudulBagian id="judul-kuis">Kuis sedang dibuka ({openQuizzes.length})</JudulBagian>
-            {openQuizzes.length === 0 ? (
-              <p className="rounded-panel bg-lembar px-5 py-6 text-tinta-2">Tidak ada kuis yang sedang dibuka.</p>
-            ) : (
-              <ul className="divide-y divide-garis rounded-panel bg-lembar">
-                {openQuizzes.slice(0, 6).map((q) => (
-                  <li key={q.id}>
-                    <Link href={`/siswa/kuis/${q.id}`} className="group flex items-stretch gap-3 px-4 py-3.5 sm:px-5">
-                      <span aria-hidden className="w-1 shrink-0 rounded-full" style={{ background: `var(--mapel-${q.course.subject.color})` }} />
-                      <span className="grid min-w-0 flex-1 gap-0.5 sm:flex sm:items-center sm:justify-between sm:gap-4">
-                        <span className="min-w-0">
-                          <span className="block font-semibold leading-snug group-hover:text-biru group-hover:underline">{q.title}</span>
-                          <span className="angka block text-[0.875rem] leading-snug text-tinta-2">
-                            {q.closes_at ? (
-                              <>
-                                <span className="font-semibold text-tinta">Tutup {formatDateTime(q.closes_at)}</span> ·{" "}
-                              </>
-                            ) : null}
-                            {q.course.subject.nama} · <span className="whitespace-nowrap">{q.duration_minutes} menit</span>
-                          </span>
-                        </span>
-                        {/* Bagian ini sudah berarti "bisa dikerjakan"; hanya kuis yang sudah dimulai diberi tanda */}
-                        {q.status === "berlangsung" ? (
-                          <span className="mt-1 sm:mt-0">
-                            <StatusChip tone="stabilo">Sedang dikerjakan</StatusChip>
                           </span>
                         ) : null}
                       </span>
