@@ -5,9 +5,9 @@ import { EmptyState, PageHeader, Sheet } from "@/components/ui/misc";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { namesById } from "@/lib/data/queries";
-import { AUDIT_ACTION_LABEL, AUDIT_TABLE_LABEL } from "@/lib/audit-labels";
+import { AUDIT_ACTION_LABEL, AUDIT_FIELD_LABEL, AUDIT_TABLE_LABEL } from "@/lib/audit-labels";
 import { formatDateTime } from "@/lib/format";
-import { isRole, ROLE_LABEL } from "@/lib/roles";
+import { actorRoleLabel, superAdminIds } from "@/lib/data/admin";
 
 export const metadata: Metadata = { title: "Log perubahan" };
 
@@ -15,6 +15,7 @@ const PAGE_SIZE = 50;
 const HIDDEN_KEYS = new Set(["updated_at", "created_at", "id"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 type Log = {
   id: number;
@@ -35,6 +36,8 @@ function shownFields(log: Log) {
   const data = log.action === "DELETE" ? log.old_data : log.new_data;
   if (!data) return [];
   const keys = Object.keys(data).filter((k) => !HIDDEN_KEYS.has(k));
+  // Catatan masuk aplikasi: username sudah terbaca dari nama pelaku; IP hanya bila ada
+  if (log.table_name === "login") return keys.filter((k) => k === "ip" && data.ip && data.ip !== "-");
   if (log.action !== "UPDATE") return keys;
   return keys.filter((k) => JSON.stringify(log.old_data?.[k]) !== JSON.stringify(log.new_data?.[k]));
 }
@@ -44,7 +47,7 @@ function shownFields(log: Log) {
 async function resolveNames(ids: string[]) {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map<string, string>();
-  const [people, [classes, subjects, assignments]] = await Promise.all([
+  const [people, [classes, subjects, assignments, tasks, quizzes, meetings]] = await Promise.all([
     namesById(unique),
     db((tx) =>
       Promise.all([
@@ -54,6 +57,12 @@ async function resolveNames(ids: string[]) {
           where: { id: { in: unique } },
           select: { id: true, classes: { select: { nama: true } }, subjects: { select: { nama: true } } },
         }),
+        tx.tasks.findMany({ where: { id: { in: unique } }, select: { id: true, title: true } }),
+        tx.quizzes.findMany({ where: { id: { in: unique } }, select: { id: true, title: true } }),
+        tx.meetings.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, number: true, teaching_assignments: { select: { classes: { select: { nama: true } }, subjects: { select: { nama: true } } } } },
+        }),
       ]),
     ),
   ]);
@@ -61,6 +70,9 @@ async function resolveNames(ids: string[]) {
   for (const c of classes) names.set(c.id, `kelas ${c.nama}`);
   for (const s of subjects) names.set(s.id, s.nama);
   for (const a of assignments) names.set(a.id, `${a.subjects.nama} ${a.classes.nama}`);
+  for (const t of tasks) names.set(t.id, `tugas "${t.title}"`);
+  for (const q of quizzes) names.set(q.id, `kuis "${q.title}"`);
+  for (const m of meetings) names.set(m.id, `pertemuan ${m.number} ${m.teaching_assignments.subjects.nama} ${m.teaching_assignments.classes.nama}`);
   return names;
 }
 
@@ -72,7 +84,11 @@ function idsIn(log: Log) {
 
 function show(value: unknown, names: Map<string, string>) {
   if (value === null || value === undefined) return "kosong";
+  if (value === true) return "ya";
+  if (value === false) return "tidak";
   if (typeof value === "string" && names.has(value)) return names.get(value)!;
+  if (typeof value === "string" && TIMESTAMP.test(value)) return formatDateTime(value);
+  if (Array.isArray(value)) return value.join(", ");
   const s = typeof value === "string" ? value : JSON.stringify(value);
   return s.length > 40 ? `${s.slice(0, 40)}...` : s;
 }
@@ -86,8 +102,8 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/l
   await requireRole("admin");
   const params = await searchParams;
   const pick = (key: string) => (typeof params[key] === "string" ? (params[key] as string).trim() : "");
-  const table = pick("tabel") in AUDIT_TABLE_LABEL ? pick("tabel") : "";
-  const action = pick("aksi") in AUDIT_ACTION_LABEL ? pick("aksi") : "";
+  const table = Object.hasOwn(AUDIT_TABLE_LABEL, pick("tabel")) ? pick("tabel") : "";
+  const action = Object.hasOwn(AUDIT_ACTION_LABEL, pick("aksi")) ? pick("aksi") : "";
   const from = DATE.test(pick("dari")) ? pick("dari") : "";
   const to = DATE.test(pick("sampai")) ? pick("sampai") : "";
   const actor = pick("pelaku").slice(0, 60);
@@ -130,7 +146,8 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/l
   const logs = all.slice(0, PAGE_SIZE);
   const hasNext = all.length > PAGE_SIZE;
 
-  const names = await resolveNames([...logs.map((l) => l.actor_id).filter((x): x is string => !!x), ...logs.flatMap(idsIn)]);
+  const actorIds = logs.map((l) => l.actor_id).filter((x): x is string => !!x);
+  const [names, supers] = await Promise.all([resolveNames([...actorIds, ...logs.flatMap(idsIn)]), superAdminIds(actorIds)]);
 
   const filters = { tabel: table, aksi: action, dari: from, sampai: to, pelaku: actor };
   const pageHref = (p: number) => {
@@ -205,15 +222,19 @@ export default async function AuditLogPage({ searchParams }: PageProps<"/admin/l
                 <div className="min-w-0">
                   <p>
                     <span className="font-medium">{log.actor_id ? (names.get(log.actor_id) ?? "Pengguna") : "Sistem"}</span>
-                    {isRole(log.actor_role) ? <span className="text-tinta-2"> ({ROLE_LABEL[log.actor_role]})</span> : null}{" "}
-                    {AUDIT_ACTION_LABEL[log.action] ?? log.action} {AUDIT_TABLE_LABEL[log.table_name] ?? log.table_name}
-                    {record.length ? <span className="text-tinta-2">: {record.join(" · ")}</span> : null}
+                    {actorRoleLabel(log.actor_id, log.actor_role, supers) ? (
+                      <span className="text-tinta-2"> ({actorRoleLabel(log.actor_id, log.actor_role, supers)})</span>
+                    ) : null}{" "}
+                    {log.table_name === "login"
+                      ? "masuk ke aplikasi"
+                      : `${AUDIT_ACTION_LABEL[log.action] ?? log.action} ${AUDIT_TABLE_LABEL[log.table_name] ?? log.table_name}`}
+                    {record.length && log.table_name !== "login" ? <span className="text-tinta-2">: {record.join(" · ")}</span> : null}
                   </p>
                   {fields.length > 0 ? (
                     <ul className="mt-1 grid gap-0.5 text-sm text-tinta-2">
                       {fields.slice(0, 6).map((f) => (
                         <li key={f} className="break-words">
-                          <span className="font-mono">{f}</span>:{" "}
+                          <span className="font-medium text-tinta">{AUDIT_FIELD_LABEL[f] ?? f.replace(/_/g, " ")}</span>:{" "}
                           {log.action === "UPDATE"
                             ? `${show(log.old_data?.[f], names)} menjadi ${show(log.new_data?.[f], names)}`
                             : show((log.action === "DELETE" ? log.old_data : log.new_data)?.[f], names)}

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/auth/dal";
 import { getActiveSemester, namesById } from "@/lib/data/queries";
+import { ROLE_LABEL, isRole } from "@/lib/roles";
 
 // Data beranda Admin dan Super Admin (PRD v1.3 fitur Dashboard, US-16):
 // peringatan data, jumlah akun per peran, dan aktivitas terakhir. Grafik hanya
@@ -80,20 +81,42 @@ export type RecentAudit = {
   action: string;
   actor: string;
   actor_role: string | null;
+  /** Label peran pelaku; Super Admin dibedakan dari Admin Sekolah */
+  roleLabel: string | null;
   created_at: string;
 };
+
+// Pelaku yang Super Admin (log hanya menyimpan peran "admin")
+export async function superAdminIds(ids: string[]) {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (!unique.length) return new Set<string>();
+  const rows = await db((tx) => tx.profiles.findMany({ where: { id: { in: unique }, is_super_admin: true }, select: { id: true } }));
+  return new Set(rows.map((r) => r.id));
+}
+
+export function actorRoleLabel(actorId: string | null, role: string | null, supers: Set<string>) {
+  if (actorId && supers.has(actorId)) return "Super Admin";
+  return isRole(role) ? ROLE_LABEL[role] : null;
+}
 
 // Aktivitas terakhir dari log audit (R-28)
 export async function getRecentAudit(limit = 8): Promise<RecentAudit[]> {
   const rows = await db((tx) =>
     tx.audit_logs.findMany({
+      // Catatan masuk aplikasi tidak ditampilkan di beranda: isinya perubahan data saja
+      where: { table_name: { not: "login" } },
       select: { id: true, table_name: true, action: true, actor_id: true, actor_role: true, created_at: true },
       orderBy: { created_at: "desc" },
       take: limit,
     }),
   );
-  const names = await namesById(rows.map((r) => r.actor_id ?? ""));
-  return rows.map(({ actor_id, ...r }) => ({ ...r, actor: actor_id ? (names.get(actor_id) ?? "Pengguna") : "Sistem" }));
+  const ids = rows.map((r) => r.actor_id ?? "");
+  const [names, supers] = await Promise.all([namesById(ids), superAdminIds(ids)]);
+  return rows.map(({ actor_id, ...r }) => ({
+    ...r,
+    actor: actor_id ? (names.get(actor_id) ?? "Pengguna") : "Sistem",
+    roleLabel: actorRoleLabel(actor_id, r.actor_role, supers),
+  }));
 }
 
 // Grafik beranda, khusus Super Admin: siswa per tahun ajaran dan per jenjang
