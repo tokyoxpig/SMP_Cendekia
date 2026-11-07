@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Motif, pickPattern } from "@/components/course-card";
+import { SampulMotif, polaWarna } from "@/components/sampul";
 import { FilePdf, FileDoc, LinkSimple, Timer, CheckCircle, ArrowBendUpLeft, UploadSimple } from "@phosphor-icons/react/dist/ssr";
 
 // Cuplikan tampilan aplikasi untuk halaman awal. Semua nama dan angka adalah data contoh.
@@ -367,7 +367,7 @@ export function CuplikanKartuMapel() {
               className={`absolute w-[19rem] overflow-hidden rounded-panel bg-lembar text-tinta shadow-[0_28px_56px_-24px_rgb(2_12_40/0.85)] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${k.posisi}`}
             >
               <div className="relative aspect-[16/8] bg-(--warna-mapel)">
-                <Motif id={`motif-landing-kartu-${k.kode}`} kind={pickPattern(k.kode)} />
+                <SampulMotif kunci={`landing-${k.kode}`} pola={polaWarna(k.warna.match(/--mapel-(\w+)/)?.[1], k.kode)} />
                 <span className="absolute bottom-3 left-3 rounded-[6px] bg-white px-2 py-0.5 text-[0.75rem] font-bold shadow-[0_1px_2px_rgb(0_0_0/0.15)]">
                   {k.label}
                 </span>

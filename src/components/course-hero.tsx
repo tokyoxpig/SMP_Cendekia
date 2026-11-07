@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { subjectStyle } from "@/components/subject";
+import { SampulMotif, polaWarna } from "@/components/sampul";
 import type { Course } from "@/lib/types";
 import { formatDateTime, formatRelative } from "@/lib/format";
 
@@ -12,14 +13,17 @@ export function initials(name: string) {
     .join("");
 }
 
-// Kepala halaman mapel: blok warna mapel penuh (digelapkan agar teks putih terbaca),
-// breadcrumb, nama mapel besar, dan guru pengampu.
+// Kepala halaman mapel: blok warna mapel (digelapkan agar teks putih terbaca) dengan pola
+// geometris yang sama seperti sampul kartunya, breadcrumb, nama mapel besar, dan guru pengampu.
 export function CourseHero({ course, chips = [], crumbs }: { course: Course; chips?: string[]; crumbs?: { href?: string; label: string }[] }) {
   return (
     <header
-      className="-mx-4 -mt-5 grid gap-3 px-4 pb-6 pt-5 text-white sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-0 lg:rounded-panel lg:px-8 lg:pb-7 lg:pt-6"
-      style={{ ...subjectStyle(course.subject.color), background: "color-mix(in oklab, var(--warna-mapel) 78%, black)" }}
+      className="relative isolate -mx-4 -mt-5 grid gap-3 overflow-hidden px-4 pb-6 pt-5 text-white sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-0 lg:rounded-panel lg:px-8 lg:pb-7 lg:pt-6"
+      style={{ ...subjectStyle(course.subject.color), background: "color-mix(in oklab, var(--warna-mapel) 82%, black)" }}
     >
+      <SampulMotif kunci={course.id} pola={polaWarna(course.subject.color, course.subject.kode)} lebar={1400} tinggi={240} kuat={0.8} className="absolute inset-0 -z-10 size-full" />
+      {/* Bayangan lembut di sisi teks agar judul tetap terbaca di atas pola */}
+      <span aria-hidden className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgb(0_0_0/0.28),rgb(0_0_0/0.08)_55%,transparent)]" />
       {crumbs?.length ? (
         <nav aria-label="Lokasi halaman">
           <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.875rem]">

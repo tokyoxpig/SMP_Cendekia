@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { subjectStyle } from "@/components/subject";
+import { SampulMotif, polaWarna } from "@/components/sampul";
 import type { Course } from "@/lib/types";
 
 // Kartu mapel dengan sampul bermotif. Motif dipilih dari kode mapel sehingga
@@ -64,7 +65,6 @@ export function CourseCard({
   aside,
   actionLabel = "Buka mapel",
   sampul = "tinggi",
-  kunci = "",
 }: {
   course: Course;
   href: string;
@@ -76,7 +76,7 @@ export function CourseCard({
   actionLabel?: string;
   /** "pendek" untuk beranda agar kartu tidak memakan banyak tempat */
   sampul?: "tinggi" | "pendek";
-  /** Pembeda id pola motif bila kartu yang sama dirender dua kali di satu halaman (mis. versi HP dan desktop) */
+  /** Tidak dipakai lagi: motif sampul kini tanpa id pola sehingga aman dirender dua kali */
   kunci?: string;
   /** Diterima demi kompatibilitas; tidak dipakai lagi */
   variant?: "buku" | "emas";
@@ -89,7 +89,8 @@ export function CourseCard({
       style={subjectStyle(course.subject.color)}
     >
       <div className={`relative bg-(--warna-mapel) ${sampul === "pendek" ? "aspect-[16/7]" : "aspect-[16/7] sm:aspect-[3/2]"}`}>
-        <Motif id={`motif-${course.id}${kunci ? `-${kunci}` : ""}`} kind={pickPattern(course.subject.kode)} />
+        {/* Pola geometris tetap per kelas-mapel (sama dengan kepala halaman mapelnya) */}
+        <SampulMotif kunci={course.id} pola={polaWarna(course.subject.color, course.subject.kode)} />
         <span className="absolute bottom-3 left-3 rounded-[6px] bg-white px-2 py-0.5 text-[0.75rem] font-bold text-tinta shadow-[0_1px_2px_rgb(0_0_0/0.15)]">
           {tag}
         </span>
