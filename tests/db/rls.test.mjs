@@ -516,7 +516,8 @@ await expect("Admin mereset kata sandi siswa (kembali jadi sandi awal)", async (
   return db.query(`select password_changed_at from private.user_credentials where user_id = '${ids.sA}'`);
 }, (r) => r && r.rows[0].password_changed_at === null);
 await expect("Admin biasa tidak bisa mereset akun Admin lain", () => as("admin", `select private.set_password('${ids.admin2}', '${HASH}')`), err);
-await expect("Super Admin bisa mereset akun Admin", () => as("super", `select private.set_password('${ids.admin2}', '${HASH}') as t`), rows(1));
+await expect("Admin biasa tidak bisa mengganti kata sandinya sendiri", () => as("admin", `select private.set_password('${ids.admin}', '${HASH}')`), err);
+await expect("Super Admin bisa mereset akun Admin",() => as("super", `select private.set_password('${ids.admin2}', '${HASH}') as t`), rows(1));
 await expect("hash bukan bcrypt ditolak", () => as("sA", `select private.set_password('${ids.sA}', 'polos123')`), err);
 
 // =============================================================================
