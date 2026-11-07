@@ -30,7 +30,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
         select: { id: true, full_name: true, nomor_induk: true },
         orderBy: { full_name: "asc" },
       }),
-      tx.class_students.findMany({ where: { classes: { semester_id: kelas.semester_id } }, select: { student_id: true } }),
+      tx.class_students.findMany({ where: { classes: { semester_id: kelas.semester_id, deleted_at: null } }, select: { student_id: true } }),
       tx.teaching_assignments.findMany({
         where: { class_id: id, deleted_at: null, subjects: {} },
         select: { id: true, teacher_id: true, subjects: { select: { nama: true, color: true } } },

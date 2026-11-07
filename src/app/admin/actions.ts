@@ -500,6 +500,7 @@ export async function createSemester(_prev: ActionState, formData: FormData): Pr
   if (periode !== "Ganjil" && periode !== "Genap") return fail("Pilih periode Ganjil atau Genap.");
   const startsOn = optional(formData, "starts_on");
   const endsOn = optional(formData, "ends_on");
+  if (startsOn && endsOn && startsOn > endsOn) return fail("Tanggal selesai harus sesudah tanggal mulai.");
   try {
     await db((tx) =>
       tx.semesters.createMany({
@@ -541,11 +542,23 @@ export async function saveSubject(subjectId: string | null, _prev: ActionState, 
     color: text(formData, "color") || "daun",
   });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Periksa kembali isian.");
+  const { kode } = parsed.data;
+  // Kode mapel unik, termasuk mapel yang sudah dihapus
+  const [same] = await db((tx) => tx.subjects.findMany({ where: { kode, ...(subjectId ? { id: { not: subjectId } } : {}) }, select: { id: true, nama: true, deleted_at: true } }));
+  if (same && !same.deleted_at) return fail(`Kode ${kode} sudah dipakai mata pelajaran ${same.nama}.`, { kode: "Kode sudah dipakai." });
+  if (same && subjectId) return fail(`Kode ${kode} pernah dipakai mata pelajaran yang sudah dihapus. Pakai kode lain.`, { kode: "Kode sudah pernah dipakai." });
   try {
+    if (same) {
+      // Kode milik mapel yang pernah dihapus: mapel itu dipulihkan dengan nama dan warna baru
+      await db((tx) => tx.subjects.updateMany({ where: { id: same.id }, data: { ...parsed.data, deleted_at: null } }));
+      refresh();
+      return ok(`Mata pelajaran ${parsed.data.nama} ditambahkan. Kode ${kode} pernah dipakai lalu dihapus, jadi data lamanya ikut dipulihkan.`);
+    }
     await db((tx) =>
       subjectId ? tx.subjects.updateMany({ where: { id: subjectId }, data: parsed.data }) : tx.subjects.createMany({ data: [parsed.data] }),
     );
   } catch (error) {
+    if (pgErrorOf(error)?.code === "23505") return fail(`Kode ${kode} sudah dipakai mata pelajaran lain.`, { kode: "Kode sudah dipakai." });
     return dbError(error, "Mata pelajaran belum tersimpan.");
   }
   refresh();
@@ -572,11 +585,13 @@ export async function saveClass(classId: string | null, _prev: ActionState, form
   const tingkat = Number(text(formData, "tingkat"));
   if (!/^(VII|VIII|IX)-[A-Z0-9]{1,3}$/.test(nama)) return fail("Nama kelas ditulis seperti VII-A, VIII-B, atau IX-C.");
   if (![7, 8, 9].includes(tingkat)) return fail("Pilih tingkat kelas.");
-  const values = { nama, tingkat, wali_kelas_id: optional(formData, "wali_kelas_id") };
+  const values = { nama, tingkat, wali_kelas_id: uuidOrNull(text(formData, "wali_kelas_id")) };
+  const taken = `Kelas ${nama} sudah ada di semester ini.`;
   if (classId) {
     try {
       await db((tx) => tx.classes.updateMany({ where: { id: classId }, data: values }));
     } catch (error) {
+      if (pgErrorOf(error)?.code === "23505") return fail(taken, { nama: "Nama sudah dipakai." });
       return dbError(error, "Kelas belum tersimpan.");
     }
     refresh();
@@ -585,8 +600,15 @@ export async function saveClass(classId: string | null, _prev: ActionState, form
   const [semester] = await db((tx) => tx.semesters.findMany({ where: { is_active: true }, select: { id: true } }));
   if (!semester) return fail("Aktifkan semester terlebih dahulu di menu Semester.");
   try {
-    await db((tx) => tx.classes.createMany({ data: [{ ...values, semester_id: semester.id }] }));
+    await db(async (tx) => {
+      // Nama kelas yang pernah dihapus di semester ini boleh dipakai lagi: kelas lama diberi
+      // akhiran agar namanya bebas (riwayatnya tetap tersimpan dan tercatat di log)
+      const old = await tx.classes.findMany({ where: { semester_id: semester.id, nama, deleted_at: { not: null } }, select: { id: true } });
+      for (const o of old) await tx.classes.updateMany({ where: { id: o.id }, data: { nama: `${nama} (dihapus ${o.id.slice(0, 8)})` } });
+      await tx.classes.createMany({ data: [{ ...values, semester_id: semester.id }] });
+    });
   } catch (error) {
+    if (pgErrorOf(error)?.code === "23505") return fail(taken, { nama: "Nama sudah dipakai." });
     return dbError(error, "Kelas belum bisa dibuat.");
   }
   // Tetap di halaman Kelas: admin ditanya apakah mau menambah kelas lagi
@@ -606,10 +628,19 @@ export async function deleteClass(classId: string, _prev: ActionState): Promise<
 
 export async function addStudentsToClass(classId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireRole("admin");
-  const ids = formData.getAll("student_id").map(String).filter(Boolean);
+  const ids = formData.getAll("student_id").map(String).filter((v) => UUID.test(v));
   if (ids.length === 0) return fail("Pilih minimal satu siswa.");
   try {
-    await db((tx) => tx.class_students.createMany({ data: ids.map((id) => ({ class_id: classId, student_id: id })) }));
+    await db(async (tx) => {
+      // Siswa dari kelas yang sudah dihapus di semester yang sama dilepas dulu dari kelas lamanya
+      const [kelas] = await tx.classes.findMany({ where: { id: classId }, select: { semester_id: true } });
+      if (kelas) {
+        await tx.class_students.deleteMany({
+          where: { student_id: { in: ids }, classes: { semester_id: kelas.semester_id, deleted_at: { not: null } } },
+        });
+      }
+      await tx.class_students.createMany({ data: ids.map((id) => ({ class_id: classId, student_id: id })) });
+    });
   } catch (error) {
     return dbError(error, "Siswa belum bisa ditambahkan.");
   }
