@@ -1,49 +1,53 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
+import { ArrowLeft } from "@phosphor-icons/react/dist/ssr";
+import { MotifBintang } from "@/components/kalender/kalender";
+import { SEKOLAH } from "@/lib/sekolah";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "Masuk" };
 
+// Halaman masuk dengan dunia yang sama seperti halaman awal dan beranda:
+// blok navy bermotif bintang berisi identitas sekolah, lalu kartu putih berisi formulir.
+// HP: blok navy selebar layar, kartu menumpang di tepi bawahnya. Desktop: satu kolom di tengah.
 export default function MasukPage() {
   return (
-    <main className="grid min-h-[100dvh] place-items-center px-4 py-10">
-      <div className="w-full max-w-[420px]">
-        <div className="mb-8 flex items-center gap-4">
-          {/* Di mode gelap logo diberi alas putih karena tulisan melingkarnya berwarna navy */}
-          <span className="shrink-0 rounded-[14px] dark:bg-white dark:p-1.5">
-            <Image
-              src="/brand/logo-full.png"
-              alt="Logo SMP Islam Cendekia Darussalam"
-              width={88}
-              height={96}
-              priority
-              className="h-24 w-auto"
-            />
-          </span>
-          <div className="grid leading-tight">
-            <span className="font-display text-xl font-extrabold">LMS Cendekia</span>
-            <span className="text-tinta-2">SMP Islam Cendekia Darussalam</span>
-            <span className="text-sm text-tinta-2">Aceh</span>
+    <main className="min-h-[100dvh] bg-kertas">
+      <div className="relative overflow-hidden bg-biru pb-20 text-white sm:pb-24">
+        <MotifBintang id="motif-masuk" className="[mask-image:linear-gradient(to_bottom,black,transparent_90%)]" />
+        <div className="relative mx-auto w-full max-w-[440px] px-4 pt-6 sm:pt-10">
+          <Link
+            href="/"
+            className="-ml-2 inline-flex min-h-11 items-center gap-2 rounded-kontrol px-2 text-[0.9375rem] font-semibold text-(--emas-on-navy-2) transition-colors duration-150 hover:text-white"
+          >
+            <ArrowLeft aria-hidden className="size-4" /> Halaman awal
+          </Link>
+          <div className="mt-6 flex items-center gap-4">
+            <span className="grid size-[4.5rem] shrink-0 place-items-center rounded-[16px] bg-white p-2">
+              <Image src="/brand/logo-full.png" alt="Logo SMP Islam Cendekia Darussalam" width={88} height={96} priority className="h-full w-auto" />
+            </span>
+            <div className="grid leading-tight">
+              <span className="text-[1.375rem] font-black tracking-[-0.02em]">LMS Cendekia</span>
+              <span className="mt-0.5 text-(--emas-on-navy-2)">{SEKOLAH.nama}</span>
+            </div>
           </div>
         </div>
+      </div>
 
-        {/* Lembar buku tulis: garis-garis halus dan margin merah di kiri */}
+      <div className="relative mx-auto -mt-12 w-full max-w-[440px] px-4 pb-10 sm:-mt-14">
         <section
           aria-labelledby="judul-masuk"
-          className="relative overflow-hidden rounded-panel border border-garis bg-lembar py-7 pl-9 pr-6 sm:pl-12 sm:pr-8"
-          style={{
-            backgroundImage:
-              "linear-gradient(to right, transparent 22px, color-mix(in oklab, var(--merah) 28%, transparent) 22px 23.5px, transparent 23.5px), repeating-linear-gradient(to bottom, transparent 0 31px, color-mix(in oklab, var(--garis) 70%, transparent) 31px 32px)",
-          }}
+          className="rounded-panel bg-lembar px-5 py-7 shadow-[0_24px_48px_-28px_rgb(2_12_40/0.55)] sm:px-8"
         >
-          <h1 id="judul-masuk" className="font-display text-2xl font-extrabold">
+          <h1 id="judul-masuk" className="text-[1.75rem] font-black tracking-[-0.02em] text-tinta">
             Masuk
           </h1>
           <p className="mt-1 text-tinta-2">Gunakan username dan kata sandi dari sekolah.</p>
           <LoginForm />
         </section>
 
-        <p className="mt-6 text-sm text-tinta-2">
+        <p className="mt-6 text-[0.9375rem] leading-relaxed text-tinta-2">
           Lupa kata sandi atau belum punya akun? Hubungi Tata Usaha sekolah. Akun dibuat oleh admin, bukan daftar sendiri.
         </p>
       </div>
