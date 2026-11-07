@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
+import { startTransition, useActionState, type FormEvent } from "react";
 import type { ActionState } from "@/lib/action-state";
 import { useToast } from "@/components/ui/toast";
 
@@ -13,18 +13,17 @@ export function useFormAction<T = never>(
   { showToast = false }: { showToast?: boolean } = {},
 ) {
   const toast = useToast();
-  const [state, dispatch, pending] = useActionState<ActionState<T>, FormData>(action, null);
-
-  // Setiap kali state berubah dan showToast aktif, tampilkan toast floating
-  const prevAt = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    if (!showToast) return;
-    if (!state) return;
-    if (state.at === prevAt.current) return; // state lama, skip
-    prevAt.current = state.at;
-    if (state.success) toast(state.success, "sukses");
-    else if (state.error) toast(state.error, "galat");
-  }, [state, showToast, toast]);
+  // Toast dipanggil langsung saat aksi selesai, bukan lewat efek: formulir yang
+  // barisnya ikut hilang (mis. Hapus mapel, Lepas ustadz) sudah tidak terpasang
+  // ketika hasilnya tiba, sehingga efeknya tidak pernah jalan dan pesan tidak muncul.
+  const [state, dispatch, pending] = useActionState<ActionState<T>, FormData>(async (prev, formData) => {
+    const result = await action(prev, formData);
+    if (showToast && result) {
+      if (result.success) toast(result.success, "sukses");
+      else if (result.error) toast(result.error, "galat");
+    }
+    return result;
+  }, null);
 
   const submit = (formData: FormData) => startTransition(() => dispatch(formData));
 
