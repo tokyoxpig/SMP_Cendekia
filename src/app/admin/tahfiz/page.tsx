@@ -52,9 +52,9 @@ export default async function TahfizAdminPage() {
             const ustadz = assigned.get(c.id) ?? [];
             const available = teachers.filter((t) => !ustadz.some((u) => u.id === t.id));
             return (
-              <div key={c.id} className="grid gap-3 px-4 py-4 lg:grid-cols-[8rem_minmax(0,1fr)_minmax(0,22rem)] lg:items-start">
+              <div key={c.id} className="grid gap-3 px-5 py-4 lg:grid-cols-[10rem_minmax(0,1fr)_minmax(0,26rem)] lg:items-center">
                 <div className="flex items-center justify-between gap-3 lg:block">
-                  <h2 className="font-display text-lg font-bold">{c.nama}</h2>
+                  <h2 className="text-[1.0625rem] font-extrabold text-tinta">{c.nama}</h2>
                   <Link href={`/admin/tahfiz/${c.id}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-biru hover:underline">
                     <BookOpenText aria-hidden className="size-4" /> Catatan hafalan
                   </Link>
@@ -76,7 +76,7 @@ export default async function TahfizAdminPage() {
                   ))}
                 </div>
                 {available.length ? (
-                  <ActionForm toast action={assignUstadz.bind(null, c.id)} className="grid gap-2" submitLabel="Tugaskan" submitVariant="kedua">
+                  <ActionForm toast action={assignUstadz.bind(null, c.id)} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2" submitLabel="Tugaskan" submitVariant="kedua">
                     <label htmlFor={`ustadz-${c.id}`} className="sr-only">
                       Guru untuk tahfiz {c.nama}
                     </label>

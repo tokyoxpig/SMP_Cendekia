@@ -89,17 +89,17 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
             {byLevel.map((group) => {
               const total = rows.filter((r) => group.classes.some((c) => c.id === r.class_id)).length;
               return (
-                <details key={group.tingkat} name="jenjang-pengampu" open={group.tingkat === openLevel} className="group/jenjang rounded-md border border-garis bg-lembar">
-                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
-                    <span className="grid min-w-0 flex-1 gap-0.5">
-                      <span className="font-display text-base font-bold uppercase tracking-wide text-tinta sm:text-[1.0625rem]">Kelas {ROMAN[group.tingkat]}</span>
-                      <span className="angka text-sm text-tinta-2">
+                <details key={group.tingkat} name="jenjang-pengampu" open={group.tingkat === openLevel} className="group/jenjang rounded-panel bg-lembar">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-panel px-5 py-3.5 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                      <span className="text-[1.1875rem] font-extrabold tracking-[-0.01em] text-tinta">Kelas {ROMAN[group.tingkat]}</span>
+                      <span className="angka text-[0.9375rem] text-tinta-2">
                         {group.classes.length ? `${group.classes.length} kelas · ${total} pengampu` : "Belum ada kelas"}
                       </span>
                     </span>
                     <CaretDown aria-hidden className="size-4 shrink-0 text-tinta-2 transition-transform duration-150 group-open/jenjang:rotate-180" />
                   </summary>
-                  <div className="grid gap-6 border-t border-garis px-4 py-4 sm:px-5">
+                  <div className="grid gap-7 border-t border-garis px-5 py-5">
                     {group.classes.length === 0 ? (
                       <p className="text-sm text-tinta-2">Belum ada kelas {ROMAN[group.tingkat]} di semester ini.</p>
                     ) : (
@@ -109,8 +109,8 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                         return (
                           <section key={c.id} id={`kelas-${c.id}`} className="grid gap-2">
                             <div className="flex flex-wrap items-center justify-between gap-3">
-                              <h3 className="font-display text-lg font-bold text-tinta">
-                                {c.nama} <span className="angka text-sm font-normal text-tinta-2">· {list.length} mata pelajaran</span>
+                              <h3 className="text-[1.0625rem] font-extrabold text-tinta">
+                                {c.nama} <span className="angka text-[0.9375rem] font-normal text-tinta-2">· {list.length} mata pelajaran</span>
                               </h3>
                               {list.length && siblings.length ? (
                                 <ActionForm toast
@@ -132,19 +132,23 @@ export default async function AssignmentsPage({ searchParams }: PageProps<"/admi
                                 {list.map((a) => (
                                   <li key={a.id}>
                                     <details className="group/mapel">
-                                      <summary className="grid cursor-pointer list-none gap-1.5 py-4 [&::-webkit-details-marker]:hidden">
-                                        <span className="flex items-center gap-2 font-semibold text-tinta" style={subjectStyle(a.subject.color)}>
-                                          <span aria-hidden className="size-2.5 rounded-full bg-(--warna-mapel)" />
+                                      <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 py-3 [&::-webkit-details-marker]:hidden md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]">
+                                        <span className="flex items-center gap-2.5 font-semibold text-tinta" style={subjectStyle(a.subject.color)}>
+                                          <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-(--warna-mapel)" />
                                           {a.subject.nama}
                                         </span>
-                                        <span className="flex items-center justify-between gap-3">
-                                          <span className={teacherName.has(a.teacher_id) ? "text-[0.8125rem] font-semibold text-tinta" : "text-[0.8125rem] font-semibold text-merah"}>
-                                            Pengampu: {teacherName.get(a.teacher_id) ?? "guru nonaktif"}
-                                          </span>
-                                          <span className={buttonClass("kedua", "sm", "text-[0.75rem] uppercase tracking-wide")}>
-                                            <span className="group-open/mapel:hidden">Ubah</span>
-                                            <span className="hidden group-open/mapel:inline">Tutup</span>
-                                          </span>
+                                        <span
+                                          className={
+                                            teacherName.has(a.teacher_id)
+                                              ? "text-[0.9375rem] text-tinta max-md:col-start-1 max-md:row-start-2"
+                                              : "text-[0.9375rem] font-semibold text-merah max-md:col-start-1 max-md:row-start-2"
+                                          }
+                                        >
+                                          {teacherName.get(a.teacher_id) ?? "Guru nonaktif"}
+                                        </span>
+                                        <span className={buttonClass("kedua", "sm", "max-md:row-span-2")}>
+                                          <span className="group-open/mapel:hidden">Ubah</span>
+                                          <span className="hidden group-open/mapel:inline">Tutup</span>
                                         </span>
                                       </summary>
                                       <div className="mb-4 rounded-md border border-garis bg-lembar-2 px-4 py-4">

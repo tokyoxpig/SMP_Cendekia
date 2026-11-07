@@ -58,8 +58,9 @@ export default async function SubjectsPage() {
                     className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-3 pl-5 pr-4 hover:bg-lembar-2 [&::-webkit-details-marker]:hidden"
                     style={subjectStyle(s.color)}
                   >
-                    <span className="w-20 font-mono text-sm text-tinta-2">{s.kode}</span>
-                    <span className="flex-1 font-medium">{s.nama}</span>
+                    <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-(--warna-mapel)" />
+                    <span className="flex-1 font-semibold text-tinta">{s.nama}</span>
+                    <span className="w-20 text-[0.8125rem] font-semibold tracking-[0.02em] text-tinta-2">{s.kode}</span>
                     <span className="text-sm text-biru group-open:hidden">Ubah</span>
                     <span className="hidden text-sm text-tinta-2 group-open:inline">Tutup</span>
                   </summary>
