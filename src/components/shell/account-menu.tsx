@@ -9,7 +9,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/cn";
 
 // Profil di kanan header: salam + tanggal/kelas, diklik membuka menu
-// Ubah profil dan Keluar. Memakai <details> agar tetap jalan tanpa JS;
+// Ubah profil (bila ada) dan Keluar. Memakai <details> agar tetap jalan tanpa JS;
 // JS hanya menambah tutup otomatis (klik di luar, Esc, pindah halaman).
 export function AccountMenu({
   greeting,
@@ -26,7 +26,7 @@ export function AccountMenu({
   initials: string;
   fullName: string;
   roleLabel: string;
-  profileHref: string;
+  profileHref: string | null; // null = tanpa menu Ubah profil (Admin biasa)
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const pathname = usePathname();
@@ -90,10 +90,12 @@ export function AccountMenu({
             <span className="mt-1 text-[0.8125rem] text-tinta-2 sm:hidden">{subtitle}</span>
           </div>
           <div className="grid gap-0.5 pt-1.5">
-            <Link href={profileHref} className="flex min-h-11 items-center gap-3 rounded-kontrol px-3 text-[0.9375rem] text-tinta hover:bg-lembar-2">
-              <UserGear aria-hidden className="size-5 text-tinta-2" />
-              Ubah profil
-            </Link>
+            {profileHref ? (
+              <Link href={profileHref} className="flex min-h-11 items-center gap-3 rounded-kontrol px-3 text-[0.9375rem] text-tinta hover:bg-lembar-2">
+                <UserGear aria-hidden className="size-5 text-tinta-2" />
+                Ubah profil
+              </Link>
+            ) : null}
             <form
               action={signOut}
               onSubmit={async (event) => {

@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { withSystem, withUser } from "@/lib/db";
 import { fail, ok, okWith, type ActionState } from "@/lib/action-state";
-import { homeFor, isRole, type Role } from "@/lib/roles";
+import { ADMIN_PASSWORD_NOTE, canChangeOwnPassword, homeFor, isRole, type Role } from "@/lib/roles";
 import { normalizeUsername } from "@/lib/auth/username";
 import { getViewer } from "@/lib/auth/dal";
 import { checkPassword, hashPassword } from "@/lib/auth/hash";
@@ -63,6 +63,7 @@ export async function signOut() {
 export async function changePassword(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const viewer = await getViewer();
   if (!viewer) redirect("/keluar");
+  if (!canChangeOwnPassword(viewer.role, viewer.isSuperAdmin)) return fail(ADMIN_PASSWORD_NOTE);
 
   const current = String(formData.get("current") ?? "");
   const next = String(formData.get("next") ?? "");

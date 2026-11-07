@@ -7,7 +7,7 @@ import { BackLink, PageHeader, SectionTitle, Sheet } from "@/components/ui/misc"
 import { ActionForm } from "@/components/ui/action-form";
 import { Field, Input, Select } from "@/components/ui/field";
 import { StatusChip } from "@/components/ui/status-chip";
-import { roleLabel, type Role } from "@/lib/roles";
+import { ADMIN_PASSWORD_NOTE, roleLabel, type Role } from "@/lib/roles";
 import { formatWa } from "@/lib/phone";
 import {
   resetPassword,
@@ -117,7 +117,9 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
 
           <Sheet className="p-5">
             <SectionTitle>Reset kata sandi</SectionTitle>
-            {user.id === viewer.id ? (
+            {user.id === viewer.id && !viewer.isSuperAdmin ? (
+              <p className="text-sm text-tinta-2">{ADMIN_PASSWORD_NOTE}</p>
+            ) : user.id === viewer.id ? (
               <p className="text-sm text-tinta-2">
                 Ganti kata sandimu sendiri lewat menu{" "}
                 <Link href="/admin/akun" className="font-semibold text-(--emas-tautan) hover:underline">

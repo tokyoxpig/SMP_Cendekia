@@ -15,7 +15,7 @@ import { pickUsername, usernameBase } from "@/lib/import/username";
 import { generatePassword } from "@/lib/auth/password";
 import { hashPassword } from "@/lib/auth/hash";
 import { normalizeWa } from "@/lib/phone";
-import { ROLES, ROLE_LABEL, type Role } from "@/lib/roles";
+import { ADMIN_PASSWORD_NOTE, ROLES, ROLE_LABEL, type Role } from "@/lib/roles";
 import { renderAccountListPdf } from "@/lib/pdf/account-list";
 import type { AccountList, NewAccount } from "@/lib/account-list";
 import { SUBJECT_COLORS } from "@/lib/types";
@@ -283,7 +283,7 @@ export async function hardDeleteUser(userId: string, _prev: ActionState): Promis
 // Akun Admin hanya direset Super Admin lewat menu Akun Admin.
 export async function resetPassword(userId: string, _prev: ActionState): Promise<ActionState> {
   const viewer = await requireRole("admin");
-  if (userId === viewer.id) return fail("Ganti kata sandimu sendiri lewat menu Akun.");
+  if (userId === viewer.id) return fail(viewer.isSuperAdmin ? "Ganti kata sandimu sendiri lewat menu Akun." : ADMIN_PASSWORD_NOTE);
   const [target] = await db((tx) => tx.profiles.findMany({ where: { id: userId }, select: { role: true, username: true } }));
   if (!target) return fail("Pengguna tidak ditemukan.");
   if (target.role === "admin") return fail(viewer.isSuperAdmin ? "Reset kata sandi Admin lewat menu Akun Admin." : ONLY_SUPER);

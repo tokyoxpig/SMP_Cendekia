@@ -10,7 +10,7 @@ import { getViewer, type Viewer } from "@/lib/auth/dal";
 import { getActiveSemester, getStudentClass } from "@/lib/data/queries";
 import { getWaliClasses } from "@/lib/data/homeroom";
 import { getUstadzClasses } from "@/lib/data/tahfiz";
-import { roleLabel, type Role } from "@/lib/roles";
+import { canChangeOwnPassword, roleLabel, type Role } from "@/lib/roles";
 
 // Lebar isi halaman: di HP rapat ke tepi, di layar lebar dibatasi agar baris tidak melar
 export const CONTAINER = "mx-auto w-full max-w-[90rem] px-4 sm:px-6 lg:px-10";
@@ -56,7 +56,8 @@ async function Account({ role, onDark = false }: { role: Role; onDark?: boolean 
       initials={initials(viewer.fullName)}
       fullName={viewer.fullName}
       roleLabel={label}
-      profileHref={`/${role}/akun`}
+      // Admin biasa tidak punya yang bisa diubah sendiri; kata sandinya direset Super Admin
+      profileHref={canChangeOwnPassword(viewer.role, viewer.isSuperAdmin) ? `/${role}/akun` : null}
       onDark={onDark}
     />
   );
@@ -86,7 +87,9 @@ async function Nav({ role, kind }: { role: Role; kind: "header" | "bottom" }) {
 async function Reminder({ role }: { role: Role }) {
   await connection();
   const viewer = await getViewer();
-  return viewer?.mustChangePassword ? <PasswordReminder href={`/${role}/akun`} /> : null;
+  // Admin biasa tidak bisa mengganti sendiri, jadi pengingatnya tidak berguna
+  const show = viewer?.mustChangePassword && canChangeOwnPassword(viewer.role, viewer.isSuperAdmin);
+  return show ? <PasswordReminder href={`/${role}/akun`} /> : null;
 }
 
 // Tahun ajaran aktif di kaki halaman

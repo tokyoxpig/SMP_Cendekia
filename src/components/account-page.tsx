@@ -1,15 +1,19 @@
 import { PageHeader, Sheet } from "@/components/ui/misc";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { requireRole } from "@/lib/auth/dal";
-import { ROLE_LABEL, type Role } from "@/lib/roles";
+import { ADMIN_PASSWORD_NOTE, ROLE_LABEL, canChangeOwnPassword, type Role } from "@/lib/roles";
 import { signOut } from "@/lib/auth/actions";
 import { SubmitButton } from "@/components/ui/submit-button";
 
 export async function AccountPage({ role }: { role: Role }) {
   const viewer = await requireRole(role);
+  const canChange = canChangeOwnPassword(viewer.role, viewer.isSuperAdmin);
   return (
     <>
-      <PageHeader title="Akun" description="Data akun dikelola oleh admin sekolah. Kamu bisa mengganti kata sandi sendiri." />
+      <PageHeader
+        title="Akun"
+        description={canChange ? "Data akun dikelola oleh admin sekolah. Kamu bisa mengganti kata sandi sendiri." : "Data akun dan kata sandi Admin dikelola Super Admin."}
+      />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <Sheet className="p-5">
           <dl className="grid gap-4">
@@ -33,8 +37,17 @@ export async function AccountPage({ role }: { role: Role }) {
           </form>
         </Sheet>
         <Sheet className="p-5">
-          <h2 className="font-display text-lg font-bold">Ganti kata sandi</h2>
-          <ChangePasswordForm />
+          {canChange ? (
+            <>
+              <h2 className="font-display text-lg font-bold">Ganti kata sandi</h2>
+              <ChangePasswordForm />
+            </>
+          ) : (
+            <>
+              <h2 className="font-display text-lg font-bold">Kata sandi</h2>
+              <p className="mt-2 text-sm text-tinta-2">{ADMIN_PASSWORD_NOTE}</p>
+            </>
+          )}
         </Sheet>
       </div>
     </>
