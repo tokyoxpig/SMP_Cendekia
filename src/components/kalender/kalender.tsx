@@ -41,11 +41,18 @@ function warnaHari(date: Date) {
 }
 
 // Motif bintang delapan (khatam) dari dua persegi bersilang, tipis di latar navy
-function MotifBintang() {
+// Dipakai juga di halaman awal (id berbeda agar pola tidak bentrok bila tampil dua kali)
+export function MotifBintang({ id = "motif-khatam", className }: { id?: string; className?: string }) {
   return (
-    <svg aria-hidden className="pointer-events-none absolute inset-0 size-full text-white opacity-[0.08] [mask-image:linear-gradient(to_left,black_20%,transparent)]">
+    <svg
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0 size-full text-white opacity-[0.08]",
+        className ?? "[mask-image:linear-gradient(to_left,black_20%,transparent)]",
+      )}
+    >
       <defs>
-        <pattern id="motif-khatam" width="56" height="56" patternUnits="userSpaceOnUse">
+        <pattern id={id} width="56" height="56" patternUnits="userSpaceOnUse">
           <g fill="none" stroke="currentColor" strokeWidth="1.5">
             <rect x="14" y="14" width="28" height="28" />
             <rect x="14" y="14" width="28" height="28" transform="rotate(45 28 28)" />
@@ -54,7 +61,7 @@ function MotifBintang() {
           </g>
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="url(#motif-khatam)" />
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
     </svg>
   );
 }
