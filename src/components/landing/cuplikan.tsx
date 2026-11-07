@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { Motif, pickPattern } from "@/components/course-card";
 import { FilePdf, FileDoc, LinkSimple, Timer, CheckCircle, ArrowBendUpLeft, UploadSimple } from "@phosphor-icons/react/dist/ssr";
 
 // Cuplikan tampilan aplikasi untuk halaman awal. Semua nama dan angka adalah data contoh.
@@ -7,7 +8,8 @@ function Lembar({ children, className = "" }: { children: ReactNode; className?:
   return (
     <figure className={`min-w-0 ${className}`}>
       <div className="overflow-hidden rounded-panel border border-garis bg-lembar">{children}</div>
-      <figcaption className="mt-2.5 text-[0.8125rem] text-tinta-2">Contoh tampilan, data ilustrasi</figcaption>
+      {/* Cuplikan selalu duduk di atas panel warna mapel, jadi keterangannya putih */}
+      <figcaption className="mt-3 text-[0.8125rem] font-medium text-white">Contoh tampilan, data ilustrasi</figcaption>
     </figure>
   );
 }
@@ -192,7 +194,24 @@ export function CuplikanNilai() {
   return (
     <Lembar>
       <Kepala judul="Buku nilai · IPA VIII-A" sub="Semester ganjil" />
-      <div className="overflow-x-auto">
+      {/* HP: daftar siswa dengan rata-rata, tanpa tabel yang harus digeser */}
+      <ul className="angka divide-y divide-garis sm:hidden">
+        {baris.map(([nama, n]) => (
+          <li key={nama} className="flex items-center gap-3 px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{nama}</span>
+              <span className="block text-[0.8125rem] text-tinta-2">
+                {n.map((x) => x ?? "–").join(" · ")}
+              </span>
+            </span>
+            <span className="grid justify-items-end leading-tight">
+              <span className="text-xl font-black">{rata(n)}</span>
+              <span className="text-[0.75rem] text-tinta-2">rata-rata</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="angka w-full min-w-[34rem] text-sm">
           <thead>
             <tr className="border-b border-garis text-tinta-2">
@@ -290,7 +309,90 @@ export function CuplikanLaporan({ logo }: { logo: ReactNode }) {
         <p className="mt-3.5 font-display font-bold text-biru">Catatan wali kelas</p>
         <p className="mt-1 text-tinta-2">Rizki rajin dan aktif bertanya. Pertahankan murajaah di rumah.</p>
       </div>
-      <figcaption className="mt-4 text-center text-[0.8125rem] text-tinta-2">Contoh halaman laporan PDF, data ilustrasi</figcaption>
+      <figcaption className="mt-4 text-center text-[0.8125rem] font-medium text-white">Contoh halaman laporan PDF, data ilustrasi</figcaption>
     </figure>
+  );
+}
+
+// Tiga kartu mata pelajaran bertumpuk untuk sampul halaman awal di desktop.
+// Bentuknya sama dengan kartu mapel di aplikasi (sampul warna bermotif, guru, kemajuan);
+// isinya contoh. Saat disorot, tumpukan sedikit merenggang.
+const KARTU: { kode: string; label: string; nama: string; guru: string; inisial: string; warna: string; selesai: number; total: number; posisi: string }[] = [
+  {
+    kode: "IPA",
+    label: "IPA · VIII-A",
+    nama: "Ilmu Pengetahuan Alam",
+    guru: "Ustad Hendra Saputra",
+    inisial: "HS",
+    warna: "var(--mapel-daun)",
+    selesai: 9,
+    total: 13,
+    posisi: "right-0 top-0 rotate-[7deg] group-hover:translate-x-3 group-hover:rotate-[9deg]",
+  },
+  {
+    kode: "BARAB",
+    label: "BARAB · VIII-A",
+    nama: "Bahasa Arab",
+    guru: "Ustazah Rahmi Fitria",
+    inisial: "RF",
+    warna: "var(--mapel-ungu)",
+    selesai: 4,
+    total: 6,
+    posisi: "left-[24%] top-10 rotate-[1deg] group-hover:-translate-y-2",
+  },
+  {
+    kode: "MTK",
+    label: "MTK · VIII-A",
+    nama: "Matematika",
+    guru: "Ustazah Rahmi Fitria",
+    inisial: "RF",
+    warna: "var(--mapel-laut)",
+    selesai: 7,
+    total: 10,
+    posisi: "left-0 top-28 -rotate-[6deg] group-hover:-translate-x-3 group-hover:-rotate-[8deg]",
+  },
+];
+
+export function CuplikanKartuMapel() {
+  return (
+    <div role="img" aria-label="Contoh kartu mata pelajaran: Matematika, Bahasa Arab, dan Ilmu Pengetahuan Alam" className="group min-w-0">
+      <div className="relative h-[31rem]">
+        {KARTU.map((k) => {
+          const persen = Math.round((k.selesai / k.total) * 100);
+          return (
+            <div
+              key={k.kode}
+              aria-hidden
+              style={{ "--warna-mapel": k.warna } as CSSProperties}
+              className={`absolute w-[19rem] overflow-hidden rounded-panel bg-lembar text-tinta shadow-[0_28px_56px_-24px_rgb(2_12_40/0.85)] transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${k.posisi}`}
+            >
+              <div className="relative aspect-[16/8] bg-(--warna-mapel)">
+                <Motif id={`motif-landing-kartu-${k.kode}`} kind={pickPattern(k.kode)} />
+                <span className="absolute bottom-3 left-3 rounded-[6px] bg-white px-2 py-0.5 text-[0.75rem] font-bold shadow-[0_1px_2px_rgb(0_0_0/0.15)]">
+                  {k.label}
+                </span>
+              </div>
+              <div className="grid gap-2 px-4 pb-4 pt-3.5">
+                <span className="text-[1.0625rem] font-extrabold leading-snug">{k.nama}</span>
+                <span className="flex items-center gap-2 text-[0.875rem] text-tinta-2">
+                  <span className="grid size-6 place-items-center rounded-full bg-biru-muda text-[0.625rem] font-black text-biru">{k.inisial}</span>
+                  {k.guru}
+                </span>
+                <span className="angka mt-2 text-[0.8125rem] text-tinta-2">
+                  {k.selesai} dari {k.total} aktivitas selesai
+                </span>
+                <span className="h-1.5 overflow-hidden rounded-full bg-lembar-3">
+                  <span className="block h-full rounded-full bg-sukses" style={{ width: `${persen}%` }} />
+                </span>
+                <span className="flex items-center justify-between">
+                  <span className="angka text-[0.9375rem] font-bold">{persen}% selesai</span>
+                  <span className="inline-flex min-h-9 items-center rounded-kontrol border border-biru px-3.5 text-[0.875rem] font-semibold text-biru">Buka mapel</span>
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

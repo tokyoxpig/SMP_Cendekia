@@ -160,94 +160,13 @@ h3 {
   --emas-latar: var(--kertas);
 }
 
-/* =============================================================
-   Halaman awal publik: satu binder sekolah
-   - lubang ring di kiri, margin merah, lembar bergaris di sampul
-   - tab pembatas warna mapel di tepi kanan (strip atas di HP)
-   ============================================================= */
-.binder-isi {
-  padding-inline: 2.75rem 1.25rem;
-}
-@media (min-width: 640px) {
-  .binder-isi { padding-inline: 4.5rem 2.5rem; }
-}
-@media (min-width: 1024px) {
-  .binder-isi { padding-inline: 8rem 4.5rem; }
-}
-.binder-margin {
-  position: absolute;
-  inset-block: 0;
-  left: 1.75rem;
-  width: 1.5px;
-  background: color-mix(in oklab, var(--merah) 30%, transparent);
-  pointer-events: none;
-}
-@media (min-width: 640px) {
-  .binder-margin { left: 3rem; }
-}
-@media (min-width: 1024px) {
-  .binder-margin { left: 5.5rem; }
-}
-.binder-ring {
-  display: none;
-}
-@media (min-width: 1024px) {
-  /* Lubang ring map: lingkaran berwarna meja yang menembus lembar */
-  .binder-ring {
-    display: block;
-    position: absolute;
-    inset-block: 2.5rem;
-    left: 1.5rem;
-    width: 1.75rem;
-    background: radial-gradient(circle at 50% 50%, var(--lembar-3) 0 0.7rem, color-mix(in oklab, var(--tinta) 14%, var(--lembar-3)) 0.75rem, transparent 0.8rem)
-      0 0 / 1.75rem 15rem repeat-y;
-    pointer-events: none;
-  }
-}
-/* Sampul memakai garis buku tulis, seperti halaman masuk */
-.sampul {
-  margin-inline: -1rem;
-  padding-inline: 1rem;
-  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, color-mix(in oklab, var(--garis) 75%, transparent) 31px 32px);
-}
+/* Halaman awal publik */
 /* Stabilo di judul besar: sapuan lebih rapat agar tanda baca sesudahnya tidak terpisah */
 h1 .stabilo,
 h2 .stabilo {
   padding-inline: 0.12em;
   margin-inline: -0.1em -0.06em;
 }
-/* Kepala tiap bagian: garis tebal berwarna tab-nya, seperti lembar pembatas */
-.bagian-lembar {
-  border-top: 3px solid var(--tab);
-}
-.bagian-lembar + .penutup {
-  border-top: 3px solid var(--biru);
-}
-
-.tab-pembatas {
-  background: color-mix(in oklab, var(--tab) 82%, #000);
-  box-shadow: 0 1px 2px rgb(16 24 40 / 0.12);
-  transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease, padding 320ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.tab-pembatas:hover {
-  background: color-mix(in oklab, var(--tab) 70%, #000);
-}
-.tab-pembatas:focus-visible {
-  outline-color: var(--tinta);
-}
-.tab-pembatas.is-aktif {
-  padding-bottom: 0.25rem;
-}
-@media (max-width: 1023.98px) {
-  .tab-pembatas { transform: translateY(4px); }
-  .tab-pembatas.is-aktif { transform: translateY(0); }
-}
-@media (min-width: 1024px) {
-  .tab-pembatas { transform: translateX(-10px); }
-  .tab-pembatas:hover { transform: translateX(-4px); }
-  .tab-pembatas.is-aktif { transform: translateX(6px); padding-bottom: 0; }
-}
-
 /* Sapuan stabilo di judul sampul, sekali saat halaman dibuka */
 .stabilo-sapu {
   animation: sapu-stabilo 900ms cubic-bezier(0.16, 1, 0.3, 1) 250ms both;
