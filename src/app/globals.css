@@ -91,6 +91,14 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* Bawaan browser: fieldset tidak menyempit di bawah lebar isinya, sehingga judul panjang
+   yang dipotong (truncate) di dalamnya mendorong halaman melebar di HP. */
+@layer base {
+  fieldset {
+    min-width: 0;
+  }
+}
+
 body {
   background: var(--kertas);
   color: var(--tinta);

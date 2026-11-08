@@ -38,7 +38,7 @@ export default async function TeacherAttendancePage({ params }: PageProps<"/guru
   const perMeeting = (id: string) => rows.filter((r) => r.meeting_id === id);
 
   return (
-    <div className="grid gap-8">
+    <div className="grid grid-cols-1 gap-8">
       <section>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <SectionTitle>Pertemuan</SectionTitle>

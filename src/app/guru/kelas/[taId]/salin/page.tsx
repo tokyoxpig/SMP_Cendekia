@@ -41,7 +41,7 @@ export default async function CopyContentPage({ params, searchParams }: PageProp
     }
     const total = src ? src.sections.length + src.materials.length + src.tasks.length + src.quizzes.length : 0;
     return (
-      <section className="grid gap-5">
+      <section className="grid grid-cols-1 gap-5">
         <BackLink href={`${base}/salin`}>Pilih kelas lain</BackLink>
         <header className="grid gap-1">
           <p className="text-sm text-tinta-2">Salin dari</p>
@@ -77,7 +77,7 @@ export default async function CopyContentPage({ params, searchParams }: PageProp
   // Langkah 1: pilih kelas sumber, dikelompokkan per semester
   const semesters = [...new Map(history.map((r) => [`${r.periode} ${r.tahun_ajaran}`, r.is_active])).entries()];
   return (
-    <section className="grid gap-5">
+    <section className="grid grid-cols-1 gap-5">
       <BackLink href={`${base}/minggu`}>Beranda kelas</BackLink>
       <header className="grid max-w-[65ch] gap-1">
         <h2 className="font-display text-xl font-bold">Salin konten dari kelas lain</h2>

@@ -37,7 +37,7 @@ export default async function HomeroomAttendancePage({ params }: PageProps<"/gur
   };
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <p className="max-w-[75ch] text-sm text-tinta-2">
         Persentase = Hadir dibagi jumlah pertemuan sejak siswa masuk kelas. S = sakit, I = izin, A = alpa. Presensi diubah oleh guru
         pengampu masing-masing.
