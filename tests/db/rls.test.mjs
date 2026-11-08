@@ -653,6 +653,10 @@ await expect("siswa pindahan: pertemuan sebelum masuk kelas tidak dihitung", asy
     update public.class_students set created_at = now() - interval '3 days' where student_id = '${ids.nonaktif}';`);
   return as("guru1", `select total from v_rekap_presensi where ta_id = '40000000-0000-0000-0000-000000000001' and student_id = '${ids.nonaktif}'`);
 }, (r) => r && Number(r.rows[0].total) === 2); // dua pertemuan hari ini; yang 10 hari lalu tidak dihitung
+await expect("pertemuan sebelum masuk kelas yang sudah tercatat presensinya tetap dihitung", async () => {
+  await as("guru1", `insert into attendance (meeting_id, student_id, status) values ('80000000-0000-0000-0000-0000000000a2', '${ids.nonaktif}', 'alpa')`);
+  return as("guru1", `select total, alpa from v_rekap_presensi where ta_id = '40000000-0000-0000-0000-000000000001' and student_id = '${ids.nonaktif}'`);
+}, (r) => r && Number(r.rows[0].total) === 3 && Number(r.rows[0].alpa) === 1);
 await expect("siswa hanya membaca rekap presensinya sendiri", () => as("sB", `select * from v_rekap_presensi where student_id = '${ids.sA}'`), rows(0));
 await expect("wali kelas membaca rekap presensi kelasnya", () => as("guru2", `select * from v_rekap_presensi where student_id = '${ids.sA}' and ta_id = '40000000-0000-0000-0000-000000000001'`), rows(1));
 
