@@ -1,11 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { withSystem, withUser, type Tx } from "@/lib/db";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
 import { homeFor, isRole, type Role } from "@/lib/roles";
+import { pgErrorOf } from "@/lib/db/errors";
 
 export type Viewer = {
   id: string;
@@ -38,7 +39,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const claims = await verifySession(store.get(SESSION_COOKIE)?.value);
   if (!claims) return null;
 
-  const [session] = await withSystem((tx) => tx.$queryRaw<SessionRow[]>`select * from private.session_lookup(${claims.sub}::uuid)`);
+  const [session] = await withSystem((tx) => tx.$queryRaw<SessionRow[]>`select * from private.session_lookup(${claims.sub}::uuid)`, { bacaSaja: true });
   if (!session || !session.is_active || !isRole(session.role)) return null;
   if (session.sessions_valid_after && claims.iat * 1000 < Date.parse(session.sessions_valid_after)) return null;
 
@@ -72,8 +73,20 @@ export async function requireSuperAdmin(): Promise<Viewer> {
 }
 
 // Query database sebagai pengguna yang login; RLS berlaku penuh (TR-04)
+// ID di alamat yang bukan UUID (mis. /siswa/materi/abc) ditolak database dengan 22P02;
+// itu berarti halamannya tidak ada (404), bukan kesalahan server.
+function idTidakValid(error: unknown) {
+  const e = pgErrorOf(error);
+  return (e?.code === "22P02" || e?.code === "P2007") && /uuid/i.test(e.message ?? "");
+}
+
 export async function db<T>(fn: (tx: Tx) => Promise<T>, opts?: { timeout?: number }) {
   const viewer = await getViewer();
   if (!viewer) redirect("/keluar");
-  return withUser(viewer.id, fn, opts);
+  try {
+    return await withUser(viewer.id, fn, opts);
+  } catch (error) {
+    if (idTidakValid(error)) notFound();
+    throw error;
+  }
 }
