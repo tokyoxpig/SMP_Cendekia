@@ -6,6 +6,10 @@
 **Total test:** 39 (5 file) — **30 dijalankan, semua lolos ✓**  
 *(9 test performansi belum dijalankan — lihat bagian Todo)*
 
+> **Diperbarui 12 November 2026.** Bagian di bawah sampai "Todo" adalah hasil suite ringan 2 November dan belum dijalankan
+> ulang. Hasil terbaru uji black box Guru dan Siswa (10 November) ada di
+> [Pengujian Black Box per Peran](#pengujian-black-box-per-peran-10-november-2026).
+
 ---
 
 ## Hasil per File
@@ -120,29 +124,77 @@
 
 ## Todo — Test yang Perlu Ditambahkan
 
+Baris yang dicentang sudah tercakup di suite black box (`tests/e2e/uji/`), bukan di suite ringan di atas.
+
 ### Prioritas Tinggi
 
-- [ ] **Siswa: buka detail mapel dan lihat materi per minggu** — verify grouping `Minggu ke-X` tampil, materi masuk section yang benar
-- [ ] **Siswa: submit tugas** — upload file, klik submit, verify status berubah "Dikumpulkan"
-- [ ] **Siswa: mulai dan submit kuis** — start quiz, jawab soal, submit, verify ada skor
-- [ ] **Guru: beri nilai tugas siswa** — buka submission, isi nilai, klik simpan, verify nilai tersimpan
-- [ ] **Guru: tambah tugas baru** — isi form tugas, simpan, verify muncul di daftar
-- [ ] **Guru: presensi** — buat pertemuan baru, tandai hadir/absen siswa, simpan
+- [x] **Siswa: buka detail mapel dan lihat materi per minggu** — verify grouping `Minggu ke-X` tampil, materi masuk section yang benar *(tercakup di uji black box: TC-SW-03, TC-SW-06)*
+- [x] **Siswa: submit tugas** — upload file, klik submit, verify status berubah "Dikumpulkan" *(tercakup di uji black box: TC-SW-08)*
+- [x] **Siswa: mulai dan submit kuis** — start quiz, jawab soal, submit, verify ada skor *(tercakup di uji black box: TC-SW-11)*
+- [x] **Guru: beri nilai tugas siswa** — buka submission, isi nilai, klik simpan, verify nilai tersimpan *(tercakup di uji black box: TC-GR-26)*
+- [x] **Guru: tambah tugas baru** — isi form tugas, simpan, verify muncul di daftar *(tercakup di uji black box: TC-GR-11)*
+- [x] **Guru: presensi** — buat pertemuan baru, tandai hadir/absen siswa, simpan *(tercakup di uji black box: TC-GR-19)*
 - [ ] **Admin: tambah pengguna baru** — isi form, simpan, verify muncul di daftar pengguna
 - [ ] **Admin: impor CSV** — upload file CSV valid, preview, konfirmasi, verify akun terbuat
-- [ ] **Auth: akses ditolak lintas role** — siswa coba akses `/guru/*` → redirect; guru coba `/admin/*` → redirect
+- [x] **Auth: akses ditolak lintas role** — siswa coba akses `/guru/*` → redirect; guru coba `/admin/*` → redirect *(tercakup di uji black box: TC-GR-04, TC-SW-02)*
 
 ### Prioritas Menengah
 
 - [ ] **Performansi: jalankan semua 9 test** di `performansi.test.ts` dan catat hasilnya
-- [ ] **Guru: tambah kuis + soal** — buat kuis, tambah soal pilihan ganda dan esai
-- [ ] **Guru: buat minggu (section) baru** — isi judul, simpan, verify muncul di outline
+- [x] **Guru: tambah kuis + soal** — buat kuis, tambah soal pilihan ganda dan esai *(tercakup di uji black box: TC-GR-13 sampai TC-GR-16)*
+- [x] **Guru: buat minggu (section) baru** — isi judul, simpan, verify muncul di outline *(tercakup di uji black box: TC-GR-06)*
 - [ ] **Admin: buat semester baru** — isi form, simpan (atau batalkan agar tidak konflik data aktif)
-- [ ] **Siswa: lihat nilai** — verify nilai tugas dan kuis tampil di halaman `/siswa/nilai`
+- [x] **Siswa: lihat nilai** — verify nilai tugas dan kuis tampil di halaman `/siswa/nilai` *(tercakup di uji black box: TC-SW-15, TC-SW-17)*
 
 ### Prioritas Rendah
 
-- [ ] **Guru: download laporan PDF** — generate rapor, verify file diunduh
-- [ ] **Guru: hafalan** — tambah catatan hafalan siswa
+- [x] **Guru: download laporan PDF** — generate rapor, verify file diunduh *(tercakup di uji black box: TC-GR-30)*
+- [x] **Guru: hafalan** — tambah catatan hafalan siswa *(tercakup di uji black box: TC-GR-21)*
 - [ ] **Guru: wali kelas** — isi catatan wali, verify tersimpan
 - [ ] **Siswa: ganti kata sandi** — isi form ganti password, verify bisa login dengan password baru
+
+---
+
+## Pengujian Black Box per Peran (10 November 2026)
+
+**Suite:** `tests/e2e/uji/01..04-*.uji.ts`, config `playwright.uji.config.ts` (satu worker, berurutan)  
+**Tools:** Playwright (Chromium)  
+**Environment:** `localhost:3000` (Next.js dev) dengan database pilot Supabase eu-north-1  
+**Putaran:** `20261110-1235` (sekitar 24 menit). Dua kasus yang gagal sesaat diuji ulang terpisah.  
+**Cakupan:** peran Guru (desktop) dan Siswa (layar HP 390 x 844, setiap kasus memeriksa tidak ada gulir ke samping).
+Peran Super Admin dan Admin diuji anggota tim lain di sheet masing-masing.
+
+### Hasil
+
+| Peran | Kasus | Lolos | Gagal |
+|---|---|---|---|
+| Guru | 31 | 30 | 1 |
+| Siswa | 18 | 17 | 1 |
+| **Total** | **49** | **47 (95,9%)** | **2** |
+
+Target keberhasilan (Tabel 3.1 No. 7): minimal 90%. Tercapai.
+
+### Kasus gagal
+
+| Kasus | Hasil | Penyebab |
+|---|---|---|
+| TC-GR-25 Waktu muat beranda guru | 10,7 detik (batas 3 detik) | Jarak ke database pilot di Stockholm, sekitar 250 ms per query. Belum diperbaiki |
+| TC-SW-14 Waktu muat beranda siswa | 8,2 detik (batas 3 detik) | Sama. Rekomendasi: pindah project Supabase ke ap-southeast-1 atau jalankan di VPS |
+
+### Catatan putaran ini
+
+| Kasus | Catatan |
+|---|---|
+| TC-GR-02 | Gagal sekali karena galat koneksi sesaat dari database pilot ("Halaman belum bisa dimuat"). Lolos pada uji ulang |
+| TC-SW-06 | Sejak redesain 7 November, materi satu berkas (PDF) langsung terbuka lewat `/siswa/materi/<id>/buka` yang mengalihkan ke URL penyimpanan bertanda tangan, bukan ke halaman detail. Tes dan langkahnya disesuaikan, lalu lolos |
+| TC-GR-31, TC-SW-18 | Kasus baru: keluar akun mengarah ke landing page `/` (bukan `/masuk`) dan sesi benar-benar berakhir |
+| Penomoran Siswa | Diurutkan ulang per skenario (TC-SW-01 sampai TC-SW-18). Kasus TC-SW-13 lama (tampilan HP 360 px) dihapus karena semua kasus Siswa sudah berjalan di layar HP |
+
+### Menjalankan ulang
+
+```bash
+npm run dev                                     # atau biarkan Playwright menyalakannya
+npx playwright test -c playwright.uji.config.ts # hasil: test-results/uji/hasil.json
+```
+
+Folder `test-results/` tidak ikut di-commit. Foto bukti dan Excel test design disimpan di luar repositori.
