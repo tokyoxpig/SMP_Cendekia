@@ -43,7 +43,7 @@ tests/db/                 Uji database (RLS dan aturan bisnis) di PGlite
 tests/unit/               Uji tanpa database
 tests/e2e/                Uji E2E Playwright (auth, admin, guru, siswa, performansi)
 tests/e2e/uji/            Uji black box per peran, berurutan (config: playwright.uji.config.ts)
-scripts/                  Seed, Super Admin, cadangan, salin data/berkas
+scripts/                  Seed (seed-semester: scripts/lib/data-semester.mjs), Super Admin, cadangan, salin data/berkas
 docs/                     Dokumen proyek
 ```
 
@@ -254,6 +254,7 @@ wali (`student_guardians`) tidak boleh terbaca siswa.
 |---|---|
 | `npm run test:db` | Setiap mengubah migrasi atau aturan akses. Menjalankan semua migrasi di PGlite lalu uji per peran |
 | `npm run test:unit` | Setiap mengubah aturan tanpa database (impor CSV, username) |
+| `npm run test:seed` | Setiap mengubah skema yang dipakai data dummy atau `scripts/lib/data-semester.mjs`. Menjalankan seed semester di PGlite dan memeriksa konsistensinya |
 | `npm run typecheck`, `npm run lint` | Sebelum commit |
 | `npm run build` lalu `npm start` | Sebelum fitur besar dianggap selesai |
 | `npx playwright test` | Uji E2E ringan per halaman (butuh `npm run dev` dan database pilot) |

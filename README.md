@@ -44,21 +44,32 @@ dengan `npx prisma migrate resolve --applied <nama>`, lalu `npm run db:migrate`.
 ### 4. Isi data dummy dan jalankan
 ```bash
 npm install
-npm run seed      # membuat semester, kelas, mapel, akun dummy, tugas, kuis, presensi
-npm run dev       # buka http://localhost:3000
+npm run seed:semester                 # melihat rencana saja (tidak mengubah apa pun)
+npm run seed:semester -- --jalankan   # reset dan isi data satu semester (20 minggu) untuk semua peran
+npm run dev                           # buka http://localhost:3000
 ```
+
+`seed:semester` membuat 3 akun Admin (termasuk Super Admin), 6 guru, dan 40 siswa di VIII-A dan VIII-B dengan
+8 mata pelajaran, lengkap dengan minggu, materi, tugas dan nilai, kuis, presensi, hafalan tahfiz, catatan wali,
+dan log perubahan. Data mengikuti kalender hari itu sehingga terlihat berjalan (tugas lama sudah dinilai, tugas
+baru masih terbuka). **Perintah dengan `--jalankan` menghapus semua data lama** (dalam satu transaksi dan dengan
+snapshot di `backups/`). Rincian dan daftar akun: [docs/AKUN-UJI.md](docs/AKUN-UJI.md).
 
 Semua akun dummy memakai kata sandi `cendekia2026`:
 
 | Peran | Username |
 |---|---|
 | Super Admin | `superadmin` |
-| Admin | `admin` |
-| Guru | `hendra.saputra` (IPA, wali VIII-A, ustadz tahfiz VIII-A), `rahmi.fitria` (MTK, B. Arab, wali VIII-B), `fauzan.akbar` (B. Indonesia, PKN, ustadz tahfiz VIII-B) |
+| Admin | `admin`, `admin.kurikulum` |
+| Guru | `hendra.saputra` (IPA, wali VIII-A, ustadz tahfiz VIII-A), `rahmi.fitria` (MTK, B. Arab, wali VIII-B), `fauzan.akbar` (B. Indonesia, PKN, ustadz tahfiz VIII-B), `nurhayati.ismail` (B. Inggris), `marzuki.daud` (IPS, PKN), `mutia.rahmah` (Al-Qur'an Hadits, B. Arab, ustadz tahfiz) |
 | Siswa | `rizki.maulana`, `cut.aisyah`, ... (VIII-A), `syahrul.ramadhan`, ... (VIII-B) |
 
+Skrip lama `npm run seed` dan `npm run seed:demo` masih ada untuk data minimal, tetapi untuk demo dan pilot
+gunakan `seed:semester`.
+
 ### Memperbarui database yang sudah berjalan
-Jalankan `npm run db:migrate` lalu `npm run seed` lagi. Seed aman dijalankan ulang dan menambahkan akun `superadmin`, data wali, ustadz tahfiz, contoh hafalan, dan catatan wali.
+Jalankan `npm run db:migrate` untuk memasang migrasi baru. Data dummy tidak perlu diisi ulang kecuali ingin
+mengembalikannya ke keadaan awal (`npm run seed:semester -- --jalankan`, menghapus semua data).
 Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<nama>/migration.sql`, jalankan `npm run db:migrate`, lalu `npm run db:pull` dan `npm run db:generate`. Jangan memakai `prisma migrate dev`, karena RLS, trigger, dan fungsi hanya ada di SQL.
 
 ## Perintah
@@ -72,7 +83,9 @@ Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<na
 | `npm run test:unit` | Menguji aturan tanpa database, misalnya pembacaan CSV impor, username otomatis, dan pratinjau baris. |
 | `npx playwright test -c playwright.uji.config.ts` | Uji black box per peran (Guru 31 kasus, Siswa 18 kasus, bahan Bab IV.3). Berjalan sekitar 24 menit dan membuat data berawalan `[UJI ...]` di database. Lihat [Pengujian black box](#pengujian-black-box-per-peran) |
 | `npx playwright test` | Uji E2E di browser (login, halaman Admin/Guru/Siswa, unggah materi, performansi). Menyalakan `npm run dev` sendiri bila belum berjalan dan memakai akun di [docs/AKUN-UJI.md](docs/AKUN-UJI.md). Hasil terakhir: [docs/test-report.md](docs/test-report.md). |
-| `npm run seed` | Mengisi data dummy |
+| `npm run seed:semester` | Menampilkan rencana reset. Dengan `-- --jalankan`: menghapus semua data lalu mengisi data dummy satu semester (20 minggu, semua peran) |
+| `npm run test:seed` | Menguji skrip `seed:semester` di Postgres lokal (PGlite): semua aturan database lolos dan datanya konsisten. Tidak butuh Supabase |
+| `npm run seed` | Mengisi data dummy minimal (skrip lama) |
 | `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
 | `npm run db:pull` / `db:generate` | Membaca skema dari database / membuat klien Prisma |
 | `npm run super-admin -- buat ...` / `reset` | Membuat Super Admin pertama / memulihkan kata sandinya dari server |
