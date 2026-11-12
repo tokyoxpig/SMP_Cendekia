@@ -64,4 +64,12 @@ test.describe("Guru - menilai dan melapor", () => {
     expect(isi.subarray(0, 5).toString()).toBe("%PDF-");
     await bukti(page, tautan);
   });
+  test("TC-GR-31 guru keluar akun kembali ke landing page dan sesi berakhir", async ({ page }) => {
+    await login(page, GURU, "guru");
+    await page.goto("/keluar");
+    await expect(page).toHaveURL(/\/$/);
+    await bukti(page);
+    await page.goto("/guru");
+    await expect(page).toHaveURL(/\/masuk/);
+  });
 });

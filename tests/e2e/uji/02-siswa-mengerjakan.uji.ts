@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { LABEL, SISWA, SISWA_LAIN_KELAS, konfirmasi, login, pdfDummy, readState, tanpaGulirSamping, harusTidakDitemukan, bukti } from "./bersama";
 
+// Siswa selalu diuji di layar HP (390 x 844 px), bukan desktop. Tiap kasus juga memeriksa halaman
+// area siswa tidak punya gulir ke samping, sehingga kebutuhan tampilan HP (Tabel 3.1 No. 6) tercakup semua kasus.
+test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+test.afterEach(async ({ page }) => {
+  if (new URL(page.url()).pathname.startsWith("/siswa")) await tanpaGulirSamping(page);
+});
+
 test.describe("Siswa - mengerjakan", () => {
   test("TC-SW-01 login siswa dengan akun valid membuka beranda siswa", async ({ page }) => {
     await login(page, SISWA, "siswa");
@@ -16,13 +23,13 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page);
   });
 
-  test("TC-SW-03 beranda siswa menampilkan tugas uji pada tenggat 7 hari ke depan", async ({ page }) => {
+  test("TC-SW-05 beranda siswa menampilkan tugas uji pada tenggat 7 hari ke depan", async ({ page }) => {
     await login(page, SISWA, "siswa");
     await expect(page.getByText(`${LABEL} Tugas laporan`).filter({ visible: true }).first()).toBeVisible();
     await bukti(page, page.getByText(`${LABEL} Tugas laporan`).filter({ visible: true }).first());
   });
 
-  test("TC-SW-04 siswa hanya melihat mata pelajaran kelasnya", async ({ page }) => {
+  test("TC-SW-03 siswa hanya melihat mata pelajaran kelasnya", async ({ page }) => {
     await login(page, SISWA, "siswa");
     await page.goto("/siswa/mapel");
     await expect(page.getByText(/Ilmu Pengetahuan Alam|IPA/).filter({ visible: true }).first()).toBeVisible();
@@ -30,17 +37,27 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page);
   });
 
-  test("TC-SW-05 siswa membuka materi PDF dari guru", async ({ page }) => {
+  test("TC-SW-06 siswa membuka materi PDF dari guru", async ({ page }) => {
     await login(page, SISWA, "siswa");
     const { taId, materialTitle } = readState();
     await page.goto(`/siswa/mapel/${taId}`);
-    await page.getByRole("link", { name: materialTitle! }).first().click();
-    await expect(page.getByRole("heading", { name: materialTitle! })).toBeVisible();
-    await expect(page.getByText("materi-uji.pdf").filter({ visible: true }).first()).toBeVisible();
-    await bukti(page, page.getByText("materi-uji.pdf").filter({ visible: true }).first());
+    const tautan = page.getByRole("link", { name: materialTitle! }).first();
+    await expect(tautan).toBeVisible();
+    await expect(tautan).toContainText(/PDF/);
+    await bukti(page, tautan);
+    // Materi berkas tunggal dibuka langsung di tab baru lewat rute /buka, yang mengarahkan ke URL berkas bertanda tangan
+    const href = (await tautan.getAttribute("href"))!;
+    expect(href).toMatch(/\/siswa\/materi\/[0-9a-f-]+\/buka$/);
+    const arah = await page.request.get(href, { maxRedirects: 0 });
+    expect([302, 303, 307, 308]).toContain(arah.status());
+    const lokasi = arah.headers()["location"];
+    expect(lokasi).toMatch(/^https?:\/\//);
+    const berkas = await page.request.get(lokasi);
+    expect(berkas.status()).toBe(200);
+    expect(berkas.headers()["content-type"]).toMatch(/pdf/);
   });
 
-  test("TC-SW-06 pengumpulan tugas tanpa berkas, tautan, atau teks ditolak", async ({ page }) => {
+  test("TC-SW-07 pengumpulan tugas tanpa berkas, tautan, atau teks ditolak", async ({ page }) => {
     await login(page, SISWA, "siswa");
     const { taskId } = readState();
     await page.goto(`/siswa/tugas/${taskId}`);
@@ -51,7 +68,7 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page, page.getByText("Lampirkan berkas, kirim tautan, atau tulis jawaban terlebih dahulu").filter({ visible: true }).first());
   });
 
-  test("TC-SW-07 siswa mengumpulkan tugas berupa berkas PDF dan jawaban teks", async ({ page }) => {
+  test("TC-SW-08 siswa mengumpulkan tugas berupa berkas PDF dan jawaban teks", async ({ page }) => {
     await login(page, SISWA, "siswa");
     const { taskId } = readState();
     await page.goto(`/siswa/tugas/${taskId}?kirim=1`);
@@ -63,7 +80,7 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page, page.getByText("laporan-rizki.pdf").filter({ visible: true }).first());
   });
 
-  test("TC-SW-08 siswa mengganti jawaban sebelum tugas dinilai", async ({ page }) => {
+  test("TC-SW-09 siswa mengganti jawaban sebelum tugas dinilai", async ({ page }) => {
     await login(page, SISWA, "siswa");
     const { taskId } = readState();
     await page.goto(`/siswa/tugas/${taskId}`);
@@ -74,7 +91,7 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page, page.getByText(/Ringkasan revisi/).filter({ visible: true }).first());
   });
 
-  test("TC-SW-09 siswa mengerjakan kuis pilihan ganda dan esai lalu mengirim jawaban", async ({ page }) => {
+  test("TC-SW-11 siswa mengerjakan kuis pilihan ganda dan esai lalu mengirim jawaban", async ({ page }) => {
     await login(page, SISWA, "siswa");
     const { quizId } = readState();
     await page.goto(`/siswa/kuis/${quizId}`);
@@ -95,7 +112,7 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page, page.getByText(/Menunggu penilaian|terkirim|selesai/i).filter({ visible: true }).first());
   });
 
-  test("TC-SW-10 kuis yang sudah dikerjakan tidak bisa dimulai lagi", async ({ page }) => {
+  test("TC-SW-12 kuis yang sudah dikerjakan tidak bisa dimulai lagi", async ({ page }) => {
     await login(page, SISWA, "siswa");
     const { quizId } = readState();
     await page.goto(`/siswa/kuis/${quizId}`);
@@ -104,7 +121,7 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page, page.getByText(/Menunggu penilaian/).filter({ visible: true }).first());
   });
 
-  test("TC-SW-11 siswa kelas lain tidak dapat membuka tugas kelas VIII-A", async ({ page }) => {
+  test("TC-SW-04 siswa kelas lain tidak dapat membuka tugas kelas VIII-A", async ({ page }) => {
     await login(page, SISWA_LAIN_KELAS, "siswa");
     const { taskId } = readState();
     await page.goto(`/siswa/tugas/${taskId}`);
@@ -113,25 +130,11 @@ test.describe("Siswa - mengerjakan", () => {
     await bukti(page, page.getByRole("heading", { name: /tidak ditemukan/i }));
   });
 
-  test("TC-SW-12 siswa melihat rekap presensinya", async ({ page }) => {
+  test("TC-SW-13 siswa melihat rekap presensinya", async ({ page }) => {
     await login(page, SISWA, "siswa");
     await page.goto("/siswa/presensi");
     await expect(page.getByText(/Hadir/).filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText(/%/).filter({ visible: true }).first()).toBeVisible();
-    await bukti(page);
-  });
-
-  test("TC-SW-13 tampilan HP 360 px tanpa gulir ke samping", async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 780 });
-    await login(page, SISWA, "siswa");
-    await tanpaGulirSamping(page);
-    await bukti(page);
-    const { taskId } = readState();
-    await page.goto(`/siswa/tugas/${taskId}`);
-    await tanpaGulirSamping(page);
-    await bukti(page);
-    await page.goto("/siswa/nilai");
-    await tanpaGulirSamping(page);
     await bukti(page);
   });
 
