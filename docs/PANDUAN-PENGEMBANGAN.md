@@ -41,6 +41,8 @@ src/components/
   student/, quiz/, charts/  Komponen per bagian
 tests/db/                 Uji database (RLS dan aturan bisnis) di PGlite
 tests/unit/               Uji tanpa database
+tests/e2e/                Uji E2E Playwright (auth, admin, guru, siswa, performansi)
+tests/e2e/uji/            Uji black box per peran, berurutan (config: playwright.uji.config.ts)
 scripts/                  Seed, Super Admin, cadangan, salin data/berkas
 docs/                     Dokumen proyek
 ```
@@ -254,6 +256,8 @@ wali (`student_guardians`) tidak boleh terbaca siswa.
 | `npm run test:unit` | Setiap mengubah aturan tanpa database (impor CSV, username) |
 | `npm run typecheck`, `npm run lint` | Sebelum commit |
 | `npm run build` lalu `npm start` | Sebelum fitur besar dianggap selesai |
+| `npx playwright test` | Uji E2E ringan per halaman (butuh `npm run dev` dan database pilot) |
+| `npx playwright test -c playwright.uji.config.ts` | Uji black box Guru dan Siswa untuk laporan, sekitar 24 menit. Membuat data `[UJI ...]` di database, jangan dijalankan ke database sekolah |
 
 Cara menambah uji database di `tests/db/rls.test.mjs`:
 
@@ -264,6 +268,16 @@ await expect("guru2 tidak bisa membebaskan siswa kelas guru1", () => as("guru2",
 
 `as(peran, sql)` menjalankan SQL sebagai pengguna itu dengan RLS aktif. `asTx(peran, sql)` menjalankan
 beberapa perintah dalam satu transaksi.
+
+**Aturan uji black box per peran** (`tests/e2e/uji/`):
+- Berkas `01` sampai `04` saling bergantung (guru membuat tugas dan kuis, siswa mengerjakannya, guru menilai, siswa
+  melihat hasil), jadi dijalankan berurutan dengan satu worker. Jangan diparalelkan.
+- Guru diuji di desktop. Siswa diuji hanya di HP (390 x 844, sentuh) dan setiap kasus Siswa memeriksa tidak ada gulir
+  ke samping (`afterEach` di berkas siswa).
+- ID kasus `TC-GR-xx` dan `TC-SW-xx` sama dengan nomor di Excel test design dan Bab IV.3. Bila menambah atau
+  mengurutkan ulang kasus, perbarui ketiganya.
+- Data uji diberi awalan `[UJI <penanda putaran>]` dan tidak dihapus. Keluar akun mengarah ke landing page `/`, bukan `/masuk`.
+- Kasus waktu muat (TC-GR-25, TC-SW-14) bergantung pada jarak ke database. Di pilot Supabase eu-north-1 keduanya gagal.
 
 **Uji juga di build produksi.** `npm run dev` menyembunyikan beberapa bug yang hanya muncul setelah build,
 misalnya pengalihan setelah login dan berkas yang dipilih sebelum halaman selesai dimuat.

@@ -4,18 +4,26 @@ Learning Management System untuk SMP Islam Cendekia Darussalam Aceh. Proyek Caps
 
 | Lapisan | Teknologi |
 |---|---|
-| Frontend | React.js (komponen UI) |
-| Backend/Server | Next.js 16: Server Actions, Route Handlers, Proxy |
-| Database | PostgreSQL di Supabase, Row Level Security, Storage |
+| Frontend | React 19 dan Tailwind CSS 4 (komponen UI, mode gelap) |
+| Backend/Server | Next.js 16 (App Router): Server Actions, Route Handlers, Proxy |
+| Database | PostgreSQL 17 dengan Row Level Security, diakses lewat Prisma 7 (`adapter-pg`). Pilot di Supabase, produksi di VPS |
+| Login | JWT buatan server (`jose`) di cookie `sesi`, kata sandi di-hash `bcryptjs`. Tidak memakai Supabase Auth |
+| Berkas | Supabase Storage (pilot) atau folder lokal di VPS (`STORAGE_DRIVER`) |
+| Laporan | PDF dan ZIP dibuat di server dengan `pdf-lib` dan `fflate` |
+| Pengujian | Playwright (E2E), `node:test` (unit), PGlite (RLS) |
 
 Tiga peran: **Admin Sekolah** (satu akun di antaranya Super Admin), **Guru** (bisa menjadi wali kelas dan ustadz tahfiz), dan **Siswa**. Orang tua tidak punya akun; mereka menerima ringkasan laporan PDF dari wali kelas atau Admin.
 
 ## Menjalankan pertama kali
 
 ### 1. Buat project Supabase (gratis)
-1. Daftar di [supabase.com](https://supabase.com), lalu buat project baru. Region terdekat: Singapore.
-2. Di **Authentication > Sign In / Providers**, matikan **Allow new users to sign up**. Akun hanya dibuat oleh admin (R-01).
-3. Di **Project Settings > API Keys**, salin *Project URL*, *Publishable key*, dan *Secret key*.
+1. Daftar di [supabase.com](https://supabase.com), lalu buat project baru. Pilih region **Singapore (ap-southeast-1)**.
+   Project pilot saat ini berada di eu-north-1 (Stockholm), sekitar 250 ms per query dari Indonesia, sehingga
+   beranda dimuat 8-10 detik (lihat [Catatan kinerja pilot](#catatan-kinerja-pilot)).
+2. Aplikasi memakai login sendiri, bukan Supabase Auth, jadi tidak ada pengaturan Authentication yang perlu diubah.
+   Akun hanya dibuat oleh Admin (R-01).
+3. Di **Project Settings > Database**, salin *connection string* untuk `MIGRATION_DATABASE_URL` dan `DATABASE_URL`.
+   Di **Project Settings > API Keys**, salin *Project URL* dan *Secret key* (dipakai hanya untuk Storage).
 
 ### 2. Isi variabel lingkungan
 ```bash
@@ -62,6 +70,7 @@ Alur perubahan skema: tulis migrasi SQL baru di `prisma/migrations/<tanggal>_<na
 | `npm run lint` / `npm run typecheck` | Pemeriksaan kode |
 | `npm run test:db` | Menjalankan semua migrasi di Postgres lokal (PGlite) lalu menguji RLS dan aturan bisnis per peran. Tidak butuh Supabase. |
 | `npm run test:unit` | Menguji aturan tanpa database, misalnya pembacaan CSV impor, username otomatis, dan pratinjau baris. |
+| `npx playwright test -c playwright.uji.config.ts` | Uji black box per peran (Guru 31 kasus, Siswa 18 kasus, bahan Bab IV.3). Berjalan sekitar 24 menit dan membuat data berawalan `[UJI ...]` di database. Lihat [Pengujian black box](#pengujian-black-box-per-peran) |
 | `npx playwright test` | Uji E2E di browser (login, halaman Admin/Guru/Siswa, unggah materi, performansi). Menyalakan `npm run dev` sendiri bila belum berjalan dan memakai akun di [docs/AKUN-UJI.md](docs/AKUN-UJI.md). Hasil terakhir: [docs/test-report.md](docs/test-report.md). |
 | `npm run seed` | Mengisi data dummy |
 | `npm run db:migrate` / `db:status` | Memasang / memeriksa migrasi Prisma |
@@ -83,6 +92,7 @@ prisma/migrations/     skema, RLS, logika kuis/tugas, log audit, storage (SQL, P
 tests/db/              uji RLS per peran (bahan Black Box Testing)
 tests/unit/            uji aturan tanpa database (impor CSV, username)
 tests/e2e/             uji E2E Playwright per peran
+tests/e2e/uji/         uji black box Guru dan Siswa berurutan (01-04), config: playwright.uji.config.ts
 src/proxy.ts           cek sesi & peran sebelum halaman dirender (TR-02)
 src/lib/auth/dal.ts    requireRole(): dipanggil di setiap halaman dan aksi
 src/app/admin|guru|siswa/        halaman per peran
@@ -128,6 +138,32 @@ Menandai Super Admin di project Supabase yang sudah ada (hanya bisa lewat SQL, b
 ```sql
 update public.profiles set is_super_admin = true where username = 'nama.akun.admin';
 ```
+
+## Pengujian black box per peran
+Uji ini dijalankan dengan `npx playwright test -c playwright.uji.config.ts` (config terpisah dari `playwright.config.ts`).
+Empat berkas di `tests/e2e/uji/` berjalan berurutan dengan satu worker: guru menyiapkan konten, siswa mengerjakan,
+guru menilai, lalu siswa melihat hasil. Setiap kasus menyimpan foto bukti. Data yang dibuat diberi awalan
+`[UJI <penanda putaran>]` dan sengaja tidak dihapus.
+
+- **Guru** berjalan di desktop (1280 x 800). Satu kasus (TC-GR-24) memeriksa tampilan 360 px.
+- **Siswa** berjalan hanya di layar HP (390 x 844, sentuh), dan setiap kasus Siswa memeriksa tidak ada gulir ke samping.
+- Akun yang dipakai ada di [docs/AKUN-UJI.md](docs/AKUN-UJI.md). Butuh `.env.local` yang mengarah ke database pilot.
+
+| Peran | Kasus | Lolos | Gagal |
+|---|---|---|---|
+| Guru | 31 | 30 | 1 (TC-GR-25, waktu muat beranda 10,7 detik) |
+| Siswa | 18 | 17 | 1 (TC-SW-14, waktu muat beranda 8,2 detik) |
+| **Total** | **49** | **47 (95,9%)** | **2** |
+
+Hasil putaran 10 November 2026. Kedua kasus yang gagal adalah kebutuhan non-fungsional (batas 3 detik, Tabel 3.1 No. 7)
+dan penyebabnya jarak ke database pilot, bukan kode aplikasi. Rincian ada di [docs/test-report.md](docs/test-report.md).
+Sheet Excel test design dikelola di luar repositori.
+
+## Catatan kinerja pilot
+Database pilot Supabase berada di eu-north-1 (Stockholm). Setiap query memakan sekitar 250 ms dari Indonesia, dan satu
+halaman menjalankan beberapa query, sehingga beranda Guru dan Siswa dimuat 8-10 detik. Dua langkah yang disarankan:
+pindahkan project Supabase ke ap-southeast-1 (Singapura), atau jalankan di VPS dengan PostgreSQL lokal
+(lihat [docs/SERAH-TERIMA.md](docs/SERAH-TERIMA.md)). Keduanya belum dilakukan.
 
 ## Aturan bisnis yang perlu dikonfirmasi saat UAT
 - **R-02** tugas terlambat: bisa diatur guru per tugas (diterima berlabel "Terlambat" atau ditolak).
