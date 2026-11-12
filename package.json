@@ -12,6 +12,8 @@
     "test:db": "node tests/db/rls.test.mjs prisma/migrations",
     "seed": "node --env-file=.env.local scripts/seed.mjs",
     "seed:demo": "node --env-file=.env.local scripts/seed-demo.mjs",
+    "seed:semester": "node --env-file=.env.local scripts/reset-seed-semester.mjs",
+    "test:seed": "node tests/db/seed-semester.test.mjs prisma/migrations",
     "db:migrate": "prisma migrate deploy",
     "db:status": "prisma migrate status",
     "db:pull": "prisma db pull",
