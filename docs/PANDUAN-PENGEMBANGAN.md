@@ -19,6 +19,9 @@ Dokumen terkait:
 ```
 prisma/migrations/        Skema database dalam SQL: tabel, RLS, trigger log, fungsi (sumber kebenaran)
 prisma/schema.prisma      Hasil `npm run db:pull`, jangan diedit manual
+                          Setelah `db:pull`, pastikan blok `generator` tetap `provider = "prisma-client"` dengan
+                          `output = "../src/generated/prisma"`. Bila berubah, klien tidak terbentuk di clone baru
+                          atau Vercel (build gagal: Can't resolve '@/generated/prisma/client')
 src/proxy.ts              Cek cookie sesi sebelum halaman dirender
 src/app/
   masuk/, keluar/         Login dan logout
