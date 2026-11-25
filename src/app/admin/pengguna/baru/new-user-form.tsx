@@ -73,7 +73,7 @@ function UserForm({ classes, defaultRole, onAgain }: Props & { onAgain: () => vo
                   <Input id="nomor_induk" name="nomor_induk" inputMode="numeric" pattern="[0-9]{3,20}" maxLength={20} />
                 </Field>
               ) : (
-                <Field label="NIP/NIY" htmlFor="nomor_induk" hint="Boleh kosong.">
+                <Field label="NIP/NIY/NIK" htmlFor="nomor_induk" hint="Boleh kosong.">
                   <Input id="nomor_induk" name="nomor_induk" maxLength={40} />
                 </Field>
               )}

@@ -30,7 +30,7 @@ const COLUMNS: Record<ImportKind, [string, string][]> = {
   ],
   guru: [
     ["nama", "Wajib. Nama lengkap guru; username dibuat dari nama depan dan belakang."],
-    ["nip", "Boleh kosong. NIP atau NIY."],
+    ["nip", "Boleh kosong. NIP, NIY, atau NIK."],
     ["jenis_kelamin", "Opsional. L atau P."],
   ],
 };

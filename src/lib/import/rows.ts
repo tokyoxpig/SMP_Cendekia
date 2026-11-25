@@ -18,7 +18,7 @@ export const MAX_IMPORT_ROWS = 1000;
 export type ImportRow = {
   line: number;
   nama: string;
-  nomor: string | null; // NISN (siswa) atau NIP/NIY (guru)
+  nomor: string | null; // NISN (siswa) atau NIP/NIY/NIK (guru)
   kelas: string | null;
   classId: string | null;
   namaWali: string | null;
@@ -114,7 +114,7 @@ export function buildPreview(table: CsvTable, kind: ImportKind, ctx: ImportConte
       else waWali = wa.value;
     } else {
       nomor = get("nip") || null;
-      if (nomor && nomor.length > 40) errors.push("NIP/NIY lebih dari 40 karakter");
+      if (nomor && nomor.length > 40) errors.push("NIP/NIY/NIK lebih dari 40 karakter");
     }
 
     // Username hanya dibagikan ke baris valid agar nomor urut tidak loncat

@@ -85,7 +85,7 @@ export default async function UserDetailPage({ params }: PageProps<"/admin/pengg
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field
-                label={user.role === "siswa" ? "NISN" : user.role === "guru" ? "NIP/NIY" : "Nomor induk"}
+                label={user.role === "siswa" ? "NISN" : user.role === "guru" ? "NIP/NIY/NIK" : "Nomor induk"}
                 htmlFor="nomor_induk"
                 hint={user.role === "siswa" ? "Boleh kosong. Hanya angka, tidak boleh sama dengan siswa lain." : undefined}
               >

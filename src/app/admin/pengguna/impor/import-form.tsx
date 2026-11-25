@@ -107,7 +107,7 @@ function PreviewTable({ preview }: { preview: ImportPreviewState }) {
               <span className="angka shrink-0 text-tinta-2">Baris {r.line}</span>
             </div>
             <span className="text-tinta-2">
-              {siswa ? `NISN ${r.nomor ?? "-"} · ${r.kelas ?? "tanpa kelas"}` : `NIP/NIY ${r.nomor ?? "-"}`}
+              {siswa ? `NISN ${r.nomor ?? "-"} · ${r.kelas ?? "tanpa kelas"}` : `NIP/NIY/NIK ${r.nomor ?? "-"}`}
               {r.username ? <> · <span className="font-mono">{r.username}</span></> : null}
             </span>
             {r.errors.length ? <span className="text-merah">{r.errors.join("; ")}</span> : <span className="text-sukses">Siap</span>}
@@ -121,7 +121,7 @@ function PreviewTable({ preview }: { preview: ImportPreviewState }) {
             <tr className="border-b border-garis text-tinta-2">
               <th scope="col" className="px-3 py-2 font-medium">Baris</th>
               <th scope="col" className="px-3 py-2 font-medium">Nama</th>
-              <th scope="col" className="px-3 py-2 font-medium">{siswa ? "NISN" : "NIP/NIY"}</th>
+              <th scope="col" className="px-3 py-2 font-medium">{siswa ? "NISN" : "NIP/NIY/NIK"}</th>
               {siswa ? (
                 <>
                   <th scope="col" className="px-3 py-2 font-medium">Kelas</th>

@@ -191,7 +191,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/peng
           {status ? <input type="hidden" name="status" value={status} /> : null}
           {perlu ? <input type="hidden" name="perlu" value={perlu} /> : null}
           <label htmlFor="cari" className="sr-only">
-            Cari nama, username, NISN, atau NIP
+            Cari nama, username, NISN, atau NIP/NIK
           </label>
           <MagnifyingGlass aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-tinta-2" />
           <Input id="cari" name="q" defaultValue={q} placeholder="Cari nama, username, NISN/NIP" className="pl-9" />
