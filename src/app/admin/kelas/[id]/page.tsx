@@ -131,7 +131,7 @@ export default async function ClassDetailPage({ params }: PageProps<"/admin/kela
             <ActionForm toast action={saveClass.bind(null, id)} submitLabel="Simpan" submitVariant="kedua">
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Nama kelas" htmlFor="nama">
-                  <Input id="nama" name="nama" defaultValue={kelas.nama} required maxLength={10} />
+                  <Input id="nama" name="nama" defaultValue={kelas.nama} required maxLength={40} />
                 </Field>
                 <Field label="Tingkat" htmlFor="tingkat">
                   <Select id="tingkat" name="tingkat" defaultValue={String(kelas.tingkat)}>

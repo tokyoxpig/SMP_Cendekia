@@ -581,9 +581,11 @@ export async function deleteSubject(subjectId: string, _prev: ActionState): Prom
 // -------------------------------------------------------------
 export async function saveClass(classId: string | null, _prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireRole("admin");
-  const nama = text(formData, "nama").toUpperCase();
+  // Nama rombel bebas (mis. "VII Al-Khawarizmi"); tingkat disimpan terpisah.
+  const nama = text(formData, "nama").replace(/\s+/g, " ").trim();
   const tingkat = Number(text(formData, "tingkat"));
-  if (!/^(VII|VIII|IX)-[A-Z0-9]{1,3}$/.test(nama)) return fail("Nama kelas ditulis seperti VII-A, VIII-B, atau IX-C.");
+  if (!nama) return fail("Isi nama kelas.", { nama: "Wajib diisi." });
+  if (nama.length > 40) return fail("Nama kelas paling panjang 40 karakter.", { nama: "Maksimal 40 karakter." });
   if (![7, 8, 9].includes(tingkat)) return fail("Pilih tingkat kelas.");
   const values = { nama, tingkat, wali_kelas_id: uuidOrNull(text(formData, "wali_kelas_id")) };
   const taken = `Kelas ${nama} sudah ada di semester ini.`;

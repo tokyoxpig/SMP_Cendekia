@@ -67,8 +67,8 @@ export function AddClass({ teachers }: { teachers: { id: string; full_name: stri
           <form ref={formRef} onSubmit={onSubmit} className="grid gap-4">
             {state?.error ? <FormMessage state={state} /> : null}
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem_minmax(0,1.4fr)]">
-              <Field label="Nama kelas" htmlFor="nama" hint="Contoh: VIII-A">
-                <Input ref={nameRef} id="nama" name="nama" required maxLength={10} autoCapitalize="characters" autoComplete="off" />
+              <Field label="Nama kelas" htmlFor="nama" hint="Contoh: VIII-A atau VII Al-Khawarizmi">
+                <Input ref={nameRef} id="nama" name="nama" required maxLength={40} autoComplete="off" />
               </Field>
               <Field label="Tingkat" htmlFor="tingkat">
                 <Select id="tingkat" name="tingkat" defaultValue="7">
